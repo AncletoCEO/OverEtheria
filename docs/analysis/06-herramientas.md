@@ -22,7 +22,8 @@ Pins en [`../../tools.lock.toml`](../../tools.lock.toml).
 - Es el que produjo el intento anterior; el `game_overrides.cpp` del fork contiene
   ~250 hooks específicos del juego.
 - **Limitaciones medidas**: rendimiento pobre en VU/GS, hardware parcial, sin SPU2
-  y **sin soporte de overlays** (el `ps2xRecomp` compila un ELF a la vez con una
+  (el runtime del fork nuevo sí emula el chip: `runtime/src/iop/spu2.cpp`) y **sin soporte
+  de overlays** (el `ps2xRecomp` compila un ELF a la vez con una
   única tabla de funciones).
 - Extensión necesaria (fase 3): recompilar cada `MWo` con su base y registrar su
   tabla por módulo, más un loader `SIMB`/`MWo`.

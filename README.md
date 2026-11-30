@@ -51,6 +51,7 @@ end to end: exploring the 25 missions and polishing the runtime are still pendin
 | Main menu | ✅ `Story Mode / Start New` |
 | Opening cutscene | ✅ 3D scene, portrait and dialogue, ~33 fps |
 | Gameplay (mission start) | ✅ 3D combat with `Tap ⬜ for combo attack` tutorial, ~48 fps |
+| Audio (SPU2) | ✅ music (ADMA) and effects; release leak fixed (#16) |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` and 60.0 fps |
 | Languages | ✅ all 5 (EN/FR/DE/IT/ES) with accents |
 | Japanese version (`Oz`, `SLPM_660.33`) | ✅ builds and shows the «OZ» attract at 60 fps |

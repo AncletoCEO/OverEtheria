@@ -78,8 +78,9 @@ El nivel 3 es el que justifica la decompilación. No es el primer entregable.
 - **Timing**: el recomp corre el tick del juego a ~9/s (vs 60 fps reales); eso ya
   produjo un artefacto de "un solo asset listo". Cualquier fix de secuencia debe
   medirse contra el real.
-- **Audio**: `SD.BIN` es `TYOSD`; el runtime actual tiene SPU2 mínimo. Un port
-  completo necesita el driver/streaming.
+- **Audio**: `SD.BIN` es `TYOSD`; el runtime actual emula el SPU2 (voces ADPCM, ADSR,
+  ADMA y reverb) y reproduce música y efectos. Ver
+  `docs/analysis/09-audio-spu2.md`.
 - **Cinemáticas**: 61 `.PSS` (MPEG/PS2); el runtime tiene stubs de MPEG/IPU.
 - **Compilador**: si algún día se consigue MWCCPS2 2.4.x, la vía B cambia de escala;
   hasta entonces, decompilación anotada.

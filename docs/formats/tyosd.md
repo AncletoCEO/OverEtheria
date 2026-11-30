@@ -24,8 +24,10 @@ Fuente: `tools/legacy-recomp/game/tyosd-573-hle.md` (2026-10-03/04).
   del stream: el layout del descriptor de 640 B nunca se verificó.
 - La cola de comandos de sonido es de **16 B por comando**:
   `A: 00001101 <ptr> 00000040/41 <ptr>`, doble buffer `0xb15a80` / `0xa96680`.
-- El runtime no emula SPU2 (`0x1F8014xx` / `0x1F900xxx`), así que el consumidor
-  (`*(gp-0x7A30)`) nunca se instala y el comando no completa.
+- El intento anterior no emulaba SPU2 (`0x1F8014xx` / `0x1F900xxx`), así que el consumidor
+  (`*(gp-0x7A30)`) nunca se instalaba y el comando no completaba. El runtime actual **sí**
+  emula el chip (`runtime/src/iop/spu2.cpp`: 24 voces por core, ADPCM, ADSR, ADMA y
+  reverb); el análisis de audio está en [`analysis/09-audio-spu2.md`](../analysis/09-audio-spu2.md).
 - Módulos IOP involucrados: `LIBSD.IRX`, `SDRDRV.IRX`, `SDSTR3.IRX`, `SD_CALL.IRX`,
   `LIBSMF2.IRX`.
 
