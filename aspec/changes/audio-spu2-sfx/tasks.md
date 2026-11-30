@@ -2,10 +2,13 @@
 
 ## Fase 0 — Reproducir y capturar
 
-- [ ] Preparar la corrida PAL (`SLES_537.68`) desde el launcher o `scripts/port.sh` y
+- [x] Preparar la corrida PAL (`SLES_537.68`) desde el launcher o `scripts/port.sh` y
       registrar el comando exacto en `docs/analysis/09-audio-spu2.md`.
 - [ ] Correr hasta el prólogo/tutorial con `PS2_DUMP_AUDIO=<wav>` y `PS2_SPU2_COUNT=1`;
       guardar el WAV y el log, y anotar el minuto en que los efectos dejan de oírse.
+- [ ] Destrabar la captura: registrar el overlay de `0x154000` (`missing code at
+      0x00154E80`) o usar el `game.log`/reporte F9 del reportante; hoy la corrida local se
+      detiene en el frame 4.219, antes del prólogo (ver `docs/analysis/09-audio-spu2.md`).
 - [ ] Repetir con `PS2_TRACE_SPU2=1` (dump final de voces) y, como control, con
       `PS2_SPU2_REVERB=0` y `PS2_TRACE_ADMA=1`.
 - [ ] Guardar el reporte F9 del launcher y el `game.log` de la corrida.
@@ -17,10 +20,14 @@ voces, y comando de reproducción documentado.
 
 ## Fase 1 — Localizar la causa
 
-- [ ] Añadir un dump periódico de voces por flag (`PS2_SPU2_VOICES=<segundos>`) con
-      `phase`, `env`, `end`, `ssa`, `pitch` y volúmenes de las 24 voces de cada core.
-- [ ] Probar **H1**: comprobar si `release` crece de forma monótona, si `active` se acerca
-      a 24 y si las voces atascadas tienen `env` bajo pero distinto de 0.
+- [x] Añadir un dump periódico de voces por flag (`PS2_SPU2_VOICES=<segundos>`) con
+      `phase`, `env`, `end`, `ssa` y `pitch` de las 24 voces de cada core
+      (`patches/ps2-native-recomp-sword.patch`, verificado en una corrida corta).
+- [ ] Probar **H1** en el juego: comprobar si `release` crece de forma monótona, si
+      `active` se acerca a 24 y si las voces atascadas tienen `env` bajo pero distinto de 0.
+      *Aritmética ya confirmada* con `scripts/spu2-envelope-check.py`: las 16 tasas de
+      release exponencial simuladas se estancan entre 1 y 4095; falta verlo en la captura
+      del prólogo.
 - [ ] Probar **H2**: comparar la RAM del SPU2 en las direcciones `SSA` de las voces de
       efectos antes y después del corte; usar `PS2_TRACE_ADMA` como control del stream.
 - [ ] Probar **H3**: revisar la secuencia `KON`/`KOFF` y los bits de `ENDX` que lee el
