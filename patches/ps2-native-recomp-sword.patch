@@ -265,7 +265,7 @@ index e68a5ae..e56f7df 100755
  crc=$("${py[@]}" -I "$here/pnach.py" crc "$game/disc/$program")
  echo "PCSX2 patch files for it end in _$crc.pnach"
 diff --git a/runtime/src/iop/spu2.cpp b/runtime/src/iop/spu2.cpp
-index c0cce07..7726ae3 100644
+index c0cce07..5d4ec17 100644
 --- a/runtime/src/iop/spu2.cpp
 +++ b/runtime/src/iop/spu2.cpp
 @@ -22,6 +22,10 @@ void bad_span(const char *what, std::uint32_t address, std::uint64_t size, const
@@ -279,7 +279,24 @@ index c0cce07..7726ae3 100644
  namespace {
  
  constexpr std::uint32_t kRamWords = 1u << 20;
-@@ -504,6 +508,23 @@ void tick() {
+@@ -47,7 +51,15 @@ struct Envelope {
+         if (++counter < cycles) return;
+         counter = 0;
+         int delta = (decrease ? -8 + (rate & 3) : 7 - (rate & 3)) << std::max(0, 11 - shift);
+-        if (exponential && decrease) delta = delta * level / 0x8000;
++        if (exponential && decrease) {
++            delta = delta * level / 0x8000;
++            // The exponential step truncates to zero below level 4096 (the -8 base of the
++            // release), which left the voice in release forever with the level stuck at
++            // 4095: every one-shot effect kept a slot and the 24 voices of the core ran
++            // out. Keep at least one step towards zero so the release ends, as the chip's
++            // envelope does.
++            if (delta == 0) delta = -1;
++        }
+         level = std::clamp(level + delta, 0, 0x7FFF);
+     }
+ };
+@@ -504,6 +516,23 @@ void tick() {
                       static_cast<double>(phases[1]) / ticks, static_cast<double>(phases[2]) / ticks, static_cast<double>(phases[3]) / ticks, static_cast<double>(phases[4]) / ticks);
      if (!g_first_tick) g_first_tick = kernel::now();
      g_last_tick = kernel::now();
