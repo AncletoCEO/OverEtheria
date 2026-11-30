@@ -264,3 +264,42 @@ index e68a5ae..e56f7df 100755
  echo "boots $boot"
  crc=$("${py[@]}" -I "$here/pnach.py" crc "$game/disc/$program")
  echo "PCSX2 patch files for it end in _$crc.pnach"
+diff --git a/runtime/src/iop/spu2.cpp b/runtime/src/iop/spu2.cpp
+index c0cce07..7726ae3 100644
+--- a/runtime/src/iop/spu2.cpp
++++ b/runtime/src/iop/spu2.cpp
+@@ -22,6 +22,10 @@ void bad_span(const char *what, std::uint32_t address, std::uint64_t size, const
+ 
+ namespace ps2::iop::spu2 {
+ 
++// PS2_SPU2_VOICES: used by the periodic voice report in tick(); defined with the rest of
++// the reporting code below.
++void dump_voices();
++
+ namespace {
+ 
+ constexpr std::uint32_t kRamWords = 1u << 20;
+@@ -504,6 +508,23 @@ void tick() {
+                      static_cast<double>(phases[1]) / ticks, static_cast<double>(phases[2]) / ticks, static_cast<double>(phases[3]) / ticks, static_cast<double>(phases[4]) / ticks);
+     if (!g_first_tick) g_first_tick = kernel::now();
+     g_last_tick = kernel::now();
++    // PS2_SPU2_VOICES=<seconds>: the state of the voices every that many seconds of the run,
++    // so a regression (for example voices left in release, every slot busy) shows in the log
++    // without waiting for the end of the run. PS2_TRACE_SPU2 dumps the same state once, at
++    // the end.
++    static const double voices_every = [] {
++        const std::string value = os::env("PS2_SPU2_VOICES");
++        return value.empty() ? 0.0 : std::atof(value.c_str());
++    }();
++    static double voices_next = 0.0;
++    if (voices_every > 0.0) {
++        const double elapsed = static_cast<double>(g_last_tick - g_first_tick) / 36864000.0;
++        if (elapsed >= voices_next) {
++            std::fprintf(stderr, "[spu2] voices at %.3f s\n", elapsed);
++            dump_voices();
++            do voices_next += voices_every; while (voices_next <= elapsed);
++        }
++    }
+     g_chip_wav.write(out, kBatch);
+     g_out_wav.write(out, kBatch);
+     if (g_sink) g_sink(out, kBatch);
