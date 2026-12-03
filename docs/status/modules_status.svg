@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" width="960" height="460" role="img" aria-label="Cobertura de decomp por modulo">
+<style>text{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;fill:#e6edf3}.t{font-size:16px;font-weight:700}.s{font-size:11px;fill:#8b949e}.c{font-size:12px;font-weight:600}.cell:hover{opacity:.82}</style>
+<rect width="960" height="460" fill="#0d1117"/>
+<text class="t" x="16" y="26">Cobertura de decomp por modulo</text>
+<text class="s" x="16" y="44">main + 25 overlays MWo (tamano = .text declarado)</text>
+<g class="cell"><rect x="16" y="58" width="656.01" height="358.0" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>main — partial · 8815 funciones · 3548276/5667968 B (62.6 %) · base 0x4c0000</title>
+<text class="c" x="21" y="73">main</text>
+<text class="s" x="21" y="87">parcial · 5667968</text>
+</g>
+<g class="cell"><rect x="672.01" y="58" width="126.46" height="120.89" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>menu — partial · 1029 funciones · 364440/368896 B (98.8 %) · base 0x100000</title>
+<text class="c" x="677.01" y="73">menu</text>
+<text class="s" x="677.01" y="87">parcial · 368960</text>
+</g>
+<g class="cell"><rect x="798.47" y="58" width="78.6" height="120.89" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>prg_player_0 — partial · 269 funciones · 226384/229248 B (98.8 %) · base 0x100000</title>
+<text class="c" x="803.47" y="73">prg_playe…</text>
+<text class="s" x="803.47" y="87">parcial · 229312</text>
+</g>
+<g class="cell"><rect x="877.07" y="58" width="66.93" height="120.89" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission20 — partial · 564 funciones · 188848/195200 B (96.8 %) · base 0x154000</title>
+<text class="c" x="882.07" y="73">mission…</text>
+<text class="s" x="882.07" y="87">parcial · 195264</text>
+</g>
+<g class="cell"><rect x="672.01" y="178.89" width="73.13" height="82.35" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission12 — partial · 322 funciones · 140784/145280 B (96.9 %) · base 0x154000</title>
+<text class="c" x="677.01" y="193.89">mission12</text>
+<text class="s" x="677.01" y="207.89">parcial · 145344</text>
+</g>
+<g class="cell"><rect x="672.01" y="261.24" width="73.13" height="80.75" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission09 — working · 271 funciones · 141776/142464 B (99.5 %) · base 0x154000</title>
+<text class="c" x="677.01" y="276.24">mission09</text>
+<text class="s" x="677.01" y="290.24">funciona · 142528</text>
+</g>
+<g class="cell"><rect x="672.01" y="341.99" width="73.13" height="74.01" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission17 — working · 235 funciones · 130208/130560 B (99.7 %) · base 0x154000</title>
+<text class="c" x="677.01" y="356.99">mission17</text>
+<text class="s" x="677.01" y="370.99">funciona · 130624</text>
+</g>
+<g class="cell"><rect x="745.14" y="178.89" width="71.61" height="69.36" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission21 — partial · 314 funciones · 115840/119808 B (96.7 %) · base 0x154000</title>
+<text class="c" x="750.14" y="193.89">mission21</text>
+<text class="s" x="750.14" y="207.89">parcial · 119872</text>
+</g>
+<g class="cell"><rect x="816.75" y="178.89" width="68.94" height="69.36" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission15 — working · 245 funciones · 115008/115328 B (99.7 %) · base 0x154000</title>
+<text class="c" x="821.75" y="193.89">mission…</text>
+<text class="s" x="821.75" y="207.89">funciona · 115392</text>
+</g>
+<g class="cell"><rect x="885.69" y="178.89" width="58.31" height="69.36" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission08 — working · 174 funciones · 97344/97536 B (99.8 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="745.14" y="248.24" width="58.95" height="61.59" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission25 — partial · 155 funciones · 85264/87552 B (97.4 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="745.14" y="309.83" width="58.95" height="56.82" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission04 — working · 165 funciones · 80512/80768 B (99.7 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="745.14" y="366.65" width="58.95" height="49.35" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission05 — working · 121 funciones · 69952/70144 B (99.7 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="804.09" y="248.24" width="47.22" height="60.25" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission03 — working · 117 funciones · 68544/68608 B (99.9 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="851.31" y="248.24" width="46.52" height="60.25" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission06 — working · 150 funciones · 67520/67584 B (99.9 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="897.83" y="248.24" width="46.17" height="60.25" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission18 — working · 148 funciones · 66944/67072 B (99.8 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="804.09" y="308.5" width="48.79" height="55.71" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission16 — working · 88 funciones · 65536/65536 B (100.0 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="804.09" y="364.2" width="48.79" height="51.8" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission11 — working · 113 funciones · 60736/60928 B (99.7 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="852.88" y="308.5" width="48.13" height="49.53" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission19 — partial · 125 funciones · 56864/57472 B (98.9 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="901.01" y="308.5" width="42.99" height="49.53" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission10 — partial · 113 funciones · 51040/51328 B (99.4 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="852.88" y="358.03" width="34.26" height="57.97" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission07 — working · 73 funciones · 47872/47872 B (100.0 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="887.14" y="358.03" width="31.47" height="47.1" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission24 — working · 43 funciones · 35712/35712 B (100.0 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="918.61" y="358.03" width="25.39" height="47.1" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission02 — working · 58 funciones · 28672/28800 B (99.6 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="887.14" y="405.13" width="43.19" height="10.87" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission01 — working · 29 funciones · 11264/11264 B (100.0 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="930.33" y="405.13" width="12.93" height="10.87" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission22 — working · 4 funciones · 3328/3328 B (100.0 %) · base 0x154000</title>
+</g>
+<g class="cell"><rect x="943.27" y="405.13" width="0.73" height="10.87" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>mission98 — pending · 0 funciones · 0/0 B (0.0 %) · base 0x154000</title>
+</g>
+<rect x="16" y="434" width="12" height="12" fill="#2f9e5b" rx="2"/>
+<text class="s" x="34" y="444">funciona</text>
+<rect x="112" y="434" width="12" height="12" fill="#d9a521" rx="2"/>
+<text class="s" x="130" y="444">parcial</text>
+<rect x="208" y="434" width="12" height="12" fill="#30363d" rx="2"/>
+<text class="s" x="226" y="444">pendiente</text>
+<text class="s" x="944" y="444" text-anchor="end">main + 25 overlays MWo (tamano = .text declarado)</text>
+</svg>

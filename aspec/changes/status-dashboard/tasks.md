@@ -17,14 +17,14 @@
 
 ## Fase 2 — Generador y artefactos estáticos
 
-- [ ] Implementar `scripts/generate-status.py` (sólo stdlib): carga, validación de
+- [x] Implementar `scripts/generate-status.py` (sólo stdlib): carga, validación de
       esquema, agregación desde `decomp/modules.json` y `decomp/symbols/*.csv`.
-- [ ] Implementar `squarify()` estable (orden por tamaño y nombre) y el emisor SVG con
+- [x] Implementar `squarify()` estable (orden por tamaño y nombre) y el emisor SVG con
       leyenda, `<title>` y colores por estado.
-- [ ] Emitir `docs/status/modules_tree.json` con totales de `main` + 25 overlays y top de
+- [x] Emitir `docs/status/modules_tree.json` con totales de `main` + 25 overlays y top de
       funciones por módulo (`--top`, default 200).
-- [ ] Emitir `docs/status/port_status.svg` y `docs/status/modules_status.svg`.
-- [ ] Implementar `--check` con exit code 1 y listado de archivos desactualizados.
+- [x] Emitir `docs/status/port_status.svg` y `docs/status/modules_status.svg`.
+- [x] Implementar `--check` con exit code 1 y listado de archivos desactualizados.
 
 **Gate**: `python scripts/generate-status.py` produce los tres artefactos y una segunda
 corrida deja los SHA-256 idénticos; `--check` pasa después de generar y falla si se toca

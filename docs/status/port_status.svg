@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" width="960" height="460" role="img" aria-label="Runtime y subsistemas PS2">
+<style>text{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;fill:#e6edf3}.t{font-size:16px;font-weight:700}.s{font-size:11px;fill:#8b949e}.c{font-size:12px;font-weight:600}.cell:hover{opacity:.82}</style>
+<rect width="960" height="460" fill="#0d1117"/>
+<text class="t" x="16" y="26">Runtime y subsistemas PS2</text>
+<text class="s" x="16" y="44">Sword of Etheria — overlays MWo, boot, video, audio, input, persistencia, idiomas</text>
+<g class="cell"><rect x="16" y="58" width="232.0" height="223.75" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Ejecutable y overlays MWo — pending · 4✓ 0▲ 1○ · Ventana de código 0x100000: working (commit 5385d82); Cabecera MWo3 en runtime: working (commit 5385d82); Prólogos como semillas: working (commit 5385d82); Traducción en vivo ([ee-live]/[vu-live]): working (docs/analysis/07-runtime-nativo.md); Overlays de misión (25 módulos MWo): pending (docs/analysis/07-runtime-nativo.md §Pendiente)</title>
+<text class="c" x="21" y="73">Ejecutable y overlays MWo</text>
+<text class="s" x="21" y="87">pendiente · 5</text>
+</g>
+<g class="cell"><rect x="16" y="281.75" width="232.0" height="134.25" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Boot y arranque — working · 3✓ 0▲ 0○ · Arranque nativo del juego: working (commit 5385d82); Verificación y extracción del ISO: working (commit c7e4f0c); Modo carpeta (--disc &lt;carpeta&gt;): working (commit c7e4f0c)</title>
+<text class="c" x="21" y="296.75">Boot y arranque</text>
+<text class="s" x="21" y="310.75">funciona · 3</text>
+</g>
+<g class="cell"><rect x="248.0" y="58" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Cutscene y diálogo — working · 3✓ 0▲ 0○ · Cutscene inicial: working (commit 5385d82); Diálogo con varios personajes: working (commit 72bee21); Diálogo a dos voces: working (commit 72bee21)</title>
+<text class="c" x="253.0" y="73">Cutscene y diálogo</text>
+<text class="s" x="253.0" y="87">funciona · 3</text>
+</g>
+<g class="cell"><rect x="248.0" y="237.0" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Flujo del juego — working · 3✓ 0▲ 0○ · Menú de selección de vídeo: working (commit 5385d82); Menú principal: working (commit 5385d82); Attract / PRESS START: working (commit 5f7efe4)</title>
+<text class="c" x="253.0" y="252.0">Flujo del juego</text>
+<text class="s" x="253.0" y="266.0">funciona · 3</text>
+</g>
+<g class="cell"><rect x="422.0" y="58" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Gameplay — pending · 0✓ 1▲ 2○ · Inicio de misión: partial (commit 1d5ea75); Combate completo: pending (docs/roadmap.md fase 4); Cámara y fin de misión: pending (docs/analysis/07-runtime-nativo.md §Pendiente)</title>
+<text class="c" x="427.0" y="73">Gameplay</text>
+<text class="s" x="427.0" y="87">pendiente · 3</text>
+</g>
+<g class="cell"><rect x="422.0" y="237.0" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Idiomas y región — working · 3✓ 0▲ 0○ · Cinco idiomas (EN/FR/DE/IT/ES): working (commit 5385d82); NTSC 60 Hz / PAL 50 Hz: working (commit 5385d82); Versión japonesa (Oz, SLPM_660.33): working (commit 5f7efe4)</title>
+<text class="c" x="427.0" y="252.0">Idiomas y región</text>
+<text class="s" x="427.0" y="266.0">funciona · 3</text>
+</g>
+<g class="cell"><rect x="596.0" y="58" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Launcher — working · 3✓ 0▲ 0○ · Launcher de escritorio: working (commit fa17b56); Progreso de preparación: working (commit beb2abb); CLI para CI: working (commit fa17b56)</title>
+<text class="c" x="601.0" y="73">Launcher</text>
+<text class="s" x="601.0" y="87">funciona · 3</text>
+</g>
+<g class="cell"><rect x="770.0" y="58" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Persistencia — pending · 2✓ 0▲ 1○ · Memory card emulada: working (commit 5385d82); Savestates (--save-state/--load-state): working (commit 1d5ea75); Guardado post-tutorial: pending (docs/analysis/07-runtime-nativo.md §Memory card)</title>
+<text class="c" x="775.0" y="73">Persistencia</text>
+<text class="s" x="775.0" y="87">pendiente · 3</text>
+</g>
+<g class="cell"><rect x="596.0" y="237.0" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Vídeo y presentación — pending · 2✓ 0▲ 1○ · GS/VIF1/VU1 y presentación: working (commit 5385d82); Escala y pantalla completa: working (commit fa17b56); Backends portables (render): pending (docs/roadmap.md fase 6)</title>
+<text class="c" x="601.0" y="252.0">Vídeo y presentación</text>
+<text class="s" x="601.0" y="266.0">pendiente · 3</text>
+</g>
+<g class="cell"><rect x="770.0" y="237.0" width="174.0" height="119.33" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Input y controles — working · 2✓ 0▲ 0○ · Pad SIO2 y gamepad: working (commit 5385d82); Tabla de 26 acciones y captura de teclas: working (commit fa17b56)</title>
+<text class="c" x="775.0" y="252.0">Input y controles</text>
+<text class="s" x="775.0" y="266.0">funciona · 2</text>
+</g>
+<g class="cell"><rect x="770.0" y="356.33" width="174.0" height="59.67" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Audio — pending · 0✓ 0▲ 1○ · Reproducción de audio (TYOSD): pending (docs/roadmap.md fase 4)</title>
+<text class="c" x="775.0" y="371.33">Audio</text>
+<text class="s" x="775.0" y="385.33">pendiente · 1</text>
+</g>
+<rect x="16" y="434" width="12" height="12" fill="#2f9e5b" rx="2"/>
+<text class="s" x="34" y="444">funciona</text>
+<rect x="112" y="434" width="12" height="12" fill="#d9a521" rx="2"/>
+<text class="s" x="130" y="444">parcial</text>
+<rect x="208" y="434" width="12" height="12" fill="#30363d" rx="2"/>
+<text class="s" x="226" y="444">pendiente</text>
+<text class="s" x="944" y="444" text-anchor="end">Sword of Etheria — overlays MWo, boot, video, audio, input, persistencia, idiomas</text>
+</svg>
