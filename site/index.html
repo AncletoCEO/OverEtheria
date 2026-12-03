@@ -1,106 +1,110 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OverEtheria — Estado del port</title>
-  <meta name="description" content="Estado medido del port nativo de Sword of Etheria: runtime, overlays MWo, misiones e hitos.">
+  <title>OverEtheria — Port status</title>
+  <meta name="description" content="Measured status of the native Sword of Etheria port: runtime, MWo overlays, missions and milestones.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Crect x='7' y='9' width='7' height='14' fill='%232f9e5b'/%3E%3Crect x='16' y='9' width='4' height='14' fill='%23d9a521'/%3E%3Crect x='22' y='9' width='3' height='14' fill='%2330363d'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-  <a class="skip" href="#recomp">Saltar al contenido</a>
+  <a class="skip" href="#recomp" data-i18n="skip">Skip to content</a>
+
+  <div class="lang-switch" role="group" aria-label="Language">
+    <button type="button" data-lang="en" aria-pressed="true">EN</button>
+    <button type="button" data-lang="es" aria-pressed="false">ES</button>
+  </div>
 
   <header class="hero">
     <div class="wrap">
-      <p class="eyebrow">Sword of Etheria · PS2 PAL <code>SLES_537.68</code></p>
+      <p class="eyebrow" data-i18n="eyebrow">Sword of Etheria · PS2 PAL <code>SLES_537.68</code></p>
       <h1>OverEtheria</h1>
-      <p class="lede">
-        Recompilación nativa para PC sobre <code>ps2-native-recomp</code>. Este sitio se
-        genera a partir del estado declarativo del repositorio: cada número tiene su
-        evidencia.
+      <p class="lede" data-i18n="lede">
+        Native PC recompilation on top of <code>ps2-native-recomp</code>. This site is
+        generated from the repository's declarative status: every number has its evidence.
       </p>
-      <div class="counters" aria-label="Totales medidos">
-        <div class="counter"><span class="n" data-counter="13740">0</span><span class="u">funciones catalogadas</span></div>
-        <div class="counter"><span class="n" data-counter="25">0</span><span class="u">overlays MWo</span></div>
-        <div class="counter"><span class="n" data-counter="8017984" data-format="bytes">0</span><span class="u">bytes de .text</span></div>
-        <div class="counter"><span class="n" data-counter="98.81" data-format="pct">0</span><span class="u">cobertura de decomp</span></div>
+      <div class="counters" data-i18n-aria="counters.aria" aria-label="Measured totals">
+        <div class="counter"><span class="n" data-counter="13740">0</span><span class="u" data-i18n="counter.functions">catalogued functions</span></div>
+        <div class="counter"><span class="n" data-counter="25">0</span><span class="u" data-i18n="counter.overlays">MWo overlays</span></div>
+        <div class="counter"><span class="n" data-counter="8017984" data-format="bytes">0</span><span class="u" data-i18n="counter.text">bytes of .text</span></div>
+        <div class="counter"><span class="n" data-counter="98.81" data-format="pct">0</span><span class="u" data-i18n="counter.coverage">decomp coverage</span></div>
       </div>
 
-      <figure class="memmap">
-        <figcaption>Mapa de memoria EE (medido en <code>docs/analysis/02-ejecutable-y-overlays.md</code>)</figcaption>
-        <svg viewBox="0 0 720 120" role="img" aria-label="Mapa de memoria: ventana de overlays en 0x00100000, main en 0x004C0000 y heap en 0x00A93700">
+      <figure class="memmap" data-i18n-caption="memmap.caption">
+        <figcaption>EE memory map (measured in <code>docs/analysis/02-ejecutable-y-overlays.md</code>)</figcaption>
+        <svg viewBox="0 0 720 120" role="img" data-i18n-aria="memmap.aria" aria-label="Memory map: overlay window at 0x00100000, main at 0x004C0000 and heap at 0x00A93700">
           <rect x="0" y="20" width="150" height="60" class="mm-window"></rect>
           <text x="75" y="46" text-anchor="middle" class="mm-addr">0x00100000</text>
-          <text x="75" y="64" text-anchor="middle" class="mm-lbl">overlays MWo</text>
+          <text x="75" y="64" text-anchor="middle" class="mm-lbl" data-i18n="memmap.overlays">MWo overlays</text>
 
           <rect x="150" y="20" width="390" height="60" class="mm-main"></rect>
           <text x="345" y="46" text-anchor="middle" class="mm-addr">0x004C0000</text>
-          <text x="345" y="64" text-anchor="middle" class="mm-lbl">main · 5,67 MB .text</text>
+          <text x="345" y="64" text-anchor="middle" class="mm-lbl">main · 5.67 MB .text</text>
 
           <rect x="540" y="20" width="180" height="60" class="mm-heap"></rect>
           <text x="630" y="46" text-anchor="middle" class="mm-addr">0x00A93700</text>
-          <text x="630" y="64" text-anchor="middle" class="mm-lbl">heap</text>
+          <text x="630" y="64" text-anchor="middle" class="mm-lbl" data-i18n="memmap.heap">heap</text>
         </svg>
       </figure>
     </div>
   </header>
 
-  <nav class="tabs" aria-label="Secciones">
-    <a href="#recomp">Runtime</a>
-    <a href="#overlays">Overlays</a>
-    <a href="#missions">Misiones</a>
-    <a href="#milestones">Hitos</a>
+  <nav class="tabs" data-i18n-aria="nav.aria" aria-label="Sections">
+    <a href="#recomp" data-i18n="nav.runtime">Runtime</a>
+    <a href="#overlays" data-i18n="nav.overlays">Overlays</a>
+    <a href="#missions" data-i18n="nav.missions">Missions</a>
+    <a href="#milestones" data-i18n="nav.milestones">Milestones</a>
   </nav>
 
   <main class="wrap">
     <div id="live-region" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
     <section id="recomp" aria-labelledby="h-recomp">
-      <h2 id="h-recomp">Runtime y subsistemas</h2>
-      <p class="hint">Clic en un bloque para ver sus ítems. El detalle completo está en el tooltip.</p>
-      <div class="splitbar" role="img" aria-label="Distribución de estados de los subsistemas">
+      <h2 id="h-recomp" data-i18n="runtime.title">Runtime and subsystems</h2>
+      <p class="hint" data-i18n="runtime.hint">Click a block to see its items. The full detail is in the tooltip.</p>
+      <div class="splitbar" role="img" data-i18n-aria="runtime.splitbar.aria" aria-label="Distribution of subsystem statuses">
         <div class="seg working"></div><div class="seg partial"></div><div class="seg pending"></div>
       </div>
       <div class="legend">
-        <span><i class="dot working"></i>funciona</span>
-        <span><i class="dot partial"></i>parcial</span>
-        <span><i class="dot pending"></i>pendiente</span>
+        <span><i class="dot working"></i><span data-i18n="legend.working">working</span></span>
+        <span><i class="dot partial"></i><span data-i18n="legend.partial">partial</span></span>
+        <span><i class="dot pending"></i><span data-i18n="legend.pending">pending</span></span>
       </div>
-      <div id="tm-runtime" class="treemap" role="img" aria-label="Treemap de subsistemas del runtime"></div>
-      <ol id="bc-runtime" class="breadcrumb" aria-label="Ruta del treemap"></ol>
+      <div id="tm-runtime" class="treemap" role="img" data-i18n-aria="runtime.treemap.aria" aria-label="Treemap of runtime subsystems"></div>
+      <ol id="bc-runtime" class="breadcrumb" data-i18n-aria="runtime.bc.aria" aria-label="Treemap path"></ol>
       <div id="detail-runtime" class="detail" hidden></div>
     </section>
 
     <section id="overlays" aria-labelledby="h-overlays">
-      <h2 id="h-overlays">Overlays y cobertura</h2>
-      <p class="hint">
-        Treemap de <code>main</code> y los 25 overlays <code>MWo</code>; el tamaño es el
-        <code>.text</code> declarado. Clic en un módulo para ver sus funciones más grandes.
+      <h2 id="h-overlays" data-i18n="overlays.title">Overlays and coverage</h2>
+      <p class="hint" data-i18n="overlays.hint">
+        Treemap of <code>main</code> and the 25 <code>MWo</code> overlays; the size is the
+        declared <code>.text</code>. Click a module to see its largest functions.
       </p>
-      <div id="tm-overlays" class="treemap" role="img" aria-label="Treemap de módulos y cobertura"></div>
-      <ol id="bc-overlays" class="breadcrumb" aria-label="Ruta del treemap"></ol>
+      <div id="tm-overlays" class="treemap" role="img" data-i18n-aria="overlays.treemap.aria" aria-label="Treemap of modules and coverage"></div>
+      <ol id="bc-overlays" class="breadcrumb" data-i18n-aria="overlays.bc.aria" aria-label="Treemap path"></ol>
       <div id="detail-overlays" class="detail" hidden></div>
       <div id="module-total" class="module-total"></div>
     </section>
 
     <section id="missions" aria-labelledby="h-missions">
-      <h2 id="h-missions">Misiones</h2>
-      <p class="hint">Las 25 misiones de <code>OL.BIN</code> (13, 14 y 23 no existen en el disco).</p>
+      <h2 id="h-missions" data-i18n="missions.title">Missions</h2>
+      <p class="hint" data-i18n="missions.hint">The 25 missions in <code>OL.BIN</code> (13, 14 and 23 do not exist on the disc).</p>
       <div id="mission-grid" class="mission-grid"></div>
     </section>
 
     <section id="milestones" aria-labelledby="h-milestones">
-      <h2 id="h-milestones">Hitos medidos</h2>
+      <h2 id="h-milestones" data-i18n="milestones.title">Measured milestones</h2>
       <div id="timeline" class="timeline"></div>
     </section>
 
     <section id="modules" aria-labelledby="h-modules">
-      <h2 id="h-modules">Tabla de módulos</h2>
+      <h2 id="h-modules" data-i18n="modules.title">Module table</h2>
       <div class="table-scroll">
         <table>
-          <caption>Funciones, bytes y cobertura por módulo (<code>modules_tree.json</code>)</caption>
+          <caption data-i18n="modules.caption">Functions, bytes and coverage per module (<code>modules_tree.json</code>)</caption>
           <thead>
-            <tr><th scope="col">Módulo</th><th scope="col">Base</th><th scope="col" class="num">Funciones</th><th scope="col" class="num">Cobertura</th><th scope="col">En runtime</th></tr>
+            <tr><th scope="col" data-i18n="th.module">Module</th><th scope="col" data-i18n="th.base">Base</th><th scope="col" class="num" data-i18n="th.functions">Functions</th><th scope="col" class="num" data-i18n="th.coverage">Coverage</th><th scope="col" data-i18n="th.runtime">In runtime</th></tr>
           </thead>
           <tbody id="module-rows"></tbody>
         </table>
@@ -110,16 +114,17 @@
 
   <footer class="wrap">
     <p>
-      Datos: <a href="../docs/status/port_status.json">port_status.json</a> ·
+      <span data-i18n="footer.data">Data:</span> <a href="../docs/status/port_status.json">port_status.json</a> ·
       <a href="../docs/status/milestones.json">milestones.json</a> ·
       <a href="../docs/status/modules_tree.json">modules_tree.json</a>.
-      Regeneración: <code>python scripts/generate-status.py</code>.
+      <span data-i18n="footer.regen">Regeneration:</span> <code>python scripts/generate-status.py</code>.
     </p>
-    <p>Sin imágenes del juego. Contenido con licencia MIT.</p>
+    <p data-i18n="footer.legal">No game images. MIT-licensed content.</p>
   </footer>
 
   <div id="tooltip" class="tooltip" hidden></div>
   <script src="vendor/d3-7.9.0.min.js"></script>
+  <script src="assets/i18n.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

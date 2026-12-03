@@ -1,5 +1,5 @@
-# Captura la ventana de ps2run a un PNG usando PrintWindow.
-# Uso: pwsh -File scripts/capture-window.ps1 -Out work/shot.png [-ProcessName ps2run]
+# Captures the ps2run window to a PNG using PrintWindow.
+# Usage: pwsh -File scripts/capture-window.ps1 -Out work/shot.png [-ProcessName ps2run]
 param(
     [Parameter(Mandatory = $true)][string]$Out,
     [string]$ProcessName = 'ps2run'
@@ -17,7 +17,7 @@ public class Win {
 '@
 
 $proc = Get-Process $ProcessName -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-if (-not $proc) { throw "no hay ventana de $ProcessName" }
+if (-not $proc) { throw "no $ProcessName window" }
 
 $rect = New-Object Win+RECT
 [Win]::GetWindowRect($proc.MainWindowHandle, [ref]$rect) | Out-Null

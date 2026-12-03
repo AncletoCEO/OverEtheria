@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Divide una fila del CSV de funciones en una dirección referenciada que no tiene
-// fila propia (los MISSING de validate_csv.py).
+// Splits a row of the function CSV at a referenced address that has no row of its
+// own (the MISSING entries of validate_csv.py).
 //
-// Uso: node scripts/split-csv-at.mjs <csv> <addr> [<addr> ...]
+// Usage: node scripts/split-csv-at.mjs <csv> <addr> [<addr> ...]
 
 import fs from 'node:fs';
 
 const [csvPath, ...addrArgs] = process.argv.slice(2);
 if (!csvPath || addrArgs.length === 0) {
-  console.error('uso: node scripts/split-csv-at.mjs <csv> 0xADDR [0xADDR ...]');
+  console.error('usage: node scripts/split-csv-at.mjs <csv> 0xADDR [0xADDR ...]');
   process.exit(1);
 }
 
@@ -28,7 +28,7 @@ for (const arg of addrArgs) {
   const addr = Number.parseInt(arg, 16);
   const row = rows.find((r) => r.start < addr && addr < r.end);
   if (!row) {
-    console.error(`no hay contenedor para ${arg}`);
+    console.error(`no containing row for ${arg}`);
     continue;
   }
   const newRow = {
@@ -50,4 +50,4 @@ for (const r of rows) {
   out.push(`${r.name},0x${r.start.toString(16).toUpperCase().padStart(8, '0')},0x${r.end.toString(16).toUpperCase().padStart(8, '0')},${r.size}`);
 }
 fs.writeFileSync(csvPath, `${out.join('\r\n')}\r\n`);
-console.log(`${csvPath}: ${rows.length} filas`);
+console.log(`${csvPath}: ${rows.length} rows`);

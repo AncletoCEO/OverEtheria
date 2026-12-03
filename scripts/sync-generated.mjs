@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Sincroniza un directorio de C++ generado (nuevo) sobre otro, copiando solo los
-// archivos cuyo contenido cambió y eliminando los obsoletos. Preserva el mtime de los
-// archivos sin cambios para que CMake no recompile todo.
+// Syncs a generated C++ directory (new) onto another, copying only the files whose
+// content changed and removing obsolete ones. Preserves the mtime of unchanged files
+// so CMake does not rebuild everything.
 //
-// Uso: node scripts/sync-generated.mjs work/generated/main.new work/generated/main
+// Usage: node scripts/sync-generated.mjs work/generated/main.new work/generated/main
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 
 const [src, dst] = process.argv.slice(2);
 if (!src || !dst) {
-  console.error('uso: node scripts/sync-generated.mjs <nuevo> <destino>');
+  console.error('usage: node scripts/sync-generated.mjs <new> <destination>');
   process.exit(1);
 }
 
@@ -52,4 +52,4 @@ for (const [rel, file] of current) {
   }
 }
 
-console.log(`copiados: ${copied}, sin cambios: ${unchanged}, eliminados: ${removed}`);
+console.log(`copied: ${copied}, unchanged: ${unchanged}, removed: ${removed}`);

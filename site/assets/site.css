@@ -44,6 +44,33 @@ code, .mm-addr {
 }
 .skip:focus { left: 1rem; }
 
+.lang-switch {
+  position: fixed;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 50;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.lang-switch button {
+  font: inherit;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  padding: 0.25rem 0.55rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.lang-switch button:hover { color: var(--fg); background: var(--panel-2); }
+.lang-switch button.active,
+.lang-switch button[aria-pressed="true"] { background: var(--focus); color: var(--bg); }
+
 .visually-hidden {
   position: absolute;
   width: 1px;

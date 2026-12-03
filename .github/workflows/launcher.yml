@@ -35,6 +35,12 @@ jobs:
       - name: Build
         run: cmake --build build/launcher
 
+      - name: i18n catalog test
+        run: ctest --test-dir build/launcher --output-on-failure
+
+      - name: Documentation parity
+        run: node scripts/check-docs.mjs
+
       - name: Smoke test (Unix)
         if: runner.os == 'Linux'
         run: |
@@ -49,20 +55,20 @@ jobs:
         run: |
           $exe = "build/launcher/bin/Release/overetheria-launcher.exe"
           if (-not (Test-Path $exe)) { $exe = "build/launcher/bin/overetheria-launcher.exe" }
-          if (-not (Test-Path $exe)) { throw "no se encontró el ejecutable en build/launcher/bin" }
+          if (-not (Test-Path $exe)) { throw "executable not found in build/launcher/bin" }
           $exe = (Resolve-Path $exe).Path
           $dir = Split-Path -Parent $exe
-          if (-not (Test-Path (Join-Path $dir 'SDL2.dll'))) { throw "falta SDL2.dll junto al ejecutable" }
+          if (-not (Test-Path (Join-Path $dir 'SDL2.dll'))) { throw "SDL2.dll is missing next to the executable" }
           Push-Location $dir
           $out = & $exe --version 2>&1
           $code = $LASTEXITCODE
           Pop-Location
           Write-Output "exit=$code out=$out"
-          if ($code -ne 0) { throw "launcher --version devolvió $code" }
-          if ("$out" -notmatch '\d+\.\d+') { throw "sin salida de versión: $out" }
+          if ($code -ne 0) { throw "launcher --version returned $code" }
+          if ("$out" -notmatch '\d+\.\d+') { throw "no version output: $out" }
           $paths = & $exe --print-paths 2>&1
           Write-Output $paths
-          if ("$paths" -notmatch 'exe=.*ps2run\.exe') { throw "la ruta del ejecutable no termina en ps2run.exe" }
+          if ("$paths" -notmatch 'exe=.*ps2run\.exe') { throw "the executable path does not end in ps2run.exe" }
 
   no-game-content:
     name: no game content tracked
@@ -74,11 +80,11 @@ jobs:
           set -e
           bad=$(git ls-files | grep -Ei '\.(iso|bin|pss|irx|elf|ps2)$|^generated/|^decomp/src/' || true)
           if [ -n "$bad" ]; then
-            echo "Archivos con contenido del juego versionados:"
+            echo "Tracked files with game content:"
             echo "$bad"
             exit 1
           fi
-          echo "sin contenido del juego versionado"
+          echo "no game content tracked"
 
   scripts:
     name: scripts
@@ -87,6 +93,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: bash syntax
         run: bash -n scripts/prepare-game.sh
+      - name: Node syntax
+        run: for f in scripts/*.mjs; do node --check "$f"; done
       - name: PowerShell parser
         shell: pwsh
         run: |

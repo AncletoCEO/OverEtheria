@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Convierte un PT_LOAD de un ELF32 LE en una ventana de código (p_filesz=0).
+"""Turns a PT_LOAD of an ELF32 LE into a code window (p_filesz=0).
 
-Uso: patch-elf-window.py <elf> <vaddr> <memsz>
+Usage: patch-elf-window.py <elf> <vaddr> <memsz>
 
-Si el ELF no tiene un PT_LOAD en <vaddr> pero sí una entrada ejecutable vacía
-(filesz=0, memsz=0, address=0), la reutiliza para la ventana: es el caso del ELF
-japonés, cuyos overlays también se cargan en 0x100000.
+If the ELF has no PT_LOAD at <vaddr> but does have an empty executable entry
+(filesz=0, memsz=0, address=0), it reuses it for the window: that is the case of
+the Japanese ELF, whose overlays also load at 0x100000.
 
-Lo usa el port de ps2-native-recomp para que un overlay cargado en runtime
-(p. ej. menu.bin en 0x100000) se trate como ventana capturable.
+It is used by the ps2-native-recomp port so that an overlay loaded at runtime
+(e.g. menu.bin at 0x100000) is treated as a capturable window.
 """
 import struct
 import sys
 
 if len(sys.argv) != 4:
-    sys.exit("uso: patch-elf-window.py <elf> <vaddr> <memsz>")
+    sys.exit("usage: patch-elf-window.py <elf> <vaddr> <memsz>")
 
 path = sys.argv[1]
 vaddr = int(sys.argv[2], 0)
@@ -22,9 +22,9 @@ memsz = int(sys.argv[3], 0)
 data = bytearray(open(path, "rb").read())
 
 if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
-    sys.exit("no es un ELF32 little-endian")
+    sys.exit("not an ELF32 little-endian")
 if struct.unpack_from("<H", data, 16)[0] != 2:
-    sys.exit("no es ET_EXEC")
+    sys.exit("not an ET_EXEC")
 
 phoff = struct.unpack_from("<I", data, 28)[0]
 phentsize = struct.unpack_from("<H", data, 42)[0]
@@ -55,4 +55,4 @@ for i in range(phnum):
         print(f"added PT_LOAD 0x{vaddr:x} in an empty entry: filesz=0 memsz=0x{memsz:x}")
         sys.exit(0)
 
-sys.exit(f"no hay PT_LOAD en 0x{vaddr:x} ni una entrada vacía para reutilizar")
+sys.exit(f"no PT_LOAD at 0x{vaddr:x} and no empty entry to reuse")

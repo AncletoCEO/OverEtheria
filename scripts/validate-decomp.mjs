@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// Gate de la decompilación: valida el registro de módulos, los hashes y los símbolos.
+// Decompilation gate: validates the module registry, the hashes and the symbols.
 //
-// Uso:
-//   node scripts/validate-decomp.mjs            # valida lo que exista
-//   node scripts/validate-decomp.mjs --strict   # exige overlays extraídos y símbolos
+// Usage:
+//   node scripts/validate-decomp.mjs            # validates whatever exists
+//   node scripts/validate-decomp.mjs --strict   # requires extracted overlays and symbols
 //
-// Falla (exit != 0) si:
-//   - modules.json no cumple el esquema o los totales
-//   - un módulo tiene base/size/offset inválidos
-//   - un hash no coincide con work/overlays o work/elf/OL.BIN
-//   - un símbolo está fuera del rango del módulo, duplicado o mal formado
-//   - hay un binario del juego dentro de decomp/
+// Fails (exit != 0) if:
+//   - modules.json does not match the schema or the totals
+//   - a module has an invalid base/size/offset
+//   - a hash does not match work/overlays or work/elf/OL.BIN
+//   - a symbol is outside the module range, duplicated or malformed
+//   - there is a game binary inside decomp/
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,35 +34,35 @@ const FORBIDDEN = /\.(bin|elf|iso|pss|irx|img|exe|dll|o|obj|p2s)$/i;
 const SYMBOL_HEADER = 'module,address,size,name,kind,source';
 
 if (!fs.existsSync(REGISTRY)) {
-  console.error(`error: falta ${path.relative(ROOT, REGISTRY)}`);
+  console.error(`error: missing ${path.relative(ROOT, REGISTRY)}`);
   process.exit(2);
 }
 
 const registry = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
-if (registry.schema !== 1) errors.push(`schema inesperado: ${registry.schema}`);
+if (registry.schema !== 1) errors.push(`unexpected schema: ${registry.schema}`);
 if (!Array.isArray(registry.modules) || registry.modules.length === 0) {
-  errors.push('modules vacío');
+  errors.push('empty modules');
 }
 
 const byName = new Map();
 const seenOffsets = new Set();
 for (const m of registry.modules ?? []) {
-  const where = m.name ?? '(sin nombre)';
-  if (!m.name || !/^[a-z0-9_]+\.bin$/i.test(m.name)) errors.push(`${where}: nombre inválido`);
-  if (byName.has(m.name)) errors.push(`${m.name}: módulo duplicado`);
+  const where = m.name ?? '(no name)';
+  if (!m.name || !/^[a-z0-9_]+\.bin$/i.test(m.name)) errors.push(`${where}: invalid name`);
+  if (byName.has(m.name)) errors.push(`${m.name}: duplicated module`);
   byName.set(m.name, m);
 
-  if (!VALID_BASES.has(m.base)) errors.push(`${where}: base ${m.base} inesperada`);
+  if (!VALID_BASES.has(m.base)) errors.push(`${where}: unexpected base ${m.base}`);
   for (const field of ['text', 'data', 'bss', 'size', 'offset']) {
-    if (!Number.isInteger(m[field]) || m[field] < 0) errors.push(`${where}: ${field} inválido`);
+    if (!Number.isInteger(m[field]) || m[field] < 0) errors.push(`${where}: invalid ${field}`);
   }
   if (m.size !== 0x40 + m.text + m.data) {
     errors.push(`${where}: size ${m.size} != 0x40 + text ${m.text} + data ${m.data}`);
   }
-  if (m.offset % 2048 !== 0) errors.push(`${where}: offset ${m.offset} no alineado a 2048`);
-  if (seenOffsets.has(m.offset)) errors.push(`${where}: offset duplicado ${m.offset}`);
+  if (m.offset % 2048 !== 0) errors.push(`${where}: offset ${m.offset} is not 2048-aligned`);
+  if (seenOffsets.has(m.offset)) errors.push(`${where}: duplicate offset ${m.offset}`);
   seenOffsets.add(m.offset);
-  if (!/^[0-9a-f]{64}$/i.test(m.sha256 ?? '')) errors.push(`${where}: sha256 inválido`);
+  if (!/^[0-9a-f]{64}$/i.test(m.sha256 ?? '')) errors.push(`${where}: invalid sha256`);
 }
 
 const sums = (registry.modules ?? []).reduce(
@@ -71,7 +71,7 @@ const sums = (registry.modules ?? []).reduce(
 );
 for (const key of ['text', 'data', 'bss']) {
   if (registry.totals?.[key] !== sums[key]) {
-    errors.push(`totales.${key}: ${registry.totals?.[key]} != suma ${sums[key]}`);
+    errors.push(`totals.${key}: ${registry.totals?.[key]} != sum ${sums[key]}`);
   }
 }
 
@@ -79,7 +79,7 @@ const programRanges = new Map();
 for (const p of registry.programs ?? []) {
   const base = Number.parseInt(p.base, 16);
   if (!p.name || !Number.isInteger(base) || !Number.isInteger(p.text) || p.text <= 0) {
-    errors.push(`programa ${p.name ?? '?'}: rango inválido`);
+    errors.push(`program ${p.name ?? '?'}: invalid range`);
     continue;
   }
   programRanges.set(p.name, { base, text: p.text });
@@ -100,15 +100,15 @@ let checkedOverlays = 0;
 for (const m of registry.modules ?? []) {
   const file = path.join(OVERLAYS, m.name);
   if (!fs.existsSync(file)) {
-    if (strict) errors.push(`${m.name}: falta en work/overlays (modo --strict)`);
-    else warnings.push(`${m.name}: no extraído (se omite el hash)`);
+    if (strict) errors.push(`${m.name}: missing from work/overlays (--strict mode)`);
+    else warnings.push(`${m.name}: not extracted (hash skipped)`);
     continue;
   }
   checkedOverlays++;
-  if (hashFile(file) !== m.sha256) errors.push(`${m.name}: hash no coincide`);
+  if (hashFile(file) !== m.sha256) errors.push(`${m.name}: hash does not match`);
 }
 
-// --- símbolos ---
+// --- symbols ---
 
 const symbols = [];
 if (fs.existsSync(SYMBOLS)) {
@@ -116,14 +116,14 @@ if (fs.existsSync(SYMBOLS)) {
     const file = path.join(SYMBOLS, entry);
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.trim() !== '');
     if (lines[0] !== SYMBOL_HEADER) {
-      errors.push(`${entry}: encabezado inválido (esperado "${SYMBOL_HEADER}")`);
+      errors.push(`${entry}: invalid header (expected "${SYMBOL_HEADER}")`);
       continue;
     }
     const addresses = new Set();
     for (let i = 1; i < lines.length; i++) {
       const cols = lines[i].split(',');
       if (cols.length !== 6) {
-        errors.push(`${entry}:${i + 1}: se esperaban 6 columnas, hay ${cols.length}`);
+        errors.push(`${entry}:${i + 1}: expected 6 columns, got ${cols.length}`);
         continue;
       }
       const [module, addressRaw, sizeRaw, name, kind, source] = cols;
@@ -134,52 +134,52 @@ if (fs.existsSync(SYMBOLS)) {
         ? { base: Number.parseInt(mod.base, 16), text: mod.text }
         : programRanges.get(module);
       const where = `${entry}:${i + 1}`;
-      if (!range) { errors.push(`${where}: módulo desconocido ${module}`); continue; }
+      if (!range) { errors.push(`${where}: unknown module ${module}`); continue; }
       if (!/^0x[0-9a-f]+$/i.test(addressRaw) || !Number.isInteger(address)) {
-        errors.push(`${where}: address inválida ${addressRaw}`);
+        errors.push(`${where}: invalid address ${addressRaw}`);
         continue;
       }
-      if (!Number.isInteger(size) || size <= 0) errors.push(`${where}: size inválida ${sizeRaw}`);
-      if (!name) errors.push(`${where}: nombre vacío`);
-      if (!VALID_KINDS.has(kind)) errors.push(`${where}: kind inválido ${kind}`);
-      if (!VALID_SOURCES.has(source)) errors.push(`${where}: source inválido ${source}`);
+      if (!Number.isInteger(size) || size <= 0) errors.push(`${where}: invalid size ${sizeRaw}`);
+      if (!name) errors.push(`${where}: empty name`);
+      if (!VALID_KINDS.has(kind)) errors.push(`${where}: invalid kind ${kind}`);
+      if (!VALID_SOURCES.has(source)) errors.push(`${where}: invalid source ${source}`);
       if (address < range.base || address >= range.base + range.text) {
-        errors.push(`${where}: ${addressRaw} fuera de 0x${range.base.toString(16)}..0x${(range.base + range.text).toString(16)}`);
+        errors.push(`${where}: ${addressRaw} outside 0x${range.base.toString(16)}..0x${(range.base + range.text).toString(16)}`);
       }
       if (address + size > range.base + range.text) {
-        errors.push(`${where}: el símbolo excede el text del módulo`);
+        errors.push(`${where}: the symbol exceeds the module text`);
       }
-      if (addresses.has(address)) errors.push(`${where}: dirección duplicada ${addressRaw}`);
+      if (addresses.has(address)) errors.push(`${where}: duplicate address ${addressRaw}`);
       addresses.add(address);
       symbols.push({ module, address, size, name, kind, source });
     }
   }
 } else {
-  warnings.push('decomp/symbols/ no existe todavía');
+  warnings.push('decomp/symbols/ does not exist yet');
 }
 
-// --- binarios prohibidos ---
+// --- forbidden binaries ---
 
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(full);
-    else if (FORBIDDEN.test(entry.name)) errors.push(`binario prohibido en decomp/: ${path.relative(ROOT, full)}`);
+    else if (FORBIDDEN.test(entry.name)) errors.push(`forbidden binary in decomp/: ${path.relative(ROOT, full)}`);
   }
 }
 walk(DECOMP);
 
-// --- reporte ---
+// --- report ---
 
-console.log(`módulos: ${registry.modules?.length ?? 0}`);
-console.log(`hashes verificados: ${checkedOverlays}/${registry.modules?.length ?? 0}`);
-console.log(`símbolos: ${symbols.length}`);
+console.log(`modules: ${registry.modules?.length ?? 0}`);
+console.log(`hashes verified: ${checkedOverlays}/${registry.modules?.length ?? 0}`);
+console.log(`symbols: ${symbols.length}`);
 
 for (const w of warnings) console.warn(`WARN  ${w}`);
 for (const e of errors) console.error(`ERROR ${e}`);
 
 if (errors.length) {
-  console.error(`\nFALLÓ: ${errors.length} error(es)`);
+  console.error(`\nFAILED: ${errors.length} error(s)`);
   process.exit(1);
 }
-console.log('\nOK: gate de decomp en verde');
+console.log('\nOK: decomp gate is green');

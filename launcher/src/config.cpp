@@ -48,35 +48,35 @@ std::string lower(std::string s) {
 
 Bindings default_bindings() {
     Bindings b{};
-    const auto set = [&](int i, const char *name, const char *label, std::vector<std::string> keys) {
+    const auto set = [&](int i, const char *name, i18n::Key label, std::vector<std::string> keys) {
         b[i] = Binding{name, label, std::move(keys)};
     };
-    set(0, "dpad_up", "D-pad arriba", {"Up"});
-    set(1, "dpad_down", "D-pad abajo", {"Down"});
-    set(2, "dpad_left", "D-pad izquierda", {"Left"});
-    set(3, "dpad_right", "D-pad derecha", {"Right"});
-    set(4, "left_up", "Stick izq. arriba", {"W"});
-    set(5, "left_down", "Stick izq. abajo", {"S"});
-    set(6, "left_left", "Stick izq. izquierda", {"A"});
-    set(7, "left_right", "Stick izq. derecha", {"D"});
-    set(8, "right_up", "Stick der. arriba", {"I"});
-    set(9, "right_down", "Stick der. abajo", {"K"});
-    set(10, "right_left", "Stick der. izquierda", {"J"});
-    set(11, "right_right", "Stick der. derecha", {"L"});
-    set(12, "cross", "Cruz (confirmar, saltar)", {"Space", "Return", "Keypad Enter"});
-    set(13, "circle", "Círculo", {"E", "Middle Mouse"});
-    set(14, "square", "Cuadrado (ataque)", {"Left Mouse"});
-    set(15, "triangle", "Triángulo", {"Right Mouse"});
-    set(16, "l1", "L1", {"Left Shift", "Mouse X2"});
-    set(17, "r1", "R1", {"F"});
-    set(18, "l2", "L2", {"Q"});
-    set(19, "r2", "R2", {"R"});
-    set(20, "l3", "L3 (stick pulsado)", {"X"});
-    set(21, "r3", "R3 (stick pulsado)", {"C"});
-    set(22, "start", "Start (pausa)", {"Esc"});
-    set(23, "select", "Select", {"Tab", "Backspace"});
-    set(24, "roll", "Esquivar (mantener)", {"Left Ctrl", "Mouse X1"});
-    set(25, "rage", "Furia (L3+R3)", {"V"});
+    set(0, "dpad_up", i18n::Key::BindingDpadUp, {"Up"});
+    set(1, "dpad_down", i18n::Key::BindingDpadDown, {"Down"});
+    set(2, "dpad_left", i18n::Key::BindingDpadLeft, {"Left"});
+    set(3, "dpad_right", i18n::Key::BindingDpadRight, {"Right"});
+    set(4, "left_up", i18n::Key::BindingLeftUp, {"W"});
+    set(5, "left_down", i18n::Key::BindingLeftDown, {"S"});
+    set(6, "left_left", i18n::Key::BindingLeftLeft, {"A"});
+    set(7, "left_right", i18n::Key::BindingLeftRight, {"D"});
+    set(8, "right_up", i18n::Key::BindingRightUp, {"I"});
+    set(9, "right_down", i18n::Key::BindingRightDown, {"K"});
+    set(10, "right_left", i18n::Key::BindingRightLeft, {"J"});
+    set(11, "right_right", i18n::Key::BindingRightRight, {"L"});
+    set(12, "cross", i18n::Key::BindingCross, {"Space", "Return", "Keypad Enter"});
+    set(13, "circle", i18n::Key::BindingCircle, {"E", "Middle Mouse"});
+    set(14, "square", i18n::Key::BindingSquare, {"Left Mouse"});
+    set(15, "triangle", i18n::Key::BindingTriangle, {"Right Mouse"});
+    set(16, "l1", i18n::Key::BindingL1, {"Left Shift", "Mouse X2"});
+    set(17, "r1", i18n::Key::BindingR1, {"F"});
+    set(18, "l2", i18n::Key::BindingL2, {"Q"});
+    set(19, "r2", i18n::Key::BindingR2, {"R"});
+    set(20, "l3", i18n::Key::BindingL3, {"X"});
+    set(21, "r3", i18n::Key::BindingR3, {"C"});
+    set(22, "start", i18n::Key::BindingStart, {"Esc"});
+    set(23, "select", i18n::Key::BindingSelect, {"Tab", "Backspace"});
+    set(24, "roll", i18n::Key::BindingRoll, {"Left Ctrl", "Mouse X1"});
+    set(25, "rage", i18n::Key::BindingRage, {"V"});
     return b;
 }
 
@@ -105,6 +105,7 @@ bool load_config(Config &c) {
         else if (key == "memcard") c.memcard = value;
         else if (key == "assets") c.assets = value;
         else if (key == "serial") c.serial = value;
+        else if (key == "language") c.language = value;
         else if (key == "scale") c.scale = std::clamp(std::atoi(value.c_str()), 1, 3);
         else if (key == "fullscreen") c.fullscreen = value == "1" || lower(value) == "true";
         else if (key == "widescreen") c.widescreen = value == "1" || lower(value) == "true";
@@ -123,12 +124,13 @@ bool save_config(const Config &c) {
     fs::create_directories(data_dir(), ec);
     std::ofstream out(config_path(), std::ios::binary);
     if (!out) return false;
-    out << "# OverEtheria launcher: ajustes locales. No contiene datos del juego.\n";
+    out << "# OverEtheria launcher: local settings. Contains no game content.\n";
     out << "iso = " << c.iso << "\n";
     out << "game = " << c.game << "\n";
     out << "memcard = " << c.memcard << "\n";
     out << "assets = " << c.assets << "\n";
     out << "serial = " << c.serial << "\n";
+    out << "language = " << c.language << "\n";
     out << "scale = " << c.scale << "\n";
     out << "fullscreen = " << (c.fullscreen ? 1 : 0) << "\n";
     out << "widescreen = " << (c.widescreen ? 1 : 0) << "\n";

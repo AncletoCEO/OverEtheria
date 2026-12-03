@@ -18,6 +18,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -107,7 +108,7 @@ Progress read_progress(const std::string &path) {
     std::string line;
     while (std::getline(in, line)) {
         std::string clean_line = clean(line);
-        if (clean_line.rfind("\xEF\xBB\xBF", 0) == 0) clean_line.erase(0, 3);  // BOM del registro
+        if (clean_line.rfind("\xEF\xBB\xBF", 0) == 0) clean_line.erase(0, 3);  // BOM of the log file
         if (clean_line.rfind("[progress] ", 0) != 0) continue;
         const std::size_t space = clean_line.find(' ', 11);
         const std::string number = clean_line.substr(11, space == std::string::npos ? std::string::npos : space - 11);
@@ -133,6 +134,23 @@ std::string suggested_game_dir() {
     return (fs::path(oe::data_dir()) / "runtime" / "ps2-native-recomp").string();
 }
 
+namespace i18n = oe::i18n;
+
+// Effective language: --lang > OE_LANG > launcher.ini > system locale > English.
+i18n::Lang resolve_language(const std::string &flag, const std::string &stored) {
+    if (!flag.empty()) return i18n::parse_language(flag);
+    if (const char *env = std::getenv("OE_LANG"); env != nullptr && env[0] != '\0') return i18n::parse_language(env);
+    if (!stored.empty()) return i18n::parse_language(stored);
+    return i18n::detect_system_language();
+}
+
+std::string format_message(i18n::Key key, int code) {
+    const std::string value = std::to_string(code);
+    char buffer[512];
+    std::snprintf(buffer, sizeof buffer, i18n::tr(key), value.c_str());
+    return buffer;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -144,10 +162,24 @@ int main(int argc, char **argv) {
     }
 #endif
     bool demo_progress = false;
+    bool want_help = false;
+    std::string lang_flag;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--progress-demo") {
-            demo_progress = true;  // sólo para capturas: muestra la barra con el registro actual
+            demo_progress = true;  // captures only: draws the bar with the current log
+            continue;
+        }
+        if (arg == "--help" || arg == "-h") {
+            want_help = true;
+            continue;
+        }
+        if (arg == "--lang" && i + 1 < argc) {
+            lang_flag = argv[++i];
+            continue;
+        }
+        if (arg.rfind("--lang=", 0) == 0) {
+            lang_flag = arg.substr(7);
             continue;
         }
         if (arg == "--version") {
@@ -158,6 +190,27 @@ int main(int argc, char **argv) {
             std::printf("%s\n", oe::data_dir().c_str());
             return 0;
         }
+    }
+
+    oe::Config config;
+    const bool had_config = oe::load_config(config);
+    if (config.game.empty()) config.game = suggested_game_dir();
+    if (config.memcard.empty()) config.memcard = oe::default_memcard();
+    if (config.assets.empty()) config.assets = oe::default_assets();
+    if (config.serial.empty()) config.serial = "SLES_537.68";
+    if (had_config) oe::read_keys_ini(config);
+
+    const i18n::Lang resolved = resolve_language(lang_flag, config.language);
+    i18n::set_language(resolved);
+    config.language = i18n::language_code(resolved);
+
+    if (want_help) {
+        std::printf("%s", i18n::tr(i18n::Key::HelpText));
+        return 0;
+    }
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
         if (arg == "--check-iso" && i + 1 < argc) {
             const oe::IsoCheck check = oe::check_iso(argv[i + 1]);
             std::printf("%s %s\n", check.ok ? "ok" : "error", check.message.c_str());
@@ -169,43 +222,35 @@ int main(int argc, char **argv) {
             return progress.found ? 0 : 1;
         }
         if (arg == "--print-paths") {
-            oe::Config paths;
-            if (!oe::load_config(paths)) paths = oe::Config{};
-            if (paths.game.empty()) paths.game = suggested_game_dir();
-            if (paths.memcard.empty()) paths.memcard = oe::default_memcard();
-            if (paths.assets.empty()) paths.assets = oe::default_assets();
-            if (paths.serial.empty()) paths.serial = "SLES_537.68";
+            oe::Config paths = config;
             std::printf("game=%s\nexe=%s\nelf=%s\nassets=%s\nmemcard=%s\n", paths.game.c_str(),
                         oe::game_exe(paths).c_str(), oe::game_elf(paths).c_str(), paths.assets.c_str(),
                         paths.memcard.c_str());
             return 0;
         }
         if (arg == "--play") {
-            oe::Config play_config;
-            if (!oe::load_config(play_config)) play_config = oe::Config{};
-            if (play_config.game.empty()) play_config.game = suggested_game_dir();
-            if (play_config.memcard.empty()) play_config.memcard = oe::default_memcard();
+            oe::Config play_config = config;
             std::string error;
             if (!oe::spawn_game(play_config, error)) {
                 std::printf("%s\n", error.c_str());
                 return 1;
             }
-            std::printf("juego iniciado\n");
+            std::printf("%s\n", i18n::tr(i18n::Key::CliGameStarted));
             return 0;
         }
         if (arg == "--prepare" && i + 1 < argc) {
-            oe::Config prepare_config;
-            if (!oe::load_config(prepare_config)) prepare_config = oe::Config{};
-            if (prepare_config.game.empty()) prepare_config.game = suggested_game_dir();
-            if (prepare_config.memcard.empty()) prepare_config.memcard = oe::default_memcard();
-            if (i + 3 < argc && std::string(argv[i + 2]) == "--game") prepare_config.game = argv[i + 3];
+            oe::Config prepare_config = config;
             prepare_config.iso = argv[i + 1];
+            if (i + 3 < argc && std::string(argv[i + 2]) == "--game") {
+                prepare_config.game = argv[i + 3];
+                i += 2;
+            }
             const oe::IsoCheck check = oe::check_iso(prepare_config.iso);
             std::printf("%s\n", check.message.c_str());
             if (!check.ok) return 2;
             const std::string log = (fs::path(oe::data_dir()) / "prepare.log").string();
             if (!oe::prepare_game(prepare_config, log)) {
-                std::printf("no se pudo lanzar la preparación\n");
+                std::printf("%s\n", i18n::tr(i18n::Key::CliPrepareLaunchFailed));
                 return 3;
             }
             const int code = oe::prepare_wait();
@@ -213,14 +258,6 @@ int main(int argc, char **argv) {
             return code;
         }
     }
-
-    oe::Config config;
-    const bool had_config = oe::load_config(config);
-    if (config.game.empty()) config.game = suggested_game_dir();
-    if (config.memcard.empty()) config.memcard = oe::default_memcard();
-    if (config.assets.empty()) config.assets = oe::default_assets();
-    if (config.serial.empty()) config.serial = "SLES_537.68";
-    if (had_config) oe::read_keys_ini(config);
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
@@ -309,12 +346,11 @@ int main(int argc, char **argv) {
             preparing = false;
             const int code = oe::prepare_wait();
             if (code == 0 && oe::game_built(config)) {
-                prepare_message = "Listo: el juego está preparado.";
+                prepare_message = i18n::tr(i18n::Key::PrepareDone);
             } else if (code == 0) {
-                prepare_message = "La preparación terminó pero falta el ejecutable del juego. Revisá el registro.";
+                prepare_message = i18n::tr(i18n::Key::PrepareDoneNoExe);
             } else {
-                prepare_message = "La preparación no terminó (código " + std::to_string(code) +
-                                  "). Revisá el registro para ver qué pasó.";
+                prepare_message = format_message(i18n::Key::PrepareFailedFmt, code);
             }
         }
 
@@ -335,74 +371,86 @@ int main(int argc, char **argv) {
         ImGui::SameLine();
         const bool ready = (iso_ok || oe::assets_ready(config)) && oe::game_built(config);
         ImGui::TextColored(ready ? ImVec4(0.4f, 0.9f, 0.5f, 1.0f) : ImVec4(0.95f, 0.75f, 0.3f, 1.0f),
-                           ready ? "listo para jugar" : "falta preparar");
+                           "%s", i18n::tr(ready ? i18n::Key::StatusReady : i18n::Key::StatusNotReady));
+        // Language selector: switches the live UI and persists the choice right away.
+        ImGui::SameLine(ImGui::GetWindowWidth() - 260.0f);
+        ImGui::TextUnformatted(i18n::tr(i18n::Key::LanguageLabel));
+        for (i18n::Lang lang : {i18n::Lang::En, i18n::Lang::Es}) {
+            ImGui::SameLine();
+            const bool active = i18n::language() == lang;
+            if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.25f, 0.48f, 0.75f, 1.0f));
+            const char *label = lang == i18n::Lang::Es ? "Español" : "English";
+            if (ImGui::SmallButton(label) && !active) {
+                i18n::set_language(lang);
+                config.language = i18n::language_code(lang);
+                oe::save_config(config);
+            }
+            if (active) ImGui::PopStyleColor();
+        }
         ImGui::Separator();
 
         if (ImGui::BeginTabBar("##tabs")) {
-            if (ImGui::BeginTabItem("Juego")) {
+            if (ImGui::BeginTabItem(i18n::tr(i18n::Key::TabGame))) {
                 ImGui::Spacing();
-                ImGui::TextWrapped("Elegí tu copia de Sword of Etheria. Comprobamos el disco y preparamos el juego en tu "
-                                   "equipo: el ISO no se sube a ningún lado y, cuando termina, ya no lo necesitás.");
+                ImGui::TextWrapped("%s", i18n::tr(i18n::Key::GameIntro));
                 ImGui::Spacing();
                 char iso_buffer[1024];
                 std::snprintf(iso_buffer, sizeof iso_buffer, "%s", config.iso.c_str());
                 ImGui::SetNextItemWidth(-1);
                 if (ImGui::InputText("##iso", iso_buffer, sizeof iso_buffer)) config.iso = iso_buffer;
-                if (ImGui::Button("Elegir ISO...")) {
-                    const std::string picked = oe::pick_file("ISO", "*.iso");
+                if (ImGui::Button(i18n::tr(i18n::Key::ChooseIso))) {
+                    const std::string picked = oe::pick_file();
                     if (!picked.empty()) config.iso = picked;
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Comprobar")) {
+                if (ImGui::Button(i18n::tr(i18n::Key::Check))) {
                     iso = oe::check_iso(config.iso);
                     iso_ok = iso.ok;
                     if (iso.ok) config.serial = iso.serial;
                 }
                 ImGui::SameLine();
-                ImGui::TextDisabled("%s", config.iso.empty() ? "ningún archivo elegido" : config.iso.c_str());
+                ImGui::TextDisabled("%s", config.iso.empty() ? i18n::tr(i18n::Key::NoFileChosen) : config.iso.c_str());
                 ImGui::TextColored(iso_ok ? ImVec4(0.4f, 0.9f, 0.5f, 1.0f) : ImVec4(0.9f, 0.55f, 0.45f, 1.0f),
-                                   "%s", iso.message.empty() ? "Elegí el archivo y pulsá «Comprobar»." : iso.message.c_str());
+                                   "%s", iso.message.empty() ? i18n::tr(i18n::Key::ChooseIsoHint) : iso.message.c_str());
 
                 ImGui::Spacing();
                 ImGui::Separator();
-                ImGui::Text("Carpeta del motor del juego");
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::GameFolderLabel));
                 char game_buffer[1024];
                 std::snprintf(game_buffer, sizeof game_buffer, "%s", config.game.c_str());
                 ImGui::SetNextItemWidth(-1);
                 if (ImGui::InputText("##game", game_buffer, sizeof game_buffer)) config.game = game_buffer;
                 ImGui::TextColored(oe::game_built(config) ? ImVec4(0.4f, 0.9f, 0.5f, 1.0f) : ImVec4(0.9f, 0.55f, 0.45f, 1.0f),
-                                   "%s", oe::game_built(config) ? "El juego está preparado."
-                                                                : "Todavía falta preparar el juego.");
+                                   "%s", i18n::tr(oe::game_built(config) ? i18n::Key::GameReady : i18n::Key::GameNotReady));
                 ImGui::BeginDisabled(!iso_ok || preparing);
-                if (ImGui::Button("Preparar juego")) {
+                if (ImGui::Button(i18n::tr(i18n::Key::PrepareGame))) {
                     std::error_code ec;
                     fs::create_directories(oe::data_dir(), ec);
-                    std::ofstream(prepare_log, std::ios::trunc).close();  // cada preparación empieza limpia
+                    std::ofstream(prepare_log, std::ios::trunc).close();  // each preparation starts clean
                     preparing = oe::prepare_game(config, prepare_log);
-                    prepare_message = preparing ? "Preparando el juego: puede tardar varios minutos."
-                                                : "No se pudo empezar la preparación (revisá el registro).";
+                    prepare_message = preparing ? i18n::tr(i18n::Key::PrepareStarting) : i18n::tr(i18n::Key::PrepareStartFailed);
                 }
                 ImGui::EndDisabled();
                 if (preparing) {
                     const Progress progress = read_progress(prepare_log);
                     const std::string label = std::to_string(progress.percent) + "%  " +
-                                              (progress.text.empty() ? "preparando el juego" : progress.text);
+                                              (progress.text.empty() ? i18n::tr(i18n::Key::PrepareProgressFallback) : progress.text);
                     ImGui::ProgressBar(static_cast<float>(progress.percent) / 100.0f, ImVec2(-1, 0), label.c_str());
                 } else if (!prepare_message.empty()) {
                     ImGui::TextWrapped("%s", prepare_message.c_str());
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Abrir registro")) oe::open_path(prepare_log);
-                if (ImGui::CollapsingHeader("Registro de la preparación")) {
+                if (ImGui::Button(i18n::tr(i18n::Key::OpenLog))) oe::open_path(prepare_log);
+                if (ImGui::CollapsingHeader(i18n::tr(i18n::Key::PrepareLogHeader))) {
                     const std::string log = tail(prepare_log, 200);
                     ImGui::BeginChild("##log", ImVec2(0, 240), true);
-                    ImGui::TextUnformatted(log.empty() ? "Sin registros todavía." : log.c_str());
+                    ImGui::TextUnformatted(log.empty() ? i18n::tr(i18n::Key::NoLogs) : log.c_str());
                     ImGui::EndChild();
                 }
 
                 ImGui::Spacing();
                 ImGui::Separator();
-                ImGui::Text("Contenido del juego (el ISO extraído)");
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::GameContentLabel));
                 char assets_buffer[1024];
                 std::snprintf(assets_buffer, sizeof assets_buffer, "%s", config.assets.c_str());
                 ImGui::SetNextItemWidth(-1);
@@ -410,19 +458,18 @@ int main(int argc, char **argv) {
                 const bool extracted = oe::assets_ready(config);
                 if (extracted) {
                     const auto [files, bytes] = dir_stats(config.assets);
-                    ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f), "Extraído: %zu archivos, %.1f GB (el ISO ya no hace falta).",
-                                       files, static_cast<double>(bytes) / 1e9);
+                    ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f), i18n::tr(i18n::Key::ContentExtractedFmt), files,
+                                       static_cast<double>(bytes) / 1e9);
                 } else {
-                    ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f),
-                                       "Sin extraer: «Preparar juego» copia el contenido del ISO una sola vez.");
+                    ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), "%s", i18n::tr(i18n::Key::ContentNotExtracted));
                 }
-                if (ImGui::Button("Abrir carpeta del contenido")) oe::open_path(config.assets);
+                if (ImGui::Button(i18n::tr(i18n::Key::OpenContentFolder))) oe::open_path(config.assets);
                 ImGui::EndTabItem();
             }
 
-            if (ImGui::BeginTabItem("Video")) {
+            if (ImGui::BeginTabItem(i18n::tr(i18n::Key::TabVideo))) {
                 ImGui::Spacing();
-                ImGui::Text("Resolución interna");
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::InternalResolution));
                 for (int s = 1; s <= 3; ++s) {
                     if (ImGui::RadioButton(std::to_string(s).append("x").c_str(), config.scale == s)) {
                         config.scale = s;
@@ -430,13 +477,13 @@ int main(int argc, char **argv) {
                     }
                     if (s < 3) ImGui::SameLine();
                 }
-                ImGui::TextDisabled("1x es la resolución de la consola; 2x y 3x se ven más nítidos y piden más GPU.");
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::ResolutionHint));
                 ImGui::Spacing();
-                if (ImGui::Checkbox("Pantalla completa", &config.fullscreen)) dirty = true;
-                if (ImGui::Checkbox("Panorámico (16:9)", &config.widescreen)) dirty = true;
-                ImGui::TextDisabled("Por ahora el panorámico estira la imagen; el ajuste Hor+ está planificado.");
+                if (ImGui::Checkbox(i18n::tr(i18n::Key::Fullscreen), &config.fullscreen)) dirty = true;
+                if (ImGui::Checkbox(i18n::tr(i18n::Key::Widescreen), &config.widescreen)) dirty = true;
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::WidescreenHint));
                 ImGui::Spacing();
-                ImGui::Text("Formato de video");
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::VideoFormat));
                 if (ImGui::RadioButton("PAL (50 Hz)", !config.ntsc)) {
                     config.ntsc = false;
                     dirty = true;
@@ -446,58 +493,53 @@ int main(int argc, char **argv) {
                     config.ntsc = true;
                     dirty = true;
                 }
-                ImGui::TextDisabled("El juego también lo pregunta la primera vez; esta opción manda.");
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::VideoFormatHint));
                 ImGui::EndTabItem();
             }
 
-            if (ImGui::BeginTabItem("Controles")) {
+            if (ImGui::BeginTabItem(i18n::tr(i18n::Key::TabControls))) {
                 ImGui::Spacing();
-                ImGui::TextWrapped("Pulsá «Cambiar» y después la tecla o el botón del mouse. Se guarda para el juego; "
-                                   "también podés reasignar con F1 dentro del juego.");
+                ImGui::TextWrapped("%s", i18n::tr(i18n::Key::ControlsIntro));
                 ImGui::Spacing();
                 if (ImGui::BeginTable("##bindings", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
-                    ImGui::TableSetupColumn("Acción", ImGuiTableColumnFlags_WidthStretch, 0.45f);
-                    ImGui::TableSetupColumn("Teclas", ImGuiTableColumnFlags_WidthStretch, 0.55f);
+                    ImGui::TableSetupColumn(i18n::tr(i18n::Key::ActionColumn), ImGuiTableColumnFlags_WidthStretch, 0.45f);
+                    ImGui::TableSetupColumn(i18n::tr(i18n::Key::KeysColumn), ImGuiTableColumnFlags_WidthStretch, 0.55f);
                     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 90);
                     ImGui::TableHeadersRow();
                     for (int i = 0; i < oe::kActionCount; ++i) {
                         ImGui::TableNextRow();
                         ImGui::TableSetColumnIndex(0);
-                        ImGui::TextUnformatted(config.bindings[i].label);
+                        ImGui::TextUnformatted(i18n::tr(config.bindings[i].label));
                         ImGui::TableSetColumnIndex(1);
                         std::string keys;
                         for (const auto &k : config.bindings[i].keys) keys += (keys.empty() ? "" : ", ") + k;
-                        ImGui::TextUnformatted(keys.empty() ? "(ninguna)" : keys.c_str());
+                        ImGui::TextUnformatted(keys.empty() ? i18n::tr(i18n::Key::NoBindings) : keys.c_str());
                         ImGui::TableSetColumnIndex(2);
                         if (capturing == i) {
-                            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "pulsá una tecla");
-                        } else if (ImGui::Button((std::string("Cambiar##") + std::to_string(i)).c_str())) {
+                            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%s", i18n::tr(i18n::Key::PressAKey));
+                        } else if (ImGui::Button((std::string(i18n::tr(i18n::Key::Change)) + "##" + std::to_string(i)).c_str())) {
                             capturing = i;
                         }
                     }
                     ImGui::EndTable();
                 }
                 ImGui::Spacing();
-                if (ImGui::Button("Restaurar originales")) {
+                if (ImGui::Button(i18n::tr(i18n::Key::RestoreDefaults))) {
                     config.bindings = oe::default_bindings();
                     dirty = true;
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Guardar controles")) {
-                    if (oe::write_keys_ini(config))
-                        prepare_message = "Controles guardados para el juego.";
-                    else
-                        prepare_message = "No se pudieron guardar los controles.";
+                if (ImGui::Button(i18n::tr(i18n::Key::SaveControls))) {
+                    prepare_message = i18n::tr(oe::write_keys_ini(config) ? i18n::Key::ControlsSaved : i18n::Key::ControlsSaveFailed);
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Ver archivo de controles")) oe::open_path((fs::path(oe::quick_dir()) / "keys.ini").string());
+                if (ImGui::Button(i18n::tr(i18n::Key::OpenControlsFile))) oe::open_path((fs::path(oe::quick_dir()) / "keys.ini").string());
                 ImGui::EndTabItem();
             }
 
-            if (ImGui::BeginTabItem("Guardado")) {
+            if (ImGui::BeginTabItem(i18n::tr(i18n::Key::TabSave))) {
                 ImGui::Spacing();
-                ImGui::TextWrapped("El juego guarda en una memory card de 8 MB. Si el archivo no existe, el juego la "
-                                   "formatea al guardar por primera vez; las partidas quedan en tu equipo.");
+                ImGui::TextWrapped("%s", i18n::tr(i18n::Key::SaveIntro));
                 ImGui::Spacing();
                 char card_buffer[1024];
                 std::snprintf(card_buffer, sizeof card_buffer, "%s", config.memcard.c_str());
@@ -506,23 +548,23 @@ int main(int argc, char **argv) {
                 std::error_code ec;
                 const bool exists = fs::exists(config.memcard, ec);
                 ImGui::TextColored(exists ? ImVec4(0.4f, 0.9f, 0.5f, 1.0f) : ImVec4(0.95f, 0.75f, 0.3f, 1.0f),
-                                   "%s", exists ? "La tarjeta existe." : "Todavía no hay tarjeta: se crea al guardar.");
-                if (ImGui::Button("Abrir carpeta de guardado")) oe::open_path(fs::path(config.memcard).parent_path().string());
+                                   "%s", i18n::tr(exists ? i18n::Key::CardExists : i18n::Key::CardMissing));
+                if (ImGui::Button(i18n::tr(i18n::Key::OpenSaveFolder))) oe::open_path(fs::path(config.memcard).parent_path().string());
                 ImGui::SameLine();
                 ImGui::BeginDisabled(!exists);
-                if (ImGui::Button("Restablecer tarjeta")) confirm_card_reset = true;
+                if (ImGui::Button(i18n::tr(i18n::Key::ResetCard))) confirm_card_reset = true;
                 ImGui::EndDisabled();
                 if (confirm_card_reset) {
-                    ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), "Se borran las partidas de esa tarjeta.");
-                    if (ImGui::Button("Sí, borrar")) {
+                    ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), "%s", i18n::tr(i18n::Key::ResetWarning));
+                    if (ImGui::Button(i18n::tr(i18n::Key::YesDelete))) {
                         fs::remove(config.memcard, ec);
                         confirm_card_reset = false;
                     }
                     ImGui::SameLine();
-                    if (ImGui::Button("Cancelar")) confirm_card_reset = false;
+                    if (ImGui::Button(i18n::tr(i18n::Key::Cancel))) confirm_card_reset = false;
                 }
                 ImGui::Spacing();
-                ImGui::TextDisabled("Las partidas rápidas (F5/F8) son aparte y quedan en la carpeta de datos.");
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::QuickSavesHint));
                 ImGui::EndTabItem();
             }
 
@@ -531,7 +573,7 @@ int main(int argc, char **argv) {
 
         ImGui::Separator();
         ImGui::BeginDisabled(running || !ready);
-        if (ImGui::Button("Jugar", ImVec2(160, 40))) {
+        if (ImGui::Button(i18n::tr(i18n::Key::Play), ImVec2(160, 40))) {
             play_error.clear();
             play_closed_early = false;
             play_started = SDL_GetTicks();
@@ -542,13 +584,13 @@ int main(int argc, char **argv) {
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::BeginDisabled(!running);
-        if (ImGui::Button("Detener", ImVec2(120, 40))) {
+        if (ImGui::Button(i18n::tr(i18n::Key::Stop), ImVec2(120, 40))) {
             oe::stop_game();
             running = false;
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Registro del juego")) {
+        if (ImGui::Button(i18n::tr(i18n::Key::GameLogButton))) {
             const std::string log = oe::game_log(config);
             oe::open_path(log.empty() ? (fs::path(oe::data_dir()) / "game.log").string() : log);
         }
@@ -557,12 +599,11 @@ int main(int argc, char **argv) {
             ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), "%s", play_error.c_str());
         }
         if (play_closed_early) {
-            ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f),
-                               "El juego se cerró al empezar. Abrí «Registro del juego» para ver el motivo.");
+            ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), "%s", i18n::tr(i18n::Key::GameClosedEarly));
         }
         if (running) {
             ImGui::SameLine();
-            ImGui::TextDisabled("El juego está abierto en su propia ventana.");
+            ImGui::TextDisabled("%s", i18n::tr(i18n::Key::GameOpenHint));
         }
         ImGui::End();
 

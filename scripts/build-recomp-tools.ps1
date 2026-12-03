@@ -1,7 +1,7 @@
-# Compila las herramientas del recompilador (ps2_recomp, ps2_analyzer) con el
-# toolchain portable de tools/.
+# Builds the recompiler tools (ps2_recomp, ps2_analyzer) with the portable
+# toolchain in tools/.
 #
-# Uso: pwsh -File scripts/build-recomp-tools.ps1
+# Usage: pwsh -File scripts/build-recomp-tools.ps1
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

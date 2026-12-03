@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Triage de un módulo: agrupa funciones por su perfil de llamadas externas.
+// Triages a module: groups functions by their external call profile.
 //
-// Uso:
+// Usage:
 //   node scripts/triage-module.mjs --functions work/ghidra/menu_functions.csv \
 //     --asm work/ghidra/menu.asm --base 0x100000 --size 368960 \
 //     --out decomp/modules/menu-triage.md
 //
-// Opcional: --cluster 0x005319c0 --starts-out work/ghidra/menu_c1.starts.csv
-// escribe el subconjunto de funciones que llaman a ese target.
+// Optional: --cluster 0x005319c0 --starts-out work/ghidra/menu_c1.starts.csv
+// writes the subset of functions that call that target.
 
 import fs from 'node:fs';
 
@@ -26,7 +26,7 @@ const clusterTarget = value('--cluster');
 const startsOut = value('--starts-out');
 
 if (!functionsPath || !asmPath || !Number.isInteger(base) || !Number.isInteger(size)) {
-  console.error('uso: node scripts/triage-module.mjs --functions <csv> --asm <asm> --base 0x... --size N [--out md] [--cluster 0x... --starts-out csv]');
+  console.error('usage: node scripts/triage-module.mjs --functions <csv> --asm <asm> --base 0x... --size N [--out md] [--cluster 0x... --starts-out csv]');
   process.exit(1);
 }
 
@@ -70,7 +70,7 @@ for (const f of funcs) {
 
 const clusters = new Map();
 for (const f of funcs) {
-  const key = f.primary === null ? 'sin-llamadas' : `0x${f.primary.toString(16)}`;
+  const key = f.primary === null ? 'no-calls' : `0x${f.primary.toString(16)}`;
   const c = clusters.get(key) ?? { key, functions: [], bytes: 0 };
   c.functions.push(f);
   c.bytes += f.size;
@@ -80,15 +80,15 @@ for (const f of funcs) {
 const sorted = [...clusters.values()].sort((a, b) => b.functions.length - a.functions.length);
 
 const md = [];
-md.push(`# Triage de módulo (\`0x${base.toString(16)}\`–\`0x${end.toString(16)}\`)`);
+md.push(`# Module triage (\`0x${base.toString(16)}\`–\`0x${end.toString(16)}\`)`);
 md.push('');
-md.push(`- Funciones: **${funcs.length}**`);
+md.push(`- Functions: **${funcs.length}**`);
 md.push(`- Bytes: ${funcs.reduce((a, f) => a + f.size, 0)}`);
-md.push(`- Targets externos distintos: ${new Set(funcs.flatMap((f) => [...f.targets.keys()])).size}`);
+md.push(`- Distinct external targets: ${new Set(funcs.flatMap((f) => [...f.targets.keys()])).size}`);
 md.push('');
-md.push('## Clusters por target primario');
+md.push('## Clusters by primary target');
 md.push('');
-md.push('| Cluster | Funciones | Bytes | Ejemplos |');
+md.push('| Cluster | Functions | Bytes | Examples |');
 md.push('|---|---:|---:|---|');
 for (const c of sorted) {
   const examples = c.functions.slice(0, 3).map((f) => f.name).join(', ');
@@ -99,14 +99,14 @@ if (clusterTarget) {
   const target = Number.parseInt(clusterTarget, 16);
   const subset = funcs.filter((f) => f.targets.has(target));
   md.push('');
-  md.push(`## Subconjunto \`${clusterTarget}\``);
+  md.push(`## Subset \`${clusterTarget}\``);
   md.push('');
-  md.push(`- Funciones que llaman a \`${clusterTarget}\`: **${subset.length}**`);
+  md.push(`- Functions calling \`${clusterTarget}\`: **${subset.length}**`);
   md.push(`- Bytes: ${subset.reduce((a, f) => a + f.size, 0)}`);
   for (const f of subset.slice(0, 40)) {
     md.push(`- \`${f.name}\` (${f.size} B)`);
   }
-  if (subset.length > 40) md.push(`- … y ${subset.length - 40} más`);
+  if (subset.length > 40) md.push(`- … and ${subset.length - 40} more`);
 
   if (startsOut) {
     const csv = ['Name,Start,End,Size'];
@@ -116,7 +116,7 @@ if (clusterTarget) {
     fs.mkdirSync(startsOut.replace(/[\\/][^\\/]+$/, ''), { recursive: true });
     fs.writeFileSync(startsOut, `${csv.join('\n')}\n`);
     md.push('');
-    md.push(`Subconjunto escrito en \`${startsOut}\`.`);
+    md.push(`Subset written to \`${startsOut}\`.`);
   }
 }
 
@@ -124,6 +124,6 @@ const output = `${md.join('\n')}\n`;
 if (outPath) {
   fs.mkdirSync(outPath.replace(/[\\/][^\\/]+$/, ''), { recursive: true });
   fs.writeFileSync(outPath, output);
-  console.log(`triage escrito en ${outPath}`);
+  console.log(`triage written to ${outPath}`);
 }
 console.log(output);

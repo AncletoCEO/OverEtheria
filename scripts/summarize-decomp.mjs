@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Resumen global de la decompilación: por módulo, funciones, bytes y cobertura.
+// Global decompilation summary: per module, functions, bytes and coverage.
 //
-// Uso: node scripts/summarize-decomp.mjs [--out decomp/analysis/decompilation-summary.md]
+// Usage: node scripts/summarize-decomp.mjs [--out decomp/analysis/decompilation-summary.md]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,14 +48,14 @@ const totalCode = rows.reduce((a, r) => a + r.code, 0);
 const withC = rows.filter((r) => r.cKB > 0).length;
 
 const md = [];
-md.push('# Resumen de la decompilación');
+md.push('# Decompilation summary');
 md.push('');
-md.push(`- Módulos con C: **${withC}/${rows.length}** (mission98 es un stub vacío)`);
-md.push(`- Funciones: **${totalFunctions}**`);
-md.push(`- Bytes de código cubiertos: ${totalBytes} / ${totalCode} (${((totalBytes / totalCode) * 100).toFixed(2)} %)`);
-md.push('- Tipo: **decompilación anotada** (pseudocódigo de Ghidra); no es matching decomp.');
+md.push(`- Modules with C: **${withC}/${rows.length}** (mission98 is an empty stub)`);
+md.push(`- Functions: **${totalFunctions}**`);
+md.push(`- Code bytes covered: ${totalBytes} / ${totalCode} (${((totalBytes / totalCode) * 100).toFixed(2)} %)`);
+md.push('- Type: **annotated decompilation** (Ghidra pseudocode); not a matching decomp.');
 md.push('');
-md.push('| Módulo | Base | Código | Funciones | Bytes | Cobertura | C |');
+md.push('| Module | Base | Code | Functions | Bytes | Coverage | C |');
 md.push('|---|---:|---:|---:|---:|---:|---:|');
 for (const r of rows.sort((a, b) => a.name.localeCompare(b.name))) {
   const coverage = r.empty ? '—' : `${r.pct.toFixed(1)} %`;
@@ -65,13 +65,13 @@ for (const r of rows.sort((a, b) => a.name.localeCompare(b.name))) {
   );
 }
 md.push('');
-md.push('## Verificación');
+md.push('## Verification');
 md.push('');
-md.push('- `node scripts/validate-decomp.mjs` en verde.');
-md.push('- Cada módulo tiene su reporte en `decomp/modules/<name>.md`.');
-md.push('- `mission98.bin` son 192 B de ceros: no se decompila.');
-md.push('- Byte-match: deuda declarada; requiere MWCCPS2 2.4.x.');
+md.push('- `node scripts/validate-decomp.mjs` passes.');
+md.push('- Each module has its report in `decomp/modules/<name>.md`.');
+md.push('- `mission98.bin` is 192 B of zeros: it is not decompiled.');
+md.push('- Byte-match: declared debt; requires MWCCPS2 2.4.x.');
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, `${md.join('\n')}\n`);
-console.log(`${outPath}: ${totalFunctions} funciones, ${totalBytes} B`);
+console.log(`${outPath}: ${totalFunctions} functions, ${totalBytes} B`);

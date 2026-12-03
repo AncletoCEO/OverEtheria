@@ -1,0 +1,47 @@
+{
+  "description": "Section aliases between each English document and its Spanish mirror. Keyed by the English document path; each value maps an English heading slug to its equivalent Spanish slugs. 'share' lists files a pair is allowed to reference from only one side (the docs index links each language's own documents).",
+  "share": {
+    "docs/roadmap.md": ["docs/README.md"],
+    "docs/STATUS.md": ["docs/README.md"],
+    "docs/es/roadmap.md": ["docs/README.md"],
+    "docs/es/STATUS.md": ["docs/README.md"]
+  },
+  "pairs": {
+    "README.md": {
+      "downloads": ["descargas"],
+      "status": ["estado"],
+      "how-it-is-built": ["cómo-se-construye"],
+      "requirements": ["requisitos"],
+      "steps": ["pasos"],
+      "layout": ["cómo-está-armado"],
+      "legal": ["legal"],
+      "credits": ["créditos"],
+      "history": ["historial"]
+    },
+    "docs/roadmap.md": {
+      "phase-0-repo-and-analysis-2026-11-03": ["fase-0-repo-y-análisis-2026-11-03"],
+      "phase-1-reproducible-build": ["fase-1-build-reproducible"],
+      "phase-2-visible-menu": ["fase-2-menú-visible"],
+      "phase-3-overlays-the-gate-to-the-game": ["fase-3-overlays-el-gate-al-juego"],
+      "phase-4-first-playable-level": ["fase-4-primer-nivel-jugable"],
+      "phase-5-per-module-decompilation": ["fase-5-decompilación-por-módulos"],
+      "phase-6-portability": ["fase-6-portabilidad"],
+      "open-decisions": ["decisiones-pendientes"]
+    },
+    "docs/README.md": {
+      "language-map": ["mapa-de-idiomas"],
+      "analysis": ["análisis"],
+      "formats": ["formatos"],
+      "plan": ["plan"],
+      "status": ["estado"]
+    },
+    "docs/STATUS.md": {
+      "summary": ["resumen"],
+      "by-platform": ["por-plataforma"],
+      "by-runtime-subsystem": ["por-subsistema-del-runtime"],
+      "mwo-modules": ["módulos-mwo"],
+      "gaps-and-known-issues": ["huecos-y-problemas-conocidos"],
+      "reproduction": ["reproducción"]
+    }
+  }
+}

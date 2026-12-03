@@ -1,13 +1,13 @@
-# Juego: Sword of Etheria (SLES_537.68) recompilado con PS2Recomp.
-# Une el C++ generado (work/generated/main) con ps2_runtime en sword_etheria.
+# Game: Sword of Etheria (SLES_537.68) recompiled with PS2Recomp.
+# Links the generated C++ (work/generated/main) with ps2_runtime into sword_etheria.
 #
-# Uso (toolchain portable de tools/):
+# Usage (portable toolchain in tools/):
 #   cmake -S recomp -B work/build-game -G "MinGW Makefiles" \
 #     -DCMAKE_BUILD_TYPE=Release \
 #     -DCMAKE_MAKE_PROGRAM=<repo>/tools/w64devkit/bin/make.exe
 #   cmake --build work/build-game --target sword_etheria -j4
 #
-# Derivado del CMakeLists.txt del repo legado (MIT), adaptado a este layout.
+# Derived from the CMakeLists.txt of the legacy repo (MIT), adapted to this layout.
 
 cmake_minimum_required(VERSION 3.21)
 
@@ -28,11 +28,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(PS2X_DEFAULT_BOOT_ELF "${REPO_ROOT}/work/elf/SLES_537.68" CACHE STRING "" FORCE)
 
-# Solo los submódulos necesarios (el árbol completo arrastra ps2xStudio).
+# Only the needed submodules (the full tree drags in ps2xStudio).
 add_subdirectory("${PS2RECOMP_DIR}/ps2xIOP" "${CMAKE_BINARY_DIR}/ps2xIOP" EXCLUDE_FROM_ALL)
 add_subdirectory("${PS2RECOMP_DIR}/ps2xRuntime" "${CMAKE_BINARY_DIR}/ps2xRuntime" EXCLUDE_FROM_ALL)
 
-# SSE4.1 para el runtime y el generado (GCC/Clang en x86).
+# SSE4.1 for the runtime and the generated code (GCC/Clang on x86).
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|x86" AND
    CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(ps2_runtime PRIVATE -msse4.1)
@@ -49,15 +49,15 @@ add_executable(sword_etheria
 target_include_directories(sword_etheria PRIVATE "${GENERATED_DIR}")
 target_link_libraries(sword_etheria PRIVATE ps2_runtime)
 
-# Sin unity: los .cpp generados son grandes y en GCC un batch alto agota la RAM.
+# No unity: the generated .cpp files are large and a high batch exhausts RAM on GCC.
 set_target_properties(sword_etheria PROPERTIES UNITY_BUILD OFF)
 
-# La tabla de registro se compila sola.
+# The registration table compiles on its own.
 set_source_files_properties("${GENERATED_DIR}/register_functions.cpp" PROPERTIES
     SKIP_UNITY_BUILD_INCLUSION TRUE
 )
 
-# Funciones "monstruo": fuera de unity (y sin optimizar) por tamaño.
+# "Monster" functions: outside unity (and unoptimized) because of their size.
 set(BIG_SOURCES "")
 foreach(src IN LISTS GAME_SOURCES)
     file(SIZE "${src}" src_size)
@@ -73,7 +73,7 @@ if(MSVC)
     target_compile_options(sword_etheria PRIVATE /bigobj /FS /Od /Ob0 /GS-)
     target_link_options(sword_etheria PRIVATE /MAP)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    # -O0/-fno-inline: el build optimizado no termina en esta máquina.
+    # -O0/-fno-inline: the optimized build does not finish on this machine.
     target_compile_options(sword_etheria PRIVATE -O0 -fno-inline -fno-stack-protector -g0)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|x86")
         target_compile_options(sword_etheria PRIVATE -msse4.1)

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Arma el AppImage del launcher con linuxdeploy.
+# Builds the launcher AppImage with linuxdeploy.
 #
-#   bash scripts/package-linux.sh <directorio-de-build> <salida> [version]
+#   bash scripts/package-linux.sh <build-directory> <output> [version]
 #
-# El paquete NO contiene contenido del juego: el usuario aporta su ISO y prepara.
-# Requiere: cmake, ninja, g++, libsdl2-dev, wget, file, desktop-file-utils.
+# The package contains NO game content: the user provides their ISO and prepares.
+# Requires: cmake, ninja, g++, libsdl2-dev, wget, file, desktop-file-utils.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,7 +13,7 @@ out="${2:-$repo/build/dist}"
 version="${3:-dev}"
 
 exe="$build/bin/overetheria-launcher"
-[ -x "$exe" ] || { echo "falta $exe (compilá launcher con cmake)" >&2; exit 1; }
+[ -x "$exe" ] || { echo "missing $exe (build the launcher with cmake)" >&2; exit 1; }
 mkdir -p "$out"
 
 appdir="$out/OverEtheria.AppDir"
@@ -28,8 +28,8 @@ cp -r "$repo/patches" "$appdir/usr/bin/patches"
 cp "$repo/README.md" "$appdir/usr/bin/README.md"
 cp "$repo/launcher/README.md" "$appdir/usr/bin/LAUNCHER.md"
 
-# El launcher busca scripts/ junto al ejecutable: en el AppImage el binario vive en
-# usr/bin y los scripts también, así que la búsqueda relativa funciona.
+# The launcher looks for scripts/ next to the executable: in the AppImage the binary
+# lives in usr/bin and so do the scripts, so the relative lookup works.
 tools="$out/linuxdeploy"
 mkdir -p "$tools"
 if [ ! -x "$tools/linuxdeploy-x86_64.AppImage" ]; then
@@ -46,4 +46,4 @@ export APPIMAGE_EXTRACT_AND_RUN=1
     --icon-file "$appdir/usr/share/icons/hicolor/scalable/apps/overetheria.svg" \
     --output appimage
 mv "$OUTPUT" "$out/"
-echo "listo: $out/$OUTPUT"
+echo "done: $out/$OUTPUT"

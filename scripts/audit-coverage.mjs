@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Audita la cobertura de un CSV de funciones de Ghidra contra un módulo.
+// Audits the coverage of a Ghidra function CSV against a module.
 //
-// Uso:
+// Usage:
 //   node scripts/audit-coverage.mjs --csv work/ghidra/main_functions.csv --elf work/elf/SLES_537.68
 //   node scripts/audit-coverage.mjs --csv work/ghidra/mission98_functions.csv --module work/overlays/mission98.bin
 //
-// Opciones:
-//   --min-gap <bytes>   tamaño mínimo de hueco a reportar (default 16)
-//   --out <archivo.md>  escribe el informe en Markdown
+// Options:
+//   --min-gap <bytes>   smallest gap to report (default 16)
+//   --out <file.md>     writes the report as Markdown
 
 import fs from 'node:fs';
 
@@ -25,7 +25,7 @@ const top = Number.parseInt(value('--top') ?? '40', 10);
 const outPath = value('--out');
 
 if (!csvPath || (!elfPath && !modulePath)) {
-  console.error('uso: node scripts/audit-coverage.mjs --csv <csv> (--elf <elf> | --module <bin>) [--min-gap 16] [--out <md>]');
+  console.error('usage: node scripts/audit-coverage.mjs --csv <csv> (--elf <elf> | --module <bin>) [--min-gap 16] [--out <md>]');
   process.exit(1);
 }
 
@@ -49,12 +49,12 @@ function readElfMain(file) {
     const s = sh(i);
     if (nameAt(s.name) === 'main') return { base: s.addr, offset: s.off, size: s.size, bytes: b };
   }
-  throw new Error('no se encontró la sección main');
+  throw new Error('main section not found');
 }
 
 function readModule(file) {
   const b = fs.readFileSync(file);
-  if (b.subarray(0, 3).toString('latin1') !== 'MWo') throw new Error('el módulo no empieza con MWo');
+  if (b.subarray(0, 3).toString('latin1') !== 'MWo') throw new Error('the module does not start with MWo');
   return {
     base: b.readUInt32LE(8),
     offset: 0x40,
@@ -64,7 +64,7 @@ function readModule(file) {
 }
 
 const target = elfPath ? readElfMain(elfPath) : readModule(modulePath);
-const label = elfPath ? 'main' : (modulePath.split(/[\\/]/).pop() ?? 'módulo');
+const label = elfPath ? 'main' : (modulePath.split(/[\\/]/).pop() ?? 'module');
 
 const rows = fs
   .readFileSync(csvPath, 'utf8')
@@ -134,13 +134,13 @@ function classify(start, end) {
     }
     if (ok) { ascii++; i += 3; }
   }
-  let kind = 'datos/desconocido';
+  let kind = 'data/unknown';
   const per4k = size / 4096;
   const prologueDensity = (prologues + returns) / Math.max(per4k, 1);
-  if (ascii >= size * 0.3) kind = 'datos (strings)';
-  else if (words > 0 && zero / words >= 0.5) kind = 'datos/ceros';
-  else if (prologues > 0 && prologueDensity >= 1) kind = 'código';
-  else if (zero / Math.max(words, 1) < 0.1 && prologues === 0 && returns === 0) kind = 'datos';
+  if (ascii >= size * 0.3) kind = 'data (strings)';
+  else if (words > 0 && zero / words >= 0.5) kind = 'data/zeros';
+  else if (prologues > 0 && prologueDensity >= 1) kind = 'code';
+  else if (zero / Math.max(words, 1) < 0.1 && prologues === 0 && returns === 0) kind = 'data';
   return { kind, words, zero, prologues, returns, ascii, prologueDensity: prologueDensity.toFixed(2) };
 }
 
@@ -148,26 +148,26 @@ const coveredBytes = merged.reduce((a, m) => a + (m.end - m.start), 0);
 const coveredPct = ((coveredBytes / target.size) * 100).toFixed(2);
 
 const md = [];
-md.push(`# Cobertura de \`${label}\``);
+md.push(`# Coverage of \`${label}\``);
 md.push('');
 md.push(`- Base: \`0x${target.base.toString(16)}\``);
-md.push(`- Tamaño: ${target.size} B`);
-md.push(`- Funciones en el rango: **${rows.length}**`);
-md.push(`- Bytes cubiertos: ${coveredBytes} / ${target.size} (${coveredPct} %)`);
-md.push(`- Solapamientos entre funciones: ${overlaps}`);
-md.push(`- Huecos >= ${minGap} B: **${reported.length}** (${reported.reduce((a, g) => a + (g[1] - g[0]), 0)} B)`);
+md.push(`- Size: ${target.size} B`);
+md.push(`- Functions in range: **${rows.length}**`);
+md.push(`- Bytes covered: ${coveredBytes} / ${target.size} (${coveredPct} %)`);
+md.push(`- Overlaps between functions: ${overlaps}`);
+md.push(`- Gaps >= ${minGap} B: **${reported.length}** (${reported.reduce((a, g) => a + (g[1] - g[0]), 0)} B)`);
 md.push('');
-md.push('### Resumen por clasificación');
+md.push('### Summary by classification');
 md.push('');
-md.push('| Clasificación | Huecos | Bytes |');
+md.push('| Classification | Gaps | Bytes |');
 md.push('|---|---:|---:|');
 for (const [kind, v] of [...byKind.entries()].sort((a, b) => b[1].bytes - a[1].bytes)) {
   md.push(`| ${kind} | ${v.count} | ${v.bytes} |`);
 }
 md.push('');
-md.push('## Huecos más grandes');
+md.push('## Largest gaps');
 md.push('');
-md.push('| Rango | Bytes | Clasificación | Evidencia |');
+md.push('| Range | Bytes | Classification | Evidence |');
 md.push('|---|---:|---|---|');
 for (const [a, b] of reported.slice(0, top)) {
   const c = classify(a, b);
@@ -177,13 +177,13 @@ for (const [a, b] of reported.slice(0, top)) {
 }
 if (reported.length > top) {
   md.push('');
-  md.push(`_Mostrando los ${top} huecos más grandes de ${reported.length}. Regenerar con \`--top N\` para ver más._`);
+  md.push(`_Showing the ${top} largest gaps of ${reported.length}. Re-run with \`--top N\` to see more._`);
 }
 
 const output = `${md.join('\n')}\n`;
 if (outPath) {
   fs.mkdirSync(outPath.replace(/[\\/][^\\/]+$/, ''), { recursive: true });
   fs.writeFileSync(outPath, output);
-  console.log(`informe escrito en ${outPath}`);
+  console.log(`report written to ${outPath}`);
 }
 console.log(output);
