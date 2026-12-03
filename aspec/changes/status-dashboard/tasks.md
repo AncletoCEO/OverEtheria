@@ -57,11 +57,11 @@ misión.
 
 ## Fase 5 — README y CI
 
-- [ ] Actualizar `## Estado` del `README.md`: enlaces al dashboard y a `docs/STATUS.md`,
+- [x] Actualizar `## Estado` del `README.md`: enlaces al dashboard y a `docs/STATUS.md`,
       más los dos SVG embebidos y la tabla resumida.
-- [ ] Crear `.github/workflows/pages.yml` con jobs `verify` (`--check`) y `deploy`
+- [x] Crear `.github/workflows/pages.yml` con jobs `verify` (`--check`) y `deploy`
       (Pages), copiando `docs/status/*.json` a `site/status/`.
-- [ ] Probar en un PR que un cambio de JSON sin regenerar falla en `verify`.
+- [x] Probar en un PR que un cambio de JSON sin regenerar falla en `verify`.
 
 **Gate**: el workflow queda verde en `main` y la URL de Pages sirve el dashboard con los
 datos del repo.
