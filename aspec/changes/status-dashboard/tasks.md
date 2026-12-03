@@ -42,14 +42,14 @@ metadata de decomp.
 
 ## Fase 4 — Sitio interactivo
 
-- [ ] Crear `site/index.html` con hero, navegación, cuatro secciones y diagrama SVG del
+- [x] Crear `site/index.html` con hero, navegación, cuatro secciones y diagrama SVG del
       mapa de memoria EE (sin imágenes del juego).
-- [ ] Crear `site/assets/site.css` (tema oscuro, responsive, foco visible, print).
-- [ ] Vendorizar D3 v7 en `site/vendor/` con su licencia y sin CDN.
-- [ ] Implementar `site/assets/app.js`: fetch de los tres JSON, contadores animados con
+- [x] Crear `site/assets/site.css` (tema oscuro, responsive, foco visible, print).
+- [x] Vendorizar D3 v7 en `site/vendor/` con su licencia y sin CDN.
+- [x] Implementar `site/assets/app.js`: fetch de los tres JSON, contadores animados con
       `prefers-reduced-motion`, split bar, treemaps con drill-down/breadcrumb/tooltip,
       tabla de módulos e hitos.
-- [ ] Verificar accesibilidad básica: contraste AA, `aria-label`, navegación por teclado.
+- [x] Verificar accesibilidad básica: contraste AA, `aria-label`, navegación por teclado.
 
 **Gate**: con `python -m http.server` en la raíz, el sitio carga sin errores de consola,
 sin peticiones externas y el drill-down muestra funciones de `menu`, `prg_player_0` y una
