@@ -68,7 +68,7 @@ datos del repo.
 
 ## Fase 6 — Cierre
 
-- [ ] Registrar en `docs/analysis/07-runtime-nativo.md` o `README.md` la URL del
+- [x] Registrar en `docs/analysis/07-runtime-nativo.md` o `README.md` la URL del
       dashboard y el comando de regeneración.
-- [ ] Revisar `git status`: sin ISO, `.bin`, `.elf`, capturas ni `work/`.
-- [ ] Sincronizar el spec y archivar el change.
+- [x] Revisar `git status`: sin ISO, `.bin`, `.elf`, capturas ni `work/`.
+- [x] Sincronizar el spec y archivar el change.
