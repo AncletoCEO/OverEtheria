@@ -2,13 +2,13 @@
 
 ## Fase 1 — Auditoría y catálogo
 
-- [ ] Inventariar todas las cadenas visibles de `launcher/src/main.cpp` y
+- [x] Inventariar todas las cadenas visibles de `launcher/src/main.cpp` y
       `launcher/src/config.cpp` y asignarles una clave `i18n::Key`.
-- [ ] Crear `launcher/src/i18n.hpp` con `Lang`, `Key`, `tr()`, `parse_language()`,
+- [x] Crear `launcher/src/i18n.hpp` con `Lang`, `Key`, `tr()`, `parse_language()`,
       `detect_system_language()` y `language_code()`.
-- [ ] Crear `launcher/src/i18n.cpp` con los catálogos `en`/`es`, `static_assert` de tamaño
+- [x] Crear `launcher/src/i18n.cpp` con los catálogos `en`/`es`, `static_assert` de tamaño
       y fallback a inglés.
-- [ ] Agregar `launcher/tests/i18n_test.cpp` y registrarlo en CMake/ctest.
+- [x] Agregar `launcher/tests/i18n_test.cpp` y registrarlo en CMake/ctest.
 
 **Gate**: el catálogo compila, el test recorre todas las `Key` con `en` y `es` no vacíos y
 `parse_language()` normaliza `es-AR`/`en-US`/desconocido.

@@ -41,11 +41,19 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_link_libraries(imgui PUBLIC SDL2::SDL2)
 
+add_library(oe_i18n STATIC src/i18n.cpp)
+target_include_directories(oe_i18n PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(oe_i18n PRIVATE /W4 /utf-8)
+else()
+    target_compile_options(oe_i18n PRIVATE -Wall -Wextra)
+endif()
+
 add_executable(overetheria-launcher
     src/main.cpp
     src/config.cpp
     src/platform.cpp)
-target_link_libraries(overetheria-launcher PRIVATE imgui SDL2::SDL2)
+target_link_libraries(overetheria-launcher PRIVATE oe_i18n imgui SDL2::SDL2)
 if(TARGET SDL2::SDL2main AND NOT OE_CONSOLE)
     target_link_libraries(overetheria-launcher PRIVATE SDL2::SDL2main)
 endif()
@@ -70,6 +78,13 @@ else()
         # A release copy must run without tools/llvm-mingw/bin in PATH: the C++ runtime goes inside.
         target_link_options(overetheria-launcher PRIVATE -static)
     endif()
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(i18n_test tests/i18n_test.cpp)
+    target_link_libraries(i18n_test PRIVATE oe_i18n)
+    add_test(NAME i18n_catalog COMMAND i18n_test)
 endif()
 
 # SDL2 as a shared library must sit next to the launcher (also when it comes from FetchContent).

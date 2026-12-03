@@ -1,0 +1,339 @@
+#include "i18n.hpp"
+
+#include <array>
+#include <cctype>
+#include <cstdlib>
+#include <string>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace oe::i18n {
+namespace {
+
+using Catalog = std::array<const char *, static_cast<std::size_t>(Key::Count)>;
+
+// English is the source of truth: every key must have a non-empty entry here.
+constexpr Catalog kEn = {
+    /* StatusReady */ "ready to play",
+    /* StatusNotReady */ "preparation pending",
+    /* LanguageLabel */ "Language:",
+
+    /* TabGame */ "Game",
+    /* TabVideo */ "Video",
+    /* TabControls */ "Controls",
+    /* TabSave */ "Saves",
+
+    /* GameIntro */ "Choose your copy of Sword of Etheria. We check the disc and prepare the game on your "
+                     "machine: the ISO is never uploaded anywhere and, once it finishes, you no longer need it.",
+    /* ChooseIso */ "Choose ISO...",
+    /* Check */ "Check",
+    /* NoFileChosen */ "no file chosen",
+    /* ChooseIsoHint */ "Choose the file and press \xE2\x80\x9CCheck\xE2\x80\x9D.",
+    /* GameFolderLabel */ "Game engine folder",
+    /* GameReady */ "The game is prepared.",
+    /* GameNotReady */ "The game still needs preparing.",
+    /* PrepareGame */ "Prepare game",
+    /* PrepareStarting */ "Preparing the game: it may take several minutes.",
+    /* PrepareStartFailed */ "Could not start the preparation (check the log).",
+    /* PrepareProgressFallback */ "preparing the game",
+    /* OpenLog */ "Open log",
+    /* PrepareLogHeader */ "Preparation log",
+    /* NoLogs */ "No log entries yet.",
+    /* GameContentLabel */ "Game content (the extracted ISO)",
+    /* ContentExtractedFmt */ "Extracted: %zu files, %.1f GB (the ISO is no longer needed).",
+    /* ContentNotExtracted */ "Not extracted: \xE2\x80\x9CPrepare game\xE2\x80\x9D copies the ISO content once.",
+    /* OpenContentFolder */ "Open content folder",
+    /* PrepareDone */ "Done: the game is prepared.",
+    /* PrepareDoneNoExe */ "The preparation finished but the game executable is missing. Check the log.",
+    /* PrepareFailedFmt */ "The preparation did not finish (code %s). Check the log to see what happened.",
+
+    /* InternalResolution */ "Internal resolution",
+    /* ResolutionHint */ "1x is the console resolution; 2x and 3x look sharper and need more GPU.",
+    /* Fullscreen */ "Fullscreen",
+    /* Widescreen */ "Widescreen (16:9)",
+    /* WidescreenHint */ "For now widescreen stretches the image; Hor+ is planned.",
+    /* VideoFormat */ "Video format",
+    /* VideoFormatHint */ "The game also asks this the first time; this option takes precedence.",
+
+    /* ControlsIntro */ "Press \xE2\x80\x9CChange\xE2\x80\x9D and then the key or mouse button. It is saved for the "
+                        "game; you can also rebind with F1 inside the game.",
+    /* ActionColumn */ "Action",
+    /* KeysColumn */ "Keys",
+    /* NoBindings */ "(none)",
+    /* PressAKey */ "press a key",
+    /* Change */ "Change",
+    /* RestoreDefaults */ "Restore defaults",
+    /* SaveControls */ "Save controls",
+    /* ControlsSaved */ "Controls saved for the game.",
+    /* ControlsSaveFailed */ "Could not save the controls.",
+    /* OpenControlsFile */ "View controls file",
+
+    /* SaveIntro */ "The game saves to an 8 MB memory card. If the file does not exist, the game formats it the "
+                    "first time it saves; your saves stay on your machine.",
+    /* CardExists */ "The card exists.",
+    /* CardMissing */ "No card yet: it is created when the game saves.",
+    /* OpenSaveFolder */ "Open saves folder",
+    /* ResetCard */ "Reset card",
+    /* ResetWarning */ "The saves on that card will be deleted.",
+    /* YesDelete */ "Yes, delete",
+    /* Cancel */ "Cancel",
+    /* QuickSavesHint */ "Quick saves (F5/F8) are separate and live in the data folder.",
+
+    /* Play */ "Play",
+    /* Stop */ "Stop",
+    /* GameLogButton */ "Game log",
+    /* GameClosedEarly */ "The game closed on start. Open \xE2\x80\x9CGame log\xE2\x80\x9D to see why.",
+    /* GameOpenHint */ "The game is open in its own window.",
+
+    /* CliGameStarted */ "game started",
+    /* CliPrepareLaunchFailed */ "could not launch the preparation",
+    /* HelpText */
+    "OverEtheria launcher\n"
+    "\n"
+    "Usage: overetheria-launcher [options]\n"
+    "  --version             print the version and exit\n"
+    "  --data-dir            print the data folder and exit\n"
+    "  --print-paths         print the resolved paths and exit\n"
+    "  --check-iso <file>    check an ISO image (0 = recognized)\n"
+    "  --last-progress <log> print the last preparation progress\n"
+    "  --prepare <iso> [--game <dir>]  prepare the game from the console\n"
+    "  --play                start the prepared game\n"
+    "  --lang en|es          set the interface language\n"
+    "  --help                show this help\n"
+    "\n"
+    "Environment: OE_LANG=en|es sets the language when --lang is absent.\n",
+
+    /* IsoNotFound */ "The file does not exist.",
+    /* IsoTooSmall */ "The file is too small to be a PS2 ISO.",
+    /* IsoCannotOpen */ "The file cannot be opened (permissions?).",
+    /* IsoNotIso9660 */ "It does not look like an ISO 9660 (missing volume descriptor).",
+    /* IsoCannotReadRoot */ "The ISO root directory cannot be read.",
+    /* IsoCannotReadCnf */ "SYSTEM.CNF cannot be read from the ISO.",
+    /* IsoOtherGame */ "The ISO belongs to another game (SYSTEM.CNF names neither SLES_537.68 nor SLPM_660.33).",
+    /* IsoNoCnf */ "The ISO has no SYSTEM.CNF; it does not look like a PS2 disc.",
+    /* IsoRecognizedPal */ "Sword of Etheria (PAL) recognized.",
+    /* IsoRecognizedJp */ "Oz / The Sword of Etheria (Japan) recognized.",
+
+    /* PickIsoTitle */ "Choose your copy of Sword of Etheria",
+    /* PickIsoFilter */ "Disc image (*.iso)",
+    /* PickAllFiles */ "All files",
+
+    /* GameNotBuilt */ "The game is not built yet: use \xE2\x80\x9CPrepare game\xE2\x80\x9D.",
+    /* GameStartFailed */ "Could not start the game.",
+
+    /* BindingDpadUp */ "D-pad up",
+    /* BindingDpadDown */ "D-pad down",
+    /* BindingDpadLeft */ "D-pad left",
+    /* BindingDpadRight */ "D-pad right",
+    /* BindingLeftUp */ "Left stick up",
+    /* BindingLeftDown */ "Left stick down",
+    /* BindingLeftLeft */ "Left stick left",
+    /* BindingLeftRight */ "Left stick right",
+    /* BindingRightUp */ "Right stick up",
+    /* BindingRightDown */ "Right stick down",
+    /* BindingRightLeft */ "Right stick left",
+    /* BindingRightRight */ "Right stick right",
+    /* BindingCross */ "Cross (confirm, jump)",
+    /* BindingCircle */ "Circle",
+    /* BindingSquare */ "Square (attack)",
+    /* BindingTriangle */ "Triangle",
+    /* BindingL1 */ "L1",
+    /* BindingR1 */ "R1",
+    /* BindingL2 */ "L2",
+    /* BindingR2 */ "R2",
+    /* BindingL3 */ "L3 (stick click)",
+    /* BindingR3 */ "R3 (stick click)",
+    /* BindingStart */ "Start (pause)",
+    /* BindingSelect */ "Select",
+    /* BindingRoll */ "Dodge (hold)",
+    /* BindingRage */ "Rage (L3+R3)",
+};
+
+constexpr Catalog kEs = {
+    /* StatusReady */ "listo para jugar",
+    /* StatusNotReady */ "falta preparar",
+    /* LanguageLabel */ "Idioma:",
+
+    /* TabGame */ "Juego",
+    /* TabVideo */ "Video",
+    /* TabControls */ "Controles",
+    /* TabSave */ "Guardado",
+
+    /* GameIntro */ "Elegí tu copia de Sword of Etheria. Comprobamos el disco y preparamos el juego en tu "
+                    "equipo: el ISO no se sube a ningún lado y, cuando termina, ya no lo necesitás.",
+    /* ChooseIso */ "Elegir ISO...",
+    /* Check */ "Comprobar",
+    /* NoFileChosen */ "ningún archivo elegido",
+    /* ChooseIsoHint */ "Elegí el archivo y pulsá «Comprobar».",
+    /* GameFolderLabel */ "Carpeta del motor del juego",
+    /* GameReady */ "El juego está preparado.",
+    /* GameNotReady */ "Todavía falta preparar el juego.",
+    /* PrepareGame */ "Preparar juego",
+    /* PrepareStarting */ "Preparando el juego: puede tardar varios minutos.",
+    /* PrepareStartFailed */ "No se pudo empezar la preparación (revisá el registro).",
+    /* PrepareProgressFallback */ "preparando el juego",
+    /* OpenLog */ "Abrir registro",
+    /* PrepareLogHeader */ "Registro de la preparación",
+    /* NoLogs */ "Sin registros todavía.",
+    /* GameContentLabel */ "Contenido del juego (el ISO extraído)",
+    /* ContentExtractedFmt */ "Extraído: %zu archivos, %.1f GB (el ISO ya no hace falta).",
+    /* ContentNotExtracted */ "Sin extraer: «Preparar juego» copia el contenido del ISO una sola vez.",
+    /* OpenContentFolder */ "Abrir carpeta del contenido",
+    /* PrepareDone */ "Listo: el juego está preparado.",
+    /* PrepareDoneNoExe */ "La preparación terminó pero falta el ejecutable del juego. Revisá el registro.",
+    /* PrepareFailedFmt */ "La preparación no terminó (código %s). Revisá el registro para ver qué pasó.",
+
+    /* InternalResolution */ "Resolución interna",
+    /* ResolutionHint */ "1x es la resolución de la consola; 2x y 3x se ven más nítidos y piden más GPU.",
+    /* Fullscreen */ "Pantalla completa",
+    /* Widescreen */ "Panorámico (16:9)",
+    /* WidescreenHint */ "Por ahora el panorámico estira la imagen; el ajuste Hor+ está planificado.",
+    /* VideoFormat */ "Formato de video",
+    /* VideoFormatHint */ "El juego también lo pregunta la primera vez; esta opción manda.",
+
+    /* ControlsIntro */ "Pulsá «Cambiar» y después la tecla o el botón del mouse. Se guarda para el juego; "
+                        "también podés reasignar con F1 dentro del juego.",
+    /* ActionColumn */ "Acción",
+    /* KeysColumn */ "Teclas",
+    /* NoBindings */ "(ninguna)",
+    /* PressAKey */ "pulsá una tecla",
+    /* Change */ "Cambiar",
+    /* RestoreDefaults */ "Restaurar originales",
+    /* SaveControls */ "Guardar controles",
+    /* ControlsSaved */ "Controles guardados para el juego.",
+    /* ControlsSaveFailed */ "No se pudieron guardar los controles.",
+    /* OpenControlsFile */ "Ver archivo de controles",
+
+    /* SaveIntro */ "El juego guarda en una memory card de 8 MB. Si el archivo no existe, el juego la "
+                    "formatea al guardar por primera vez; las partidas quedan en tu equipo.",
+    /* CardExists */ "La tarjeta existe.",
+    /* CardMissing */ "Todavía no hay tarjeta: se crea al guardar.",
+    /* OpenSaveFolder */ "Abrir carpeta de guardado",
+    /* ResetCard */ "Restablecer tarjeta",
+    /* ResetWarning */ "Se borran las partidas de esa tarjeta.",
+    /* YesDelete */ "Sí, borrar",
+    /* Cancel */ "Cancelar",
+    /* QuickSavesHint */ "Las partidas rápidas (F5/F8) son aparte y quedan en la carpeta de datos.",
+
+    /* Play */ "Jugar",
+    /* Stop */ "Detener",
+    /* GameLogButton */ "Registro del juego",
+    /* GameClosedEarly */ "El juego se cerró al empezar. Abrí «Registro del juego» para ver el motivo.",
+    /* GameOpenHint */ "El juego está abierto en su propia ventana.",
+
+    /* CliGameStarted */ "juego iniciado",
+    /* CliPrepareLaunchFailed */ "no se pudo lanzar la preparación",
+    /* HelpText */
+    "Launcher de OverEtheria\n"
+    "\n"
+    "Uso: overetheria-launcher [opciones]\n"
+    "  --version             imprime la versión y sale\n"
+    "  --data-dir            imprime la carpeta de datos y sale\n"
+    "  --print-paths         imprime las rutas resueltas y sale\n"
+    "  --check-iso <archivo> comprueba una imagen ISO (0 = reconocida)\n"
+    "  --last-progress <log> imprime el último progreso de la preparación\n"
+    "  --prepare <iso> [--game <dir>]  prepara el juego desde la consola\n"
+    "  --play                inicia el juego preparado\n"
+    "  --lang en|es          fija el idioma de la interfaz\n"
+    "  --help                muestra esta ayuda\n"
+    "\n"
+    "Entorno: OE_LANG=en|es fija el idioma cuando no hay --lang.\n",
+
+    /* IsoNotFound */ "No existe el archivo indicado.",
+    /* IsoTooSmall */ "El archivo es demasiado pequeño para ser un ISO de PS2.",
+    /* IsoCannotOpen */ "No se puede abrir el archivo (¿permisos?).",
+    /* IsoNotIso9660 */ "No parece un ISO 9660 (falta el volumen descriptor).",
+    /* IsoCannotReadRoot */ "No se puede leer el directorio raíz del ISO.",
+    /* IsoCannotReadCnf */ "No se puede leer SYSTEM.CNF del ISO.",
+    /* IsoOtherGame */ "El ISO es de otro juego (SYSTEM.CNF no nombra SLES_537.68 ni SLPM_660.33).",
+    /* IsoNoCnf */ "El ISO no tiene SYSTEM.CNF; no parece un disco de PS2.",
+    /* IsoRecognizedPal */ "Sword of Etheria (PAL) reconocido.",
+    /* IsoRecognizedJp */ "Oz / The Sword of Etheria (Japón) reconocido.",
+
+    /* PickIsoTitle */ "Elegí tu copia de Sword of Etheria",
+    /* PickIsoFilter */ "Imagen de disco (*.iso)",
+    /* PickAllFiles */ "Todos los archivos",
+
+    /* GameNotBuilt */ "El juego no está construido todavía: usá «Preparar juego».",
+    /* GameStartFailed */ "No se pudo iniciar el juego.",
+
+    /* BindingDpadUp */ "D-pad arriba",
+    /* BindingDpadDown */ "D-pad abajo",
+    /* BindingDpadLeft */ "D-pad izquierda",
+    /* BindingDpadRight */ "D-pad derecha",
+    /* BindingLeftUp */ "Stick izq. arriba",
+    /* BindingLeftDown */ "Stick izq. abajo",
+    /* BindingLeftLeft */ "Stick izq. izquierda",
+    /* BindingLeftRight */ "Stick izq. derecha",
+    /* BindingRightUp */ "Stick der. arriba",
+    /* BindingRightDown */ "Stick der. abajo",
+    /* BindingRightLeft */ "Stick der. izquierda",
+    /* BindingRightRight */ "Stick der. derecha",
+    /* BindingCross */ "Cruz (confirmar, saltar)",
+    /* BindingCircle */ "Círculo",
+    /* BindingSquare */ "Cuadrado (ataque)",
+    /* BindingTriangle */ "Triángulo",
+    /* BindingL1 */ "L1",
+    /* BindingR1 */ "R1",
+    /* BindingL2 */ "L2",
+    /* BindingR2 */ "R2",
+    /* BindingL3 */ "L3 (stick pulsado)",
+    /* BindingR3 */ "R3 (stick pulsado)",
+    /* BindingStart */ "Start (pausa)",
+    /* BindingSelect */ "Select",
+    /* BindingRoll */ "Esquivar (mantener)",
+    /* BindingRage */ "Furia (L3+R3)",
+};
+
+static_assert(kEn.size() == static_cast<std::size_t>(Key::Count), "English catalog is not complete");
+static_assert(kEs.size() == static_cast<std::size_t>(Key::Count), "Spanish catalog is not complete");
+
+Lang g_language = Lang::En;
+
+}  // namespace
+
+void set_language(Lang lang) { g_language = lang; }
+
+Lang language() { return g_language; }
+
+const char *tr(Key key) {
+    const auto index = static_cast<std::size_t>(key);
+    if (index >= static_cast<std::size_t>(Key::Count)) return "";
+    const char *text = g_language == Lang::Es ? kEs[index] : kEn[index];
+    if (text == nullptr || text[0] == '\0') text = kEn[index];
+    return text == nullptr ? "" : text;
+}
+
+Lang parse_language(std::string_view text) {
+    std::string tag;
+    for (char c : text) {
+        if (c == '-' || c == '_' || c == '.' || c == ' ')
+            break;
+        if (tag.size() >= 8) break;
+        tag += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (tag == "es" || tag == "spa" || tag == "spanish" || tag == "espanol" || tag == "espa\xC3\xB1ol") return Lang::Es;
+    return Lang::En;
+}
+
+Lang detect_system_language() {
+#ifdef _WIN32
+    const LANGID id = GetUserDefaultUILanguage();
+    // Primary language identifier: 0x0A is Spanish.
+    if ((id & 0x03FF) == 0x000A) return Lang::Es;
+    return Lang::En;
+#else
+    for (const char *name : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+        const char *value = std::getenv(name);
+        if (value == nullptr || value[0] == '\0') continue;
+        return parse_language(value);
+    }
+    return Lang::En;
+#endif
+}
+
+const char *language_code(Lang lang) { return lang == Lang::Es ? "es" : "en"; }
+
+}  // namespace oe::i18n
