@@ -98,10 +98,11 @@
           "name": "Audio",
           "items": [
             {
-              "name": "Reproducción de audio (TYOSD)",
-              "status": "pending",
-              "evidence": "docs/roadmap.md fase 4",
-              "note": "decisión abierta: emular SPU2 o parsear TYOSD offline"
+              "name": "SPU2 (música y efectos)",
+              "status": "working",
+              "evidence": "docs/analysis/09-audio-spu2.md",
+              "measured": "música ADMA y efectos; fuga del release corregida (23 → 1 voces atascadas, issue #16)",
+              "note": "runtime/src/iop/spu2.cpp: 24 voces por core, ADPCM, ADSR, ADMA y reverb"
             }
           ]
         },
@@ -273,15 +274,15 @@
     {
       "name": "Windows x86-64",
       "status": "working",
-      "evidence": "release v0.1.1 (commit 985d80f)",
-      "measured": "OverEtheria-0.1.1-windows-x86_64.zip",
+      "evidence": "release v0.1.10",
+      "measured": "OverEtheria-0.1.10-windows-x86_64.zip",
       "note": "CI de release en .github/workflows/release.yml"
     },
     {
       "name": "Linux x86-64",
       "status": "working",
-      "evidence": "release v0.1.1 (commit 985d80f)",
-      "measured": "OverEtheria-0.1.1-linux-x86_64.AppImage"
+      "evidence": "release v0.1.10",
+      "measured": "OverEtheria-0.1.10-linux-x86_64.AppImage"
     },
     {
       "name": "PS Vita",

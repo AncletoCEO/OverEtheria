@@ -10,8 +10,9 @@
 ## Resumen
 
 **El juego arranca y corre en nativo** sobre `ps2-native-recomp`: menú de vídeo, diálogo de
-memory card, menú principal, cutscene y entrada al gameplay. Todavía no es jugable de punta
-a punta: falta registrar las 25 misiones y pulir cámara, fin de misión y audio.
+memory card, menú principal, cutscene, entrada al gameplay, música y efectos de sonido.
+Todavía no es jugable de punta a punta: falta registrar las 25 misiones y pulir cámara y
+fin de misión.
 
 | Métrica | Valor | Evidencia |
 |---|---:|---|
@@ -19,15 +20,15 @@ a punta: falta registrar las 25 misiones y pulir cámara, fin de misión y audio
 | Overlays `MWo` | 25 (24 con código) | `decomp/modules.json` |
 | Cobertura de decomp en overlays | 98,81 % | `decomp/analysis/decompilation-summary.md` |
 | `.text` cubierto | 8.017.984 B | `main` 5.667.968 + `OL.BIN` 2.350.016 |
-| Plataformas publicadas | Windows x86-64, Linux x86-64 | release v0.1.1 (commit `985d80f`) |
+| Plataformas publicadas | Windows x86-64, Linux x86-64 | release v0.1.10 |
 | PS Vita | pendiente | `aspec/changes/vita-native-port/` |
 
 ## Por plataforma
 
 | Plataforma | Estado | Evidencia |
 |---|---|---|
-| Windows x86-64 | funciona | `OverEtheria-0.1.1-windows-x86_64.zip` (v0.1.1) |
-| Linux x86-64 | funciona | `OverEtheria-0.1.1-linux-x86_64.AppImage` (v0.1.1) |
+| Windows x86-64 | funciona | `OverEtheria-0.1.10-windows-x86_64.zip` (v0.1.10) |
+| Linux x86-64 | funciona | `OverEtheria-0.1.10-linux-x86_64.AppImage` (v0.1.10) |
 | PS Vita | pendiente | requiere build 100 % AOT y overlays registrados |
 
 CI: `.github/workflows/release.yml` construye y empaqueta ambas plataformas.
@@ -45,7 +46,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta ambas plataformas.
 | Modo carpeta (`--disc`) | funciona | `read(lba,count)` desde el archivo que lo contiene (`c7e4f0c`) |
 | Vídeo y presentación | funciona | escena 3D, retratos y diálogo (`5385d82`) |
 | Backend portable de render | pendiente | `docs/roadmap.md` fase 6 |
-| Audio (`TYOSD`) | pendiente | decisión abierta: emular SPU2 o parsear offline |
+| Audio (SPU2) | funciona | música ADMA y efectos; fuga del release corregida, 23 → 1 voces atascadas (`docs/analysis/09-audio-spu2.md`) |
 | Input (pad / 26 acciones) | funciona | secuencia de botones medida; `keys.ini` (`5385d82`, `fa17b56`) |
 | Memory card | funciona | tarjeta de 8 MB; el juego ofrece `Load Game` (`5385d82`) |
 | Savestates | funciona | `--load-state` retoma en gameplay (`1d5ea75`) |

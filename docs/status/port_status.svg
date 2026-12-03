@@ -43,9 +43,9 @@
 <text class="c" x="775.0" y="252.0">Input y controles</text>
 <text class="s" x="775.0" y="266.0">funciona · 2</text>
 </g>
-<g class="cell"><rect x="770.0" y="356.33" width="174.0" height="59.67" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Audio — pending · 0✓ 0▲ 1○ · Reproducción de audio (TYOSD): pending (docs/roadmap.md fase 4)</title>
+<g class="cell"><rect x="770.0" y="356.33" width="174.0" height="59.67" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Audio — working · 1✓ 0▲ 0○ · SPU2 (música y efectos): working (docs/analysis/09-audio-spu2.md)</title>
 <text class="c" x="775.0" y="371.33">Audio</text>
-<text class="s" x="775.0" y="385.33">pendiente · 1</text>
+<text class="s" x="775.0" y="385.33">funciona · 1</text>
 </g>
 <rect x="16" y="434" width="12" height="12" fill="#2f9e5b" rx="2"/>
 <text class="s" x="34" y="444">funciona</text>

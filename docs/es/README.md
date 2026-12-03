@@ -31,6 +31,8 @@ Cada documento incluye cómo reproducir la medición.
 | [`../analysis/04-estrategia-decomp.md`](../analysis/04-estrategia-decomp.md) | Recompilar vs decompilar; qué es viable y en qué orden |
 | [`../analysis/05-entorno.md`](../analysis/05-entorno.md) | Máquina, toolchain instalado/faltante y estimaciones |
 | [`../analysis/06-herramientas.md`](../analysis/06-herramientas.md) | Veredicto por herramienta (REA, PS2Recomp, Ghidra, PCSX2) |
+| [`../analysis/07-runtime-nativo.md`](../analysis/07-runtime-nativo.md) | Runtime nativo: build, parches, medición y reproducción |
+| [`../analysis/09-audio-spu2.md`](../analysis/09-audio-spu2.md) | Audio del SPU2: efectos perdidos (issue #16), captura y análisis |
 
 ## Formatos
 
