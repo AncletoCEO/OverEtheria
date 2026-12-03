@@ -1,37 +1,52 @@
-# Documentación
+# Documentation
 
-Todo lo que sigue está medido sobre el disco `Sword of Etheria.iso`
-(MD5 `b9c5115b77b7f05fbf14a67df8d3f99d`) y los repos de `tools/`.
-Cada documento incluye cómo reproducir la medición.
+[ English | [Español](es/README.md) ]
 
-## Análisis
+## Language map
 
-| Documento | Contenido |
+- **English**: this index, [`roadmap.md`](roadmap.md) and the product documents at the
+  repo root (`README.md`, `PRODUCT.md`, `AGENTS.md`).
+- **Spanish**: `docs/es/` mirrors the product documentation
+  (`docs/es/roadmap.md`, `docs/es/README.md`); `README.es.md` at the repo root is the
+  Spanish replica of `README.md`.
+- **Spanish, frozen**: `docs/analysis/` and `docs/formats/` are **dated measurement with
+  reproduction commands**. They are kept in Spanish on purpose: translating them would
+  break cross-references and the evidence trail. They are not an unfinished translation.
+- **Artifacts**: `aspec/` is written in the language of the conversation, per
+  `AGENTS.md` §`LOCKED: artifacts-language`.
+
+Everything below was measured on the disc `Sword of Etheria.iso`
+(MD5 `b9c5115b77b7f05fbf14a67df8d3f99d`) and the `tools/` repos.
+Every document includes how to reproduce the measurement.
+
+## Analysis
+
+| Document | Content |
 |---|---|
-| [`analysis/00-resumen.md`](analysis/00-resumen.md) | TL;DR, números clave y hallazgos |
-| [`analysis/01-disco.md`](analysis/01-disco.md) | Contenido del ISO, tamaños y formatos |
-| [`analysis/02-ejecutable-y-overlays.md`](analysis/02-ejecutable-y-overlays.md) | ELF, mapa de memoria, overlays `MWo` y `SIMB` |
-| [`analysis/03-intento-anterior.md`](analysis/03-intento-anterior.md) | Qué logró el recomp previo, dónde se trabó y qué ya está refutado |
-| [`analysis/04-estrategia-decomp.md`](analysis/04-estrategia-decomp.md) | Recompilar vs decompilar; qué es viable y en qué orden |
-| [`analysis/05-entorno.md`](analysis/05-entorno.md) | Máquina, toolchain instalado/faltante y estimaciones |
-| [`analysis/06-herramientas.md`](analysis/06-herramientas.md) | Veredicto por herramienta (REA, PS2Recomp, Ghidra, PCSX2) |
+| [`analysis/00-resumen.md`](analysis/00-resumen.md) | TL;DR, key numbers and findings |
+| [`analysis/01-disco.md`](analysis/01-disco.md) | ISO content, sizes and formats |
+| [`analysis/02-ejecutable-y-overlays.md`](analysis/02-ejecutable-y-overlays.md) | ELF, memory map, `MWo` and `SIMB` overlays |
+| [`analysis/03-intento-anterior.md`](analysis/03-intento-anterior.md) | What the previous recomp achieved, where it got stuck and what is already refuted |
+| [`analysis/04-estrategia-decomp.md`](analysis/04-estrategia-decomp.md) | Recompile vs decompile; what is viable and in what order |
+| [`analysis/05-entorno.md`](analysis/05-entorno.md) | Machine, installed/missing toolchain and estimates |
+| [`analysis/06-herramientas.md`](analysis/06-herramientas.md) | Verdict per tool (REA, PS2Recomp, Ghidra, PCSX2) |
 
-## Formatos
+## Formats
 
-| Documento | Contenido |
+| Document | Content |
 |---|---|
-| [`formats/simb.md`](formats/simb.md) | Contenedor `SIMB` (assets y overlays) |
-| [`formats/mwo.md`](formats/mwo.md) | Header de overlay `MWo` |
-| [`formats/tyosd.md`](formats/tyosd.md) | Archivo de audio `TYOSD` |
+| [`formats/simb.md`](formats/simb.md) | `SIMB` container (assets and overlays) |
+| [`formats/mwo.md`](formats/mwo.md) | `MWo` overlay header |
+| [`formats/tyosd.md`](formats/tyosd.md) | `TYOSD` audio file |
 
 ## Plan
 
-- [`roadmap.md`](roadmap.md): fases, entregables y gates.
+- [`roadmap.md`](roadmap.md): phases, deliverables and gates.
 
-## Estado
+## Status
 
-- [`STATUS.md`](STATUS.md): reporte técnico por plataforma, subsistema y módulo.
-- [`status/port_status.json`](status/port_status.json) y
-  [`status/milestones.json`](status/milestones.json): fuente declarativa del dashboard.
-  Los SVG y `status/modules_tree.json` se generan con
+- [`STATUS.md`](STATUS.md): technical report by platform, subsystem and module.
+- [`status/port_status.json`](status/port_status.json) and
+  [`status/milestones.json`](status/milestones.json): declarative source of the dashboard.
+  The SVGs and `status/modules_tree.json` are generated with
   `python scripts/generate-status.py`.

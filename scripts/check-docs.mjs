@@ -1,14 +1,19 @@
 #!/usr/bin/env node
-// Documentation parity gate: checks that README.md (English) and README.es.md (Spanish)
+// Documentation parity gate: checks that every English document and its Spanish mirror
 // stay aligned and that their relative links resolve.
 //
 // Usage: node scripts/check-docs.mjs [--json]
 //
+// Pairs:
+//   README.md            <-> README.es.md
+//   docs/roadmap.md      <-> docs/es/roadmap.md
+//   docs/README.md       <-> docs/es/README.md
+//
 // Fails (exit != 0) if:
-//   - either README is missing
-//   - a README does not link to its counterpart
+//   - a document or its mirror is missing
+//   - a document does not link to its counterpart
 //   - a relative link points to a missing file or heading anchor
-//   - the number of ## / ### headings differs between the two documents
+//   - the number of ## / ### headings differs within a pair
 //   - a section heading present in one document is missing in the other, unless it is
 //     listed in the exception map docs/i18n-map.json
 
@@ -16,7 +21,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = process.cwd();
-const DOCS = ['README.md', 'README.es.md'];
+const PAIRS = [
+  ['README.md', 'README.es.md'],
+  ['docs/roadmap.md', 'docs/es/roadmap.md'],
+  ['docs/README.md', 'docs/es/README.md'],
+];
 const MAP_PATH = path.join(ROOT, 'docs', 'i18n-map.json');
 const errors = [];
 const warnings = [];
@@ -58,62 +67,69 @@ function relativeLinks(text) {
   return links;
 }
 
-const texts = {};
-for (const doc of DOCS) texts[doc] = readDoc(doc);
+function loadAliases() {
+  if (!fs.existsSync(MAP_PATH)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(MAP_PATH, 'utf8')).pairs ?? {};
+  } catch (error) {
+    errors.push(`docs/i18n-map.json: invalid JSON (${error.message})`);
+    return {};
+  }
+}
 
-if (errors.length === 0) {
-  const [english, spanish] = DOCS;
-  if (!texts[english].includes('README.es.md')) errors.push(`${english}: no link to README.es.md`);
-  if (!texts[spanish].includes('README.md')) errors.push(`${spanish}: no link to README.md`);
+const aliases = loadAliases();
 
-  for (const doc of DOCS) {
-    for (const target of relativeLinks(texts[doc])) {
+for (const [english, spanish] of PAIRS) {
+  const enText = readDoc(english);
+  const esText = readDoc(spanish);
+  if (enText === null || esText === null) continue;
+
+  const enBase = path.basename(english);
+  const esBase = path.basename(spanish);
+  if (!enText.includes(esBase)) errors.push(`${english}: no link to ${esBase}`);
+  if (!esText.includes(enBase)) errors.push(`${spanish}: no link to ${enBase}`);
+
+  for (const [doc, text] of [
+    [english, enText],
+    [spanish, esText],
+  ]) {
+    for (const target of relativeLinks(text)) {
       const [file, anchor] = target.split('#');
       const relative = file.replace(/^\.\//, '');
-      if (relative && !fs.existsSync(path.join(ROOT, relative))) {
+      const resolved = relative ? path.resolve(path.dirname(path.join(ROOT, doc)), relative) : null;
+      if (resolved && !fs.existsSync(resolved)) {
         errors.push(`${doc}: relative link does not exist: ${target}`);
         continue;
       }
       if (anchor) {
-        const targetFile = relative ? path.join(ROOT, relative) : path.join(ROOT, doc);
-        if (!fs.existsSync(targetFile)) continue;
-        const source = relative ? fs.readFileSync(targetFile, 'utf8') : texts[doc];
+        const source = resolved ? fs.readFileSync(resolved, 'utf8') : text;
         const anchors = new Set(headings(source).map((h) => slug(h.text)));
         if (!anchors.has(anchor)) warnings.push(`${doc}: anchor not found: ${target}`);
       }
     }
   }
 
-  const en = headings(texts[english]);
-  const es = headings(texts[spanish]);
+  const en = headings(enText);
+  const es = headings(esText);
   if (en.length !== es.length) {
     errors.push(`heading count differs: ${english} has ${en.length}, ${spanish} has ${es.length}`);
   }
 
-  let exceptions = {};
-  if (fs.existsSync(MAP_PATH)) {
-    try {
-      exceptions = JSON.parse(fs.readFileSync(MAP_PATH, 'utf8'));
-    } catch (error) {
-      errors.push(`docs/i18n-map.json: invalid JSON (${error.message})`);
-    }
-  }
-  const allowed = new Set(Object.keys(exceptions.sections ?? {}));
   const enSlugs = new Set(en.map((h) => slug(h.text)));
   const esSlugs = new Set(es.map((h) => slug(h.text)));
   const mapped = new Set();
-  for (const [key, value] of Object.entries(exceptions.sections ?? {})) {
-    if (enSlugs.has(key) || esSlugs.has(key)) mapped.add(key);
-    if (Array.isArray(value)) for (const alias of value) mapped.add(alias);
-  }
-  for (const slugName of enSlugs) {
-    if (!esSlugs.has(slugName) && !mapped.has(slugName)) errors.push(`section only in ${english}: ${slugName}`);
-  }
-  for (const slugName of esSlugs) {
-    const mirror = [...Object.values(exceptions.sections ?? {})].flat();
-    if (!enSlugs.has(slugName) && !mapped.has(slugName) && !mirror.includes(slugName)) {
-      errors.push(`section only in ${spanish}: ${slugName}`);
+  for (const [key, value] of Object.entries(aliases[english] ?? {})) {
+    const list = Array.isArray(value) ? value : [value];
+    if (enSlugs.has(key) || list.some((alias) => esSlugs.has(alias))) {
+      mapped.add(key);
+      for (const alias of list) mapped.add(alias);
     }
+  }
+  for (const name of enSlugs) {
+    if (!esSlugs.has(name) && !mapped.has(name)) errors.push(`section only in ${english}: ${name}`);
+  }
+  for (const name of esSlugs) {
+    if (!enSlugs.has(name) && !mapped.has(name)) errors.push(`section only in ${spanish}: ${name}`);
   }
 }
 

@@ -55,10 +55,10 @@ con la misma información de requisitos, compilación y estado; `check-docs.mjs`
 
 ## Fase 5 — Documentación y política de agentes
 
-- [ ] Actualizar `AGENTS.md` a inglés preservando los bloques `LOCKED` **literalmente**.
-- [ ] Actualizar `PRODUCT.md` con la sección de política de idioma.
-- [ ] Traducir `docs/roadmap.md` a inglés y crear `docs/es/roadmap.md`.
-- [ ] Crear `docs/README.md` (índice EN) y `docs/es/README.md` (índice ES), aclarando que
+- [x] Actualizar `AGENTS.md` a inglés preservando los bloques `LOCKED` **literalmente**.
+- [x] Actualizar `PRODUCT.md` con la sección de política de idioma.
+- [x] Traducir `docs/roadmap.md` a inglés y crear `docs/es/roadmap.md`.
+- [x] Crear `docs/README.md` (índice EN) y `docs/es/README.md` (índice ES), aclarando que
       `docs/analysis/` es evidencia en español.
 - [ ] Cuando `status-dashboard` cree `docs/STATUS.md`, crear `docs/es/STATUS.md` y enlazar
       ambos.

@@ -1,15 +1,31 @@
 {
-  "description": "Section aliases between README.md (English) and README.es.md (Spanish). Each key is the English heading slug and its value lists the equivalent Spanish slugs.",
-  "sections": {
-    "downloads": ["descargas"],
-    "status": ["estado"],
-    "how-it-is-built": ["cómo-se-construye"],
-    "requirements": ["requisitos"],
-    "steps": ["pasos"],
-    "layout": ["cómo-está-armado"],
-    "roadmap": ["roadmap"],
-    "legal": ["legal"],
-    "credits": ["créditos"],
-    "history": ["historial"]
+  "description": "Section aliases between each English document and its Spanish mirror. Keyed by the English document path; each value maps an English heading slug to its equivalent Spanish slugs.",
+  "pairs": {
+    "README.md": {
+      "downloads": ["descargas"],
+      "status": ["estado"],
+      "how-it-is-built": ["cómo-se-construye"],
+      "requirements": ["requisitos"],
+      "steps": ["pasos"],
+      "layout": ["cómo-está-armado"],
+      "legal": ["legal"],
+      "credits": ["créditos"],
+      "history": ["historial"]
+    },
+    "docs/roadmap.md": {
+      "phase-0-repo-and-analysis-2026-11-03": ["fase-0-repo-y-análisis-2026-11-03"],
+      "phase-1-reproducible-build": ["fase-1-build-reproducible"],
+      "phase-2-visible-menu": ["fase-2-menú-visible"],
+      "phase-3-overlays-the-gate-to-the-game": ["fase-3-overlays-el-gate-al-juego"],
+      "phase-4-first-playable-level": ["fase-4-primer-nivel-jugable"],
+      "phase-5-per-module-decompilation": ["fase-5-decompilación-por-módulos"],
+      "phase-6-portability": ["fase-6-portabilidad"],
+      "open-decisions": ["decisiones-pendientes"]
+    },
+    "docs/README.md": {
+      "language-map": ["mapa-de-idiomas"],
+      "analysis": ["análisis"],
+      "formats": ["formatos"]
+    }
   }
 }
