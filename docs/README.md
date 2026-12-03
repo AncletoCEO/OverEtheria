@@ -27,3 +27,11 @@ Cada documento incluye cómo reproducir la medición.
 ## Plan
 
 - [`roadmap.md`](roadmap.md): fases, entregables y gates.
+
+## Estado
+
+- [`STATUS.md`](STATUS.md): reporte técnico por plataforma, subsistema y módulo.
+- [`status/port_status.json`](status/port_status.json) y
+  [`status/milestones.json`](status/milestones.json): fuente declarativa del dashboard.
+  Los SVG y `status/modules_tree.json` se generan con
+  `python scripts/generate-status.py`.

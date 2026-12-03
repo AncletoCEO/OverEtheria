@@ -32,10 +32,10 @@ un JSON sin regenerar.
 
 ## Fase 3 — Reporte técnico
 
-- [ ] Redactar `docs/STATUS.md`: estado por plataforma, por subsistema, tabla de los 26
+- [x] Redactar `docs/STATUS.md`: estado por plataforma, por subsistema, tabla de los 26
       módulos con cobertura y estado en runtime, y problemas conocidos (fin de misión,
       cámara, guardado post-tutorial, port a Vita).
-- [ ] Enlazar cada afirmación a su evidencia (commit o documento con comando).
+- [x] Enlazar cada afirmación a su evidencia (commit o documento con comando).
 
 **Gate**: `docs/STATUS.md` no repite números que no estén también en los JSON o en la
 metadata de decomp.
