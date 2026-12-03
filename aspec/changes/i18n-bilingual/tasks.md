@@ -80,9 +80,9 @@ sin traducir visibles y la consola queda limpia.
 
 ## Fase 7 — CI y cierre
 
-- [ ] Agregar `check-docs.mjs` y `ctest` del catálogo a `launcher.yml`.
-- [ ] Verificar los jobs de Windows y Linux y el workflow de release sin cambios de
+- [x] Agregar `check-docs.mjs` y `ctest` del catálogo a `launcher.yml`.
+- [x] Verificar los jobs de Windows y Linux y el workflow de release sin cambios de
       contrato.
-- [ ] Revisar `git status` (sin contenido del juego ni capturas).
-- [ ] Registrar la política en `AGENTS.md`/`PRODUCT.md` y sincronizar el spec.
+- [x] Revisar `git status` (sin contenido del juego ni capturas).
+- [x] Registrar la política en `AGENTS.md`/`PRODUCT.md` y sincronizar el spec.
 - [ ] Archivar el change.
