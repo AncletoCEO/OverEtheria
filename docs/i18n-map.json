@@ -1,0 +1,15 @@
+{
+  "description": "Section aliases between README.md (English) and README.es.md (Spanish). Each key is the English heading slug and its value lists the equivalent Spanish slugs.",
+  "sections": {
+    "downloads": ["descargas"],
+    "status": ["estado"],
+    "how-it-is-built": ["cómo-se-construye"],
+    "requirements": ["requisitos"],
+    "steps": ["pasos"],
+    "layout": ["cómo-está-armado"],
+    "roadmap": ["roadmap"],
+    "legal": ["legal"],
+    "credits": ["créditos"],
+    "history": ["historial"]
+  }
+}

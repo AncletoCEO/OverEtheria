@@ -44,11 +44,11 @@ logs de `launcher/` y `scripts/`; el build sigue verde.
 
 ## Fase 4 — README bilingüe
 
-- [ ] Traducir `README.md` a inglés técnico (requisitos, build, estado, legal, historial).
-- [ ] Crear `README.es.md` con la versión española completa y sincronizada.
-- [ ] Añadir el switcher en la primera línea de ambos documentos.
-- [ ] Crear `scripts/check-docs.mjs` (encabezados + enlaces relativos + contrapartes).
-- [ ] Ejecutar la verificación de paridad y corregir diferencias.
+- [x] Traducir `README.md` a inglés técnico (requisitos, build, estado, legal, historial).
+- [x] Crear `README.es.md` con la versión española completa y sincronizada.
+- [x] Añadir el switcher en la primera línea de ambos documentos.
+- [x] Crear `scripts/check-docs.mjs` (encabezados + enlaces relativos + contrapartes).
+- [x] Ejecutar la verificación de paridad y corregir diferencias.
 
 **Gate (aceptación 3)**: `README.md` en inglés con enlace visible a `README.es.md` y ambos
 con la misma información de requisitos, compilación y estado; `check-docs.mjs` pasa.

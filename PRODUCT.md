@@ -2,52 +2,67 @@
 
 ## Project Type
 
-Proyecto de preservación y reverse engineering de un videojuego de PS2:
-recompilación nativa a C++ para PC + decompilación anotada por módulos.
+Preservation and reverse-engineering project of a PS2 video game: native
+recompilation to PC C++ plus annotated decompilation per module.
 
-## Objetivo
+## Goal
 
-1. Un ejecutable nativo (Windows/Linux) que corra el juego completo.
-2. Una reconstrucción legible del código y del motor, módulo por módulo, que
-   permita portear el juego a otras plataformas y modificarlo.
+1. A native executable (Windows/Linux) that runs the complete game.
+2. A readable reconstruction of the code and the engine, module by module, that
+   allows porting the game to other platforms and modifying it.
 
 ## Stack
 
-- **Runtime / juego**: C++20, CMake, `ps2-native-recomp`
+- **Runtime / game**: C++20, CMake, `ps2-native-recomp`
   ([MIT](https://github.com/exoteric33/ps2-native-recomp)).
-- **Recompilador**: `eerecomp` + `vurecomp` de `ps2-native-recomp`; traduce en
-  build y en runtime (`[ee-live]`, `[vu-live]`).
-- **Análisis**: Ghidra 12.x + JDK 21, scripts propios en Node.js.
-- **Referencia**: PCSX2 2.9 (savestates + PINE).
-- **Scripts**: Node.js 22+ para el disco; Python embebido para el pipeline.
-- **Toolchain**: llvm-mingw UCRT (clang 23), Ninja, CMake y Python en `tools/`.
+- **Recompiler**: `eerecomp` + `vurecomp` from `ps2-native-recomp`; it translates at
+  build time and at runtime (`[ee-live]`, `[vu-live]`).
+- **Analysis**: Ghidra 12.x + JDK 21, our own Node.js scripts.
+- **Reference**: PCSX2 2.9 (savestates + PINE).
+- **Scripts**: Node.js 22+ for the disc; embedded Python for the pipeline.
+- **Toolchain**: llvm-mingw UCRT (clang 23), Ninja, CMake and Python in `tools/`.
 
-## Estructura
+## Structure
 
 ```
-docs/            análisis, formatos y runtime nativo
-scripts/         inspección del disco, entradas de overlays, captura
-patches/         parches propios sobre ps2-native-recomp
-recomp/          baseline histórico de PS2Recomp y mapas de funciones
-aspec/           configuración spec-driven
-work/            artefactos locales (ignorado)
-tools/           herramientas externas (ignorado)
+docs/            analysis, formats and native runtime
+scripts/         disc inspection, overlay entries, capture
+patches/         our patches on top of ps2-native-recomp
+recomp/          historical PS2Recomp baseline and function maps
+aspec/           spec-driven configuration
+work/            local artifacts (ignored)
+tools/           external tools (ignored)
 ```
 
-## Estado
+## Status
 
-El juego arranca en nativo y llega al menú principal y a la cutscene inicial
-(ver `docs/analysis/07-runtime-nativo.md`). Todavía no hay misión jugable.
+The game boots natively and reaches the main menu and the opening cutscene
+(see `docs/analysis/07-runtime-nativo.md`). There is no playable mission yet.
 
-## Comandos
+## Commands
 
 ```bash
 node scripts/inspect-disc.mjs "Sword of Etheria.iso"
 node scripts/inspect-disc.mjs "Sword of Etheria.iso" --md5
 node scripts/validate-decomp.mjs
 
-# construcción nativa (requiere tools/ y el ISO local)
+# native build (requires tools/ and the local ISO)
 cd tools/ps2-native-recomp
 bash scripts/port.sh sword isos/sword.iso --native-only
 build/native-sword/ps2run games/sword/disc/SLES_537.68 --disc games/sword/disc.iso --window
 ```
+
+## Language policy
+
+- **English by default** in code, comments, log and console messages, commit messages
+  and product documentation: `README.md`, `PRODUCT.md`, `AGENTS.md`, `docs/roadmap.md`
+  and the site.
+- **Spanish is a first-class option**: `README.es.md` is a complete replica of
+  `README.md` with a switcher, `docs/es/` holds the Spanish documentation mirrors, and
+  the launcher UI can switch language at runtime (`--lang en|es`, `OE_LANG`, or the
+  header selector persisted in `launcher.ini`).
+- **`docs/analysis/` stays in Spanish**: it is dated evidence with reproduction
+  commands; `docs/README.md` states this explicitly so it does not look like an
+  unfinished translation.
+- **aspec artifacts** (`aspec/`) are written in the language of the conversation, as
+  fixed by `AGENTS.md` §`LOCKED: artifacts-language`.
