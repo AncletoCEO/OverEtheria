@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "milestones": [
+    {
+      "date": "2026-11-03",
+      "commit": "9591795",
+      "title": "Extracción y decompilación anotada de los overlays",
+      "metric": "24/25 módulos con C, 4.925 funciones, 98,81 % de cobertura",
+      "repro": "node scripts/summarize-decomp.mjs && node scripts/validate-decomp.mjs"
+    },
+    {
+      "date": "2026-11-03",
+      "commit": "968b581",
+      "title": "Baseline del primer binario nativo (PS2Recomp)",
+      "metric": "el binario arranca y emite los logs base sin crash",
+      "repro": "recomp/baseline.md (histórico; reemplazado por ps2-native-recomp)"
+    },
+    {
+      "date": "2026-11-03",
+      "commit": "5385d82",
+      "title": "Arranque nativo con ps2-native-recomp",
+      "metric": "menú de vídeo, memory card, menú principal y cutscene inicial",
+      "repro": "powershell -File scripts/play-sword.ps1 -Seconds 120 -Cutscene Fast -Shot work/shot.png"
+    },
+    {
+      "date": "2026-11-03",
+      "commit": "5f7efe4",
+      "title": "Overlays MWo3 registrados en runtime",
+      "metric": "ventana 0x100000 + imagen del menú; versión japonesa «OZ» a 60 fps",
+      "repro": "bash scripts/prepare-game.sh && ps2run games/sword/disc/SLES_537.68 --disc games/sword/disc.iso --window"
+    },
+    {
+      "date": "2026-11-03",
+      "commit": "1d5ea75",
+      "title": "Cutscene completa y entrada al gameplay",
+      "metric": "480 s sin missing code; combate 3D con tutorial, ~48 fps",
+      "repro": "ps2run games/sword/disc/SLES_537.68 --disc games/sword/disc.iso --window --load-state work\\state-gameplay.state"
+    },
+    {
+      "date": "2026-11-04",
+      "commit": "985d80f",
+      "title": "Release v0.1.1: NTSC/PAL, cinco idiomas, memory card y launcher",
+      "metric": "Windows x86-64 y Linux x86-64 publicados",
+      "repro": "https://github.com/AncletoCEO/OverEtheria/releases/latest"
+    }
+  ]
+}

@@ -2,14 +2,14 @@
 
 ## Fase 1 — Datos declarativos
 
-- [ ] Crear `docs/status/port_status.json` con los dos mapas (`runtime`, `game`), las
+- [x] Crear `docs/status/port_status.json` con los dos mapas (`runtime`, `game`), las
       áreas del issue #11, las plataformas y las 25 misiones.
-- [ ] Cargar cada ítem con `status`, `evidence` y `measured` reales de
+- [x] Cargar cada ítem con `status`, `evidence` y `measured` reales de
       `docs/analysis/07-runtime-nativo.md` y `decomp/analysis/decompilation-summary.md`.
-- [ ] Crear `docs/status/milestones.json` con los 6 hitos medidos (extracción/decomp,
+- [x] Crear `docs/status/milestones.json` con los 6 hitos medidos (extracción/decomp,
       baseline de `main`, arranque nativo, overlays `MWo3`, cutscene+combate, NTSC/idiomas/
       memory card/launcher) y su commit real.
-- [ ] Validar ambos archivos con `python -m json.tool` y revisar que no haya ítems sin
+- [x] Validar ambos archivos con `python -m json.tool` y revisar que no haya ítems sin
       evidencia.
 
 **Gate**: los dos JSON parsean, cubren todas las áreas del issue y cada ítem
