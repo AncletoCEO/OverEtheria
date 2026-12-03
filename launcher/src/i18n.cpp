@@ -3,6 +3,7 @@
 #include <array>
 #include <cctype>
 #include <cstdlib>
+#include <initializer_list>
 #include <string>
 
 #ifdef _WIN32
@@ -30,7 +31,7 @@ constexpr Catalog kEn = {
     /* ChooseIso */ "Choose ISO...",
     /* Check */ "Check",
     /* NoFileChosen */ "no file chosen",
-    /* ChooseIsoHint */ "Choose the file and press \xE2\x80\x9CCheck\xE2\x80\x9D.",
+    /* ChooseIsoHint */ "Choose the file and press «Check».",
     /* GameFolderLabel */ "Game engine folder",
     /* GameReady */ "The game is prepared.",
     /* GameNotReady */ "The game still needs preparing.",
@@ -43,7 +44,7 @@ constexpr Catalog kEn = {
     /* NoLogs */ "No log entries yet.",
     /* GameContentLabel */ "Game content (the extracted ISO)",
     /* ContentExtractedFmt */ "Extracted: %zu files, %.1f GB (the ISO is no longer needed).",
-    /* ContentNotExtracted */ "Not extracted: \xE2\x80\x9CPrepare game\xE2\x80\x9D copies the ISO content once.",
+    /* ContentNotExtracted */ "Not extracted: «Prepare game» copies the ISO content once.",
     /* OpenContentFolder */ "Open content folder",
     /* PrepareDone */ "Done: the game is prepared.",
     /* PrepareDoneNoExe */ "The preparation finished but the game executable is missing. Check the log.",
@@ -57,7 +58,7 @@ constexpr Catalog kEn = {
     /* VideoFormat */ "Video format",
     /* VideoFormatHint */ "The game also asks this the first time; this option takes precedence.",
 
-    /* ControlsIntro */ "Press \xE2\x80\x9CChange\xE2\x80\x9D and then the key or mouse button. It is saved for the "
+    /* ControlsIntro */ "Press «Change» and then the key or mouse button. It is saved for the "
                         "game; you can also rebind with F1 inside the game.",
     /* ActionColumn */ "Action",
     /* KeysColumn */ "Keys",
@@ -84,7 +85,7 @@ constexpr Catalog kEn = {
     /* Play */ "Play",
     /* Stop */ "Stop",
     /* GameLogButton */ "Game log",
-    /* GameClosedEarly */ "The game closed on start. Open \xE2\x80\x9CGame log\xE2\x80\x9D to see why.",
+    /* GameClosedEarly */ "The game closed on start. Open «Game log» to see why.",
     /* GameOpenHint */ "The game is open in its own window.",
 
     /* CliGameStarted */ "game started",
@@ -120,7 +121,7 @@ constexpr Catalog kEn = {
     /* PickIsoFilter */ "Disc image (*.iso)",
     /* PickAllFiles */ "All files",
 
-    /* GameNotBuilt */ "The game is not built yet: use \xE2\x80\x9CPrepare game\xE2\x80\x9D.",
+    /* GameNotBuilt */ "The game is not built yet: use «Prepare game».",
     /* GameStartFailed */ "Could not start the game.",
 
     /* BindingDpadUp */ "D-pad up",
@@ -314,7 +315,7 @@ Lang parse_language(std::string_view text) {
         if (tag.size() >= 8) break;
         tag += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
-    if (tag == "es" || tag == "spa" || tag == "spanish" || tag == "espanol" || tag == "espa\xC3\xB1ol") return Lang::Es;
+    if (tag == "es" || tag == "spa" || tag == "spanish" || tag == "espanol" || tag == "español") return Lang::Es;
     return Lang::En;
 }
 

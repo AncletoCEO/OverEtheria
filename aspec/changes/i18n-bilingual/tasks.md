@@ -15,17 +15,17 @@
 
 ## Fase 2 — Launcher bilingüe
 
-- [ ] Añadir `language` a `Config` y a `load_config()`/`save_config()` (`launcher.ini`).
-- [ ] Reemplazar los literales de `main.cpp` por `tr(Key::...)` (pestañas, botones,
+- [x] Añadir `language` a `Config` y a `load_config()`/`save_config()` (`launcher.ini`).
+- [x] Reemplazar los literales de `main.cpp` por `tr(Key::...)` (pestañas, botones,
       estados, banners, diálogos de confirmación).
-- [ ] Convertir `Binding::label` a `i18n::Key` y traducir las 26 etiquetas de controles.
-- [ ] Añadir el selector `Language: [ English | Español ]` en la cabecera con cambio en
+- [x] Convertir `Binding::label` a `i18n::Key` y traducir las 26 etiquetas de controles.
+- [x] Añadir el selector `Language: [ English | Español ]` en la cabecera con cambio en
       caliente y guardado inmediato.
-- [ ] Resolver el idioma al arrancar con la precedencia
+- [x] Resolver el idioma al arrancar con la precedencia
       `--lang` > `OE_LANG` > `launcher.ini` > locale del SO > `en`.
-- [ ] Implementar `--lang en|es` y `--help` localizado; mantener `--version` y
+- [x] Implementar `--lang en|es` y `--help` localizado; mantener `--version` y
       `--data-dir` con el mismo formato.
-- [ ] Traducir mensajes de error/proceso de `platform.cpp` que lleguen a la UI o al log.
+- [x] Traducir mensajes de error/proceso de `platform.cpp` que lleguen a la UI o al log.
 
 **Gate (aceptación 1)**: primera ejecución sin configuración en entorno inglés muestra todo
 en inglés; al elegir Español cambia en caliente; al reiniciar persiste; `--lang es --help`

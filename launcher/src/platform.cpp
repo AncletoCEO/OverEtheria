@@ -172,24 +172,24 @@ IsoCheck check_iso(const std::string &path) {
     IsoCheck check;
     std::error_code ec;
     if (!fs::exists(path, ec)) {
-        check.message = "No existe el archivo indicado.";
+        check.message = i18n::tr(i18n::Key::IsoNotFound);
         return check;
     }
     const auto size = fs::file_size(path, ec);
     if (ec || size < 1u << 20) {
-        check.message = "El archivo es demasiado pequeño para ser un ISO de PS2.";
+        check.message = i18n::tr(i18n::Key::IsoTooSmall);
         return check;
     }
     std::ifstream in = open_file(path);
     if (!in) {
-        check.message = "No se puede abrir el archivo (¿permisos?).";
+        check.message = i18n::tr(i18n::Key::IsoCannotOpen);
         return check;
     }
     std::uint8_t pvd[2048] = {};
     in.seekg(16 * 2048);
     in.read(reinterpret_cast<char *>(pvd), sizeof pvd);
     if (!in || std::memcmp(pvd + 1, "CD001", 5) != 0) {
-        check.message = "No parece un ISO 9660 (falta el volumen descriptor).";
+        check.message = i18n::tr(i18n::Key::IsoNotIso9660);
         return check;
     }
     const std::uint8_t *root = pvd + 156;
@@ -200,7 +200,7 @@ IsoCheck check_iso(const std::string &path) {
     in.seekg(static_cast<std::streamoff>(extent) * 2048);
     in.read(reinterpret_cast<char *>(dir.data()), static_cast<std::streamsize>(dir.size()));
     if (!in) {
-        check.message = "No se puede leer el directorio raíz del ISO.";
+        check.message = i18n::tr(i18n::Key::IsoCannotReadRoot);
         return check;
     }
     for (std::size_t at = 0; at < dir.size();) {
@@ -216,22 +216,22 @@ IsoCheck check_iso(const std::string &path) {
             in.seekg(static_cast<std::streamoff>(file_extent) * 2048);
             in.read(cnf.data(), static_cast<std::streamsize>(cnf.size()));
             if (!in) {
-                check.message = "No se puede leer SYSTEM.CNF del ISO.";
+                check.message = i18n::tr(i18n::Key::IsoCannotReadCnf);
                 return check;
             }
             if (cnf.find("SLES_537.68") != std::string::npos || cnf.find("SLPM_660.33") != std::string::npos) {
                 check.ok = true;
                 check.serial = cnf.find("SLPM_660.33") != std::string::npos ? "SLPM_660.33" : "SLES_537.68";
-                check.message = check.serial == "SLPM_660.33" ? "Oz / The Sword of Etheria (Japón) reconocido."
-                                                             : "Sword of Etheria (PAL) reconocido.";
+                check.message = i18n::tr(check.serial == "SLPM_660.33" ? i18n::Key::IsoRecognizedJp
+                                                                       : i18n::Key::IsoRecognizedPal);
             } else {
-                check.message = "El ISO es de otro juego (SYSTEM.CNF no nombra SLES_537.68 ni SLPM_660.33).";
+                check.message = i18n::tr(i18n::Key::IsoOtherGame);
             }
             return check;
         }
         at += len;
     }
-    check.message = "El ISO no tiene SYSTEM.CNF; no parece un disco de PS2.";
+    check.message = i18n::tr(i18n::Key::IsoNoCnf);
     return check;
 }
 
@@ -325,7 +325,7 @@ int prepare_wait() {
 
 bool spawn_game(const Config &c, std::string &error) {
     if (!game_built(c)) {
-        error = "El juego no está construido todavía: usá «Preparar juego».";
+        error = i18n::tr(i18n::Key::GameNotBuilt);
         return false;
     }
     apply_environment(c);
@@ -360,7 +360,7 @@ bool spawn_game(const Config &c, std::string &error) {
                                         nullptr, &si, &pi);
     if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
     if (!started) {
-        error = "No se pudo iniciar el juego.";
+        error = i18n::tr(i18n::Key::GameStartFailed);
         return false;
     }
     CloseHandle(pi.hThread);
@@ -386,7 +386,7 @@ bool spawn_game(const Config &c, std::string &error) {
         _exit(127);
     }
     if (pid < 0) {
-        error = "No se pudo iniciar el juego.";
+        error = i18n::tr(i18n::Key::GameStartFailed);
         return false;
     }
     g_game_pid = pid;
@@ -433,22 +433,33 @@ void stop_game() {
 #endif
 }
 
-std::string pick_file(const char *title, const char *filter) {
-    (void)title;
-    (void)filter;
+std::string pick_file() {
 #ifdef _WIN32
     wchar_t name[MAX_PATH] = {};
+    // "Label\0pattern\0..." and a final empty entry, as OPENFILENAMEW expects.
+    std::wstring filter = wide(i18n::tr(i18n::Key::PickIsoFilter));
+    filter += L" (*.iso)";
+    filter.push_back(L'\0');
+    filter += L"*.iso";
+    filter.push_back(L'\0');
+    filter += wide(i18n::tr(i18n::Key::PickAllFiles));
+    filter.push_back(L'\0');
+    filter += L"*.*";
+    filter.push_back(L'\0');
+    filter.push_back(L'\0');
+    const std::wstring title = wide(i18n::tr(i18n::Key::PickIsoTitle));
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof ofn;
-    ofn.lpstrFilter = L"Imagen de disco (*.iso)\0*.iso\0Todos los archivos\0*.*\0";
+    ofn.lpstrFilter = filter.c_str();
     ofn.lpstrFile = name;
     ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrTitle = L"Elegí tu copia de Sword of Etheria";
+    ofn.lpstrTitle = title.c_str();
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
     if (!GetOpenFileNameW(&ofn)) return {};
     return narrow(name);
 #else
-    const std::string cmd = "zenity --file-selection --title='Elegí tu copia de Sword of Etheria' --file-filter='*.iso' 2>/dev/null";
+    const std::string title = i18n::tr(i18n::Key::PickIsoTitle);
+    const std::string cmd = "zenity --file-selection --title='" + title + "' --file-filter='*.iso' 2>/dev/null";
     FILE *p = popen(cmd.c_str(), "r");
     if (!p) return {};
     char buf[4096] = {};

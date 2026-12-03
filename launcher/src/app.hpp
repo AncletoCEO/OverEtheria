@@ -1,5 +1,7 @@
 #pragma once
 
+#include "i18n.hpp"
+
 #include <array>
 #include <cstdint>
 #include <string>
@@ -10,7 +12,7 @@ namespace oe {
 // One game controller button and the keys that press it (keys.ini of ps2-native-recomp).
 struct Binding {
     const char *name;                 // the word keys.ini uses
-    const char *label;                // what the launcher shows
+    i18n::Key label;                  // what the launcher shows
     std::vector<std::string> keys;    // SDL key names, "Left Mouse", ...
 };
 
@@ -25,6 +27,7 @@ struct Config {
     std::string memcard;    // memory card file (created on first save)
     std::string assets;     // the ISO extracted to a folder; the game reads this, not the ISO
     std::string serial;     // SLES_537.68 (Europe) or SLPM_660.33 (Japan)
+    std::string language;   // "en" or "es"; empty means resolve from the system
     int scale = 1;          // inner resolution: 1, 2 or 3
     bool fullscreen = false;
     bool widescreen = false;
@@ -52,7 +55,7 @@ bool load_config(Config &c);
 bool save_config(const Config &c);
 void apply_environment(const Config &c);
 IsoCheck check_iso(const std::string &path);
-std::string pick_file(const char *title, const char *filter);
+std::string pick_file();
 void open_path(const std::string &path);
 bool write_keys_ini(const Config &c);
 bool read_keys_ini(Config &c);
