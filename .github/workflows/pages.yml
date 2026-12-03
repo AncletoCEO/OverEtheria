@@ -1,0 +1,67 @@
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/status/**"
+      - "decomp/modules.json"
+      - "decomp/symbols/**"
+      - "scripts/generate-status.py"
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "docs/status/**"
+      - "decomp/modules.json"
+      - "decomp/symbols/**"
+      - "scripts/generate-status.py"
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verificar artefactos contra las fuentes
+        run: python scripts/generate-status.py --check
+
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copiar los JSON de estado al sitio
+        run: |
+          mkdir -p site/status
+          cp docs/status/*.json site/status/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

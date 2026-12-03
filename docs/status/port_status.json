@@ -1,0 +1,320 @@
+{
+  "schema": 1,
+  "generatedFrom": {
+    "modules": "decomp/modules.json",
+    "symbols": "decomp/symbols"
+  },
+  "maps": {
+    "runtime": {
+      "title": "Runtime y subsistemas PS2",
+      "areas": [
+        {
+          "name": "Ejecutable y overlays MWo",
+          "items": [
+            {
+              "name": "Ventana de código 0x100000",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "log [ee-live] switched in the library of window 0x00100000",
+              "note": "patch-elf-window.py convierte el PT_LOAD en ventana (filesz=0, memsz=0xA1B40)"
+            },
+            {
+              "name": "Cabecera MWo3 en runtime",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "menu.bin cargado verbatim en 0x100000; sólo su rango de texto queda ejecutable",
+              "note": "patches/ps2-native-recomp-sword.patch, punto 2"
+            },
+            {
+              "name": "Prólogos como semillas",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "cada addiu sp,sp,-N del rango de texto se siembra como entrada",
+              "note": "funciones llamadas por tablas construidas en runtime"
+            },
+            {
+              "name": "Traducción en vivo ([ee-live]/[vu-live])",
+              "status": "working",
+              "evidence": "docs/analysis/07-runtime-nativo.md",
+              "measured": "corrida de 480 s sin una sola detención por missing code; 36-50 fps",
+              "note": "el runtime traduce y compila VU1 mientras el juego corre"
+            },
+            {
+              "name": "Overlays de misión (25 módulos MWo)",
+              "status": "pending",
+              "evidence": "docs/analysis/07-runtime-nativo.md §Pendiente",
+              "note": "sólo menu.bin está registrado; el resto se repite con ventana + entradas por módulo"
+            }
+          ]
+        },
+        {
+          "name": "Boot y arranque",
+          "items": [
+            {
+              "name": "Arranque nativo del juego",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "menú de vídeo visible en la primera sesión sin emulador"
+            },
+            {
+              "name": "Verificación y extracción del ISO",
+              "status": "working",
+              "evidence": "commit c7e4f0c",
+              "measured": "87 archivos, 4,5 GB en work/game/disc; el ISO se puede borrar después",
+              "note": "scripts/extract-disc.py + scripts/inspect-disc.mjs"
+            },
+            {
+              "name": "Modo carpeta (--disc <carpeta>)",
+              "status": "working",
+              "evidence": "commit c7e4f0c",
+              "measured": "read(lba,count) servido desde el archivo que lo contiene; relleno con ceros"
+            }
+          ]
+        },
+        {
+          "name": "Vídeo y presentación",
+          "items": [
+            {
+              "name": "GS/VIF1/VU1 y presentación",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "escena 3D, retratos y diálogo renderizados en ventana"
+            },
+            {
+              "name": "Escala y pantalla completa",
+              "status": "working",
+              "evidence": "commit fa17b56",
+              "measured": "escala interna 1x/2x/3x, pantalla completa, 16:9 y PAL/NTSC desde el launcher"
+            },
+            {
+              "name": "Backends portables (render)",
+              "status": "pending",
+              "evidence": "docs/roadmap.md fase 6",
+              "note": "abstraer el renderer GS hacia un backend moderno para otras consolas"
+            }
+          ]
+        },
+        {
+          "name": "Audio",
+          "items": [
+            {
+              "name": "Reproducción de audio (TYOSD)",
+              "status": "pending",
+              "evidence": "docs/roadmap.md fase 4",
+              "note": "decisión abierta: emular SPU2 o parsear TYOSD offline"
+            }
+          ]
+        },
+        {
+          "name": "Input y controles",
+          "items": [
+            {
+              "name": "Pad SIO2 y gamepad",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "la secuencia de botones medida atraviesa menú, cutscene y gameplay"
+            },
+            {
+              "name": "Tabla de 26 acciones y captura de teclas",
+              "status": "working",
+              "evidence": "commit fa17b56",
+              "measured": "«Cambiar» captura tecla o botón y escribe keys.ini en la carpeta del runtime"
+            }
+          ]
+        },
+        {
+          "name": "Persistencia",
+          "items": [
+            {
+              "name": "Memory card emulada",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "el runtime emula la tarjeta de 8 MB y el juego ofrece Load Game",
+              "note": "runtime/src/iop/sio2.cpp; --memcard"
+            },
+            {
+              "name": "Savestates (--save-state/--load-state)",
+              "status": "working",
+              "evidence": "commit 1d5ea75",
+              "measured": "--load-state retoma directo en gameplay sin repetir la cutscene"
+            },
+            {
+              "name": "Guardado post-tutorial",
+              "status": "pending",
+              "evidence": "docs/analysis/07-runtime-nativo.md §Memory card",
+              "note": "el juego no permite guardar hasta terminar el tutorial; falta el gate manual de guardar y recargar"
+            }
+          ]
+        },
+        {
+          "name": "Idiomas y región",
+          "items": [
+            {
+              "name": "Cinco idiomas (EN/FR/DE/IT/ES)",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "los cinco renderizan su texto y acentos"
+            },
+            {
+              "name": "NTSC 60 Hz / PAL 50 Hz",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "SetGsCrt mode 0x2 -> 60.0 fps; mode 0x3 -> ~50 fps"
+            },
+            {
+              "name": "Versión japonesa (Oz, SLPM_660.33)",
+              "status": "working",
+              "evidence": "commit 5f7efe4",
+              "measured": "compila (223 unidades) y llega al attract «OZ» a 60 fps",
+              "note": "necesita --memcard o la pantalla queda negra"
+            }
+          ]
+        },
+        {
+          "name": "Launcher",
+          "items": [
+            {
+              "name": "Launcher de escritorio",
+              "status": "working",
+              "evidence": "commit fa17b56",
+              "measured": "prepara y lanza el juego desde el ISO sin editar archivos a mano"
+            },
+            {
+              "name": "Progreso de preparación",
+              "status": "working",
+              "evidence": "commit beb2abb",
+              "measured": "el launcher lee la última línea [progress] <0-100> <texto> y muestra la barra"
+            },
+            {
+              "name": "CLI para CI",
+              "status": "working",
+              "evidence": "commit fa17b56",
+              "measured": "--version, --data-dir, --check-iso, --prepare y --play"
+            }
+          ]
+        }
+      ]
+    },
+    "game": {
+      "title": "Flujo del juego y modos",
+      "areas": [
+        {
+          "name": "Flujo del juego",
+          "items": [
+            {
+              "name": "Menú de selección de vídeo",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "Select video format / NTSC / PAL, ~50 fps"
+            },
+            {
+              "name": "Menú principal",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "THE SWORD OF ETHERIA — Story Mode / Start New, ~50 fps"
+            },
+            {
+              "name": "Attract / PRESS START",
+              "status": "working",
+              "evidence": "commit 5f7efe4",
+              "measured": "attract con «PRESS START» antes de la cutscene"
+            }
+          ]
+        },
+        {
+          "name": "Cutscene y diálogo",
+          "items": [
+            {
+              "name": "Cutscene inicial",
+              "status": "working",
+              "evidence": "commit 5385d82",
+              "measured": "escena 3D, retrato y diálogo, ~33 fps"
+            },
+            {
+              "name": "Diálogo con varios personajes",
+              "status": "working",
+              "evidence": "commit 72bee21",
+              "measured": "el texto avanza con cruz y cambia de retrato, ~36 fps"
+            },
+            {
+              "name": "Diálogo a dos voces",
+              "status": "working",
+              "evidence": "commit 72bee21",
+              "measured": "dos retratos simultáneos (Almira y Cain), caja superior e inferior, ~39 fps"
+            }
+          ]
+        },
+        {
+          "name": "Gameplay",
+          "items": [
+            {
+              "name": "Inicio de misión",
+              "status": "partial",
+              "evidence": "commit 1d5ea75",
+              "measured": "escena 3D de combate con tutorial Tap ⬜ for combo attack, ~48 fps"
+            },
+            {
+              "name": "Combate completo",
+              "status": "pending",
+              "evidence": "docs/roadmap.md fase 4",
+              "note": "cámara y colisiones; resolver el timing del tick (~9/s vs 60 fps)"
+            },
+            {
+              "name": "Cámara y fin de misión",
+              "status": "pending",
+              "evidence": "docs/analysis/07-runtime-nativo.md §Pendiente"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "platforms": [
+    {
+      "name": "Windows x86-64",
+      "status": "working",
+      "evidence": "release v0.1.1 (commit 985d80f)",
+      "measured": "OverEtheria-0.1.1-windows-x86_64.zip",
+      "note": "CI de release en .github/workflows/release.yml"
+    },
+    {
+      "name": "Linux x86-64",
+      "status": "working",
+      "evidence": "release v0.1.1 (commit 985d80f)",
+      "measured": "OverEtheria-0.1.1-linux-x86_64.AppImage"
+    },
+    {
+      "name": "PS Vita",
+      "status": "pending",
+      "evidence": "aspec/changes/vita-native-port/proposal.md",
+      "note": "bloqueada por el compilador en vivo (se requiere 100 % AOT) y por los overlays no registrados"
+    }
+  ],
+  "missions": [
+    { "name": "mission01", "status": "partial", "evidence": "decomp/symbols/mission01.csv; inicio de misión jugable (commit 1d5ea75)", "measured": "escena de combate ~48 fps" },
+    { "name": "mission02", "status": "pending", "evidence": "decomp/symbols/mission02.csv; overlay no registrado en runtime" },
+    { "name": "mission03", "status": "pending", "evidence": "decomp/symbols/mission03.csv; overlay no registrado en runtime" },
+    { "name": "mission04", "status": "pending", "evidence": "decomp/symbols/mission04.csv; overlay no registrado en runtime" },
+    { "name": "mission05", "status": "pending", "evidence": "decomp/symbols/mission05.csv; overlay no registrado en runtime" },
+    { "name": "mission06", "status": "pending", "evidence": "decomp/symbols/mission06.csv; overlay no registrado en runtime" },
+    { "name": "mission07", "status": "pending", "evidence": "decomp/symbols/mission07.csv; overlay no registrado en runtime" },
+    { "name": "mission08", "status": "pending", "evidence": "decomp/symbols/mission08.csv; overlay no registrado en runtime" },
+    { "name": "mission09", "status": "pending", "evidence": "decomp/symbols/mission09.csv; overlay no registrado en runtime" },
+    { "name": "mission10", "status": "pending", "evidence": "decomp/symbols/mission10.csv; overlay no registrado en runtime" },
+    { "name": "mission11", "status": "pending", "evidence": "decomp/symbols/mission11.csv; overlay no registrado en runtime" },
+    { "name": "mission12", "status": "pending", "evidence": "decomp/symbols/mission12.csv; overlay no registrado en runtime" },
+    { "name": "mission13", "status": "pending", "evidence": "no existe en OL.BIN (excepción declarada en el diseño)" },
+    { "name": "mission14", "status": "pending", "evidence": "no existe en OL.BIN (excepción declarada en el diseño)" },
+    { "name": "mission15", "status": "pending", "evidence": "decomp/symbols/mission15.csv; overlay no registrado en runtime" },
+    { "name": "mission16", "status": "pending", "evidence": "decomp/symbols/mission16.csv; overlay no registrado en runtime" },
+    { "name": "mission17", "status": "pending", "evidence": "decomp/symbols/mission17.csv; overlay no registrado en runtime" },
+    { "name": "mission18", "status": "pending", "evidence": "decomp/symbols/mission18.csv; overlay no registrado en runtime" },
+    { "name": "mission19", "status": "pending", "evidence": "decomp/symbols/mission19.csv; overlay no registrado en runtime" },
+    { "name": "mission20", "status": "pending", "evidence": "decomp/symbols/mission20.csv; overlay no registrado en runtime" },
+    { "name": "mission21", "status": "pending", "evidence": "decomp/symbols/mission21.csv; overlay no registrado en runtime" },
+    { "name": "mission22", "status": "pending", "evidence": "decomp/symbols/mission22.csv; overlay no registrado en runtime" },
+    { "name": "mission23", "status": "pending", "evidence": "no existe en OL.BIN (excepción declarada en el diseño)" },
+    { "name": "mission24", "status": "pending", "evidence": "decomp/symbols/mission24.csv; overlay no registrado en runtime" },
+    { "name": "mission25", "status": "pending", "evidence": "decomp/symbols/mission25.csv; overlay no registrado en runtime" }
+  ]
+}

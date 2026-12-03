@@ -254,6 +254,20 @@ El límite conocido es `windows.py`/`ee_live`: captura 16 KiB por ventana y cort
 `0x40000`; un overlay de misión más grande que eso hay que cargarlo a mano como en el
 paso 2.
 
+## Estado publicado (dashboard)
+
+El estado del port se mantiene en `docs/status/` y se publica como dashboard estático en
+GitHub Pages: <https://ancletoceo.github.io/OverEtheria/>. La fuente editable es
+`docs/status/port_status.json` y `docs/status/milestones.json`; los SVG del README y
+`modules_tree.json` se regeneran con un comando y `--check` falla si no coinciden:
+
+```bash
+python scripts/generate-status.py           # regenera
+python scripts/generate-status.py --check   # verifica (CI: job verify de pages.yml)
+```
+
+Reporte técnico: [`docs/STATUS.md`](../STATUS.md).
+
 ## Pendiente
 
 - Reportar al upstream los parches 1–4 (son genéricos: ventana sin `PT_LOAD`,
