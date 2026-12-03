@@ -10,8 +10,9 @@
 ## Summary
 
 **The game boots and runs natively** on `ps2-native-recomp`: video menu, memory card
-dialog, main menu, cutscene and gameplay entry. It is not yet playable end to end: the 25
-missions still need registering, and camera, end of mission and audio need polishing.
+dialog, main menu, cutscene, gameplay entry, music and sound effects. It is not yet
+playable end to end: the 25 missions still need registering, and camera and end of mission
+need polishing.
 
 | Metric | Value | Evidence |
 |---|---:|---|
@@ -19,15 +20,15 @@ missions still need registering, and camera, end of mission and audio need polis
 | `MWo` overlays | 25 (24 with code) | `decomp/modules.json` |
 | Decomp coverage in overlays | 98.81% | `decomp/analysis/decompilation-summary.md` |
 | `.text` covered | 8,017,984 B | `main` 5,667,968 + `OL.BIN` 2,350,016 |
-| Published platforms | Windows x86-64, Linux x86-64 | release v0.1.1 (commit `985d80f`) |
+| Published platforms | Windows x86-64, Linux x86-64 | release v0.1.10 |
 | PS Vita | pending | `aspec/changes/vita-native-port/` |
 
 ## By platform
 
 | Platform | Status | Evidence |
 |---|---|---|
-| Windows x86-64 | working | `OverEtheria-0.1.1-windows-x86_64.zip` (v0.1.1) |
-| Linux x86-64 | working | `OverEtheria-0.1.1-linux-x86_64.AppImage` (v0.1.1) |
+| Windows x86-64 | working | `OverEtheria-0.1.10-windows-x86_64.zip` (v0.1.10) |
+| Linux x86-64 | working | `OverEtheria-0.1.10-linux-x86_64.AppImage` (v0.1.10) |
 | PS Vita | pending | requires a 100% AOT build and registered overlays |
 
 CI: `.github/workflows/release.yml` builds and packages both platforms.
@@ -45,7 +46,7 @@ CI: `.github/workflows/release.yml` builds and packages both platforms.
 | Folder mode (`--disc`) | working | `read(lba,count)` from the file that contains it (`c7e4f0c`) |
 | Video and presentation | working | 3D scene, portraits and dialogue (`5385d82`) |
 | Portable render backend | pending | `docs/roadmap.md` phase 6 |
-| Audio (`TYOSD`) | pending | open decision: emulate SPU2 or parse offline |
+| Audio (SPU2) | working | ADMA music and effects; release leak fixed, 23 → 1 stuck voices (`docs/analysis/09-audio-spu2.md`) |
 | Input (pad / 26 actions) | working | measured button sequence; `keys.ini` (`5385d82`, `fa17b56`) |
 | Memory card | working | 8 MB card; the game offers `Load Game` (`5385d82`) |
 | Savestates | working | `--load-state` resumes in gameplay (`1d5ea75`) |

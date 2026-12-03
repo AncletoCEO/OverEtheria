@@ -13,12 +13,12 @@ un runtime nativo portable, sin emulador, que después se pueda llevar a otras c
 
 ## Descargas
 
-Última release: **[v0.1.1](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
+Última release: **[v0.1.10](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
 
 | Plataforma | Archivo |
 |---|---|
-| Windows (x86-64) | `OverEtheria-0.1.1-windows-x86_64.zip` |
-| Linux (x86-64) | `OverEtheria-0.1.1-linux-x86_64.AppImage` |
+| Windows (x86-64) | `OverEtheria-0.1.10-windows-x86_64.zip` |
+| Linux (x86-64) | `OverEtheria-0.1.10-linux-x86_64.AppImage` |
 
 El paquete trae el launcher, los scripts y los parches. **No incluye contenido del
 juego**: al abrirlo pedís tu ISO, el launcher clona el runtime, construye el juego en tu
@@ -51,6 +51,7 @@ de punta a punta: falta explorar las 25 misiones y pulir el runtime.
 | Menú principal | ✅ `Story Mode / Start New` |
 | Cutscene inicial | ✅ escena 3D, retrato y diálogo, ~33 fps |
 | Gameplay (inicio de misión) | ✅ combate 3D con tutorial `Tap ⬜ for combo attack`, ~48 fps |
+| Audio (SPU2) | ✅ música (ADMA) y efectos; fuga del release corregida (#16) |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` y 60.0 fps |
 | Idiomas | ✅ los 5 (EN/FR/DE/IT/ES) con acentos |
 | Versión japonesa (`Oz`, `SLPM_660.33`) | ✅ compila y muestra el attract «OZ» a 60 fps |

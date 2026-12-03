@@ -1,0 +1,142 @@
+# Audio del SPU2: efectos que se pierden en el prólogo (issue #16)
+
+> Medición del 2026-11-30 sobre `visual/advance-display-and-main-loop`, runtime pineado en
+> `2635083` con el parche del repo aplicado.
+
+## Síntoma
+
+En el prólogo y el tutorial de la primera misión, los **efectos de sonido** (botones,
+voces, ataques, pasos) dejan de escucharse. La **música sigue** y queda un **ruido de
+fondo** tenue. No ocurre desde el primer frame: aparece después de varios efectos.
+
+## Instrumentación
+
+El runtime ya tenía `PS2_SPU2_COUNT` (promedio de voces por fase), `PS2_TRACE_SPU2`
+(escrituras de registros y dump final de voces) y `PS2_DUMP_AUDIO` (WAV del chip). Se
+agregó `PS2_SPU2_VOICES=<segundos>` para volcar el estado de las 24 voces de cada core
+cada N segundos de tiempo emulado, sin esperar al final de la corrida:
+
+```text
+[spu2] voices at 165.000 s
+[spu2] core 1 voice 7 phase 4 ssa 0x... lsax 0x... block 0x... flags 7 next 0x... pitch 0x1000 env 4095 end 0
+```
+
+El parche vive en `patches/ps2-native-recomp-sword.patch` (commits `af3a48c` y el del
+fix); `scripts/spu2-envelope-check.py` reproduce la aritmética de la envolvente.
+
+## Módulos del prólogo y build
+
+### Intento 1: bloqueado por el build
+
+La primera captura headless se detuvo en el frame **4.219**:
+
+```text
+[ee] halted: missing code at 0x00154E80 (ra 0x0050F7BC)
+[ee] stopped after 4219 frames, 24885290598 cycles
+```
+
+Registrar `mission01` como overlay no alcanzó: el código tenía que estar **traducido** en
+el build. `generated/sword` sólo contenía unidades de `m_00100000_2CB57FEF` (una imagen
+de menú anterior); la imagen `00100000_46030C2F` del árbol actual nunca se había
+traducido.
+
+### Identificación de los módulos
+
+Un `PS2_DUMP=work/ram-prologue.bin` en el halt permitió leer las cabeceras `MWo3` en RAM:
+
+| Base | Módulo | text | data | `_static_init` |
+|---|---|---|---|---|
+| `0x100000` | `prg_player_0.bin` | `0x37FC0` | `0x19000` | `0x151000` (vacío) |
+| `0x154000` | `mission01.bin` | `0x2C40` | `0xE900` | `0x165580` (vacío) |
+
+El prólogo **no usa el menú**: carga `prg_player_0` en `0x100000` y `mission01` en
+`0x154000`. El código faltante (`0x154E80`) cae dentro del texto de `mission01`.
+
+### Rebuild
+
+```powershell
+python scripts\register-overlay.py work\elf\OL.BIN mission01.bin games\sword\overlays
+python scripts\register-overlay.py work\elf\OL.BIN prg_player_0.bin games\sword\overlays
+# entradas al final de games\sword\entries.txt
+tools\ps2-native-recomp\build\tools\eerecomp.exe games\sword\disc\SLES_537.68 `
+  --entries games\sword\entries.txt --overlays games\sword\overlays --out generated\sword
+ninja -C tools\ps2-native-recomp\build\native-sword ps2run
+```
+
+Resultado: **368 unidades**, 5 imágenes de ventana, 5.702 funciones y 206.395
+instrucciones de ventana. Con eso la corrida de 16.000 frames llega al tope sin
+`missing code`.
+
+## Confirmación de H1 en juego
+
+Captura pre-fix (`PS2_SPU2_VOICES=5`, 16.000 frames ≈ 318 s):
+
+| t | core 0 release | core 1 release | env de las voces en release |
+|---|---|---|---|
+| 90 s | 0 | 2 | 1260 / 8349 |
+| 120 s | 4 | 13 | 4095 |
+| 150 s | 7 | 14 | 4095 |
+| 165 s | 9 | **23** | **4095** |
+| 180 s | 11 | 18 | 4095 |
+| 185 s | 0 | 0 | — (reset de voces del juego) |
+
+- Core 1 llega a **23 de 24** voces ocupadas en release a los 165 s.
+- El nivel de esas voces es **4095**, exactamente el piso predicho por la truncación
+  (`int(-8 * 4095 / 32768) == 0`).
+- Promedio de la corrida: **8,8–9,3 voces por batch**, con **5,8–6,4 en release**.
+
+Con el chip sin voces libres, el driver no puede arrancar efectos nuevos: la música
+(ADMA) sigue y los efectos no. Encaja con el síntoma y con el ruido residual de las voces
+atascadas a 4095.
+
+## Fix
+
+`Envelope::step()`: cuando el paso exponencial trunca a 0, dar un paso mínimo hacia cero.
+
+```cpp
+if (exponential && decrease) {
+    delta = delta * level / 0x8000;
+    if (delta == 0) delta = -1;
+}
+```
+
+No cambia la curva por encima del piso: sólo garantiza que el release termine. Una voz
+atascada a 4095 tarda `4095 × ciclos` muestras en liberarse (≈1,4 s con `ciclos = 16`).
+
+Verificación numérica (`scripts/spu2-envelope-check.py`): **16/16** tasas exponenciales
+se estancaban sin el fix; con el fix **0/16** quedan sin llegar a 0.
+
+## A/B en juego
+
+Misma secuencia de botones y mismos 16.000 frames:
+
+| Métrica | Antes | Después |
+|---|---|---|
+| Máximo de voces en release (un core) | **23** (165 s) | **1** |
+| Promedio de voces por batch | 8,8–9,3 | 2,4 |
+| Promedio en release | 5,8–6,4 | 0,2 |
+| Voces activas máximas (un core) | 23 | 10 |
+| `missing code` | 0 | 0 |
+| Duración del WAV | 318,6 s | 318,6 s |
+
+El WAV de música se mantiene en el mismo rango (RMS por ventanas de 5 s muy parecido entre
+90 y 180 s); las diferencias grandes aparecen después de 185 s, donde antes había 23 voces
+atascadas y ahora el chip vuelve a tener slots.
+
+## Estado de las hipótesis
+
+| Hipótesis | Estado |
+|---|---|
+| H1 — fuga por release exponencial | **Confirmada en juego y corregida** |
+| H2 — DMA de samples a la RAM del SPU2 | No implicada: las voces atacan y suenan hasta llenar los slots |
+| H3 — `ENDX`/`ENVX` vistos por el driver | No implicada: el driver sigue disparando `KON` mientras haya slots |
+| H4 — ruido del chip | Explicable por las voces atascadas a 4095; falta la escucha humana con el fix |
+
+## Pendiente
+
+- Escucha del prólogo completo con el fix (Windows y Linux, PAL y NTSC).
+- Confirmar que el ruido de fondo desaparece con las voces liberadas.
+- Medir fps antes/después (sin regresión esperada: sólo cambia la envolvente).
+- Corregir la documentación que dice que el runtime no emula SPU2 (`formats/tyosd.md`,
+  `analysis/04`, `analysis/06`).
+- Sincronizar el spec `audio` y archivar el change.
