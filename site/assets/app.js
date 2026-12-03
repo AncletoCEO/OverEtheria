@@ -1,16 +1,21 @@
-/* OverEtheria — estado del port. Sin frameworks, sin peticiones externas. */
+/* OverEtheria — port status. No frameworks, no external requests. */
 (function () {
   "use strict";
 
   const COLOR = { working: "#2f9e5b", partial: "#d9a521", pending: "#30363d" };
-  const LABEL = { working: "funciona", partial: "parcial", pending: "pendiente" };
+  const i18n = window.OEi18n;
+
+  // Status labels and locale formatting follow the active language.
+  const label = (status) => (i18n ? i18n.label(status) : status);
+  const t = (key, vars) => (i18n ? i18n.t(key, vars) : key);
+  const locale = () => (i18n && i18n.language() === "es" ? "es-ES" : "en-US");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ------------------------------------------------------------ datos */
 
-  // En Pages el workflow copia docs/status/*.json a site/status/ y sirve site/ como raíz,
-  // así que ./status/<archivo> resuelve. En local (python -m http.server sobre la raíz del
-  // repo) la página vive en /site/ y los datos en /docs/status/. Se elige según la ruta.
+  // On Pages the workflow copies docs/status/*.json to site/status/ and serves site/ as
+  // the root, so ./status/<file> resolves. Locally (python -m http.server over the repo
+  // root) the page lives in /site/ and the data in /docs/status/. The path picks which.
   const BASE = /\/site\/[^/]*$/.test(location.pathname) ? "../docs/status/" : "./status/";
   const loadJson = (file) => fetch(BASE + file, { cache: "no-store" }).then((res) => {
     if (!res.ok) throw new Error(`${BASE}${file}: HTTP ${res.status}`);
@@ -18,15 +23,15 @@
   });
 
   function fmtInt(n) {
-    return new Intl.NumberFormat("es-ES").format(Math.round(n));
+    return new Intl.NumberFormat(locale()).format(Math.round(n));
   }
   function fmtBytes(n) {
-    if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString("es-ES", { maximumFractionDigits: 2 })} MB`;
-    if (n >= 1000) return `${(n / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} KB`;
+    if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })} MB`;
+    if (n >= 1000) return `${(n / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} KB`;
     return `${n} B`;
   }
   function fmtPct(n) {
-    return `${Number(n).toLocaleString("es-ES", { maximumFractionDigits: 2 })} %`;
+    return `${Number(n).toLocaleString(locale(), { maximumFractionDigits: 2 })} %`;
   }
 
   function announce(message) {
@@ -120,7 +125,7 @@
       .attr("fill", (d) => COLOR[d.data.status] || COLOR.pending)
       .attr("tabindex", 0)
       .attr("role", "button")
-      .attr("aria-label", (d) => `${d.data.label} — ${LABEL[d.data.status] || d.data.status}`)
+      .attr("aria-label", (d) => `${d.data.label} — ${label(d.data.status)}`)
       .on("click", (event, d) => onZoom && onZoom(d.data))
       .on("keydown", (event, d) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -152,7 +157,7 @@
       .attr("x", 5)
       .attr("y", 28)
       .text((d) => {
-        const sub = d.data.sub || LABEL[d.data.status];
+        const sub = d.data.sub || label(d.data.status);
         return wrap(sub, d.x1 - d.x0);
       });
   }
@@ -224,8 +229,8 @@
         .join("");
       detail.innerHTML =
         `<h3>${escapeHtml(area.label)}</h3>` +
-        `<dl><dt>Estado</dt><dd style="color:${COLOR[area.status]}">${LABEL[area.status]}</dd>` +
-        `<dt>Ítems</dt><dd>${area.items.length} (${counts.working} ✓ · ${counts.partial} ▲ · ${counts.pending} ○)</dd></dl>` +
+        `<dl><dt>${t("detail.state")}</dt><dd style="color:${COLOR[area.status]}">${label(area.status)}</dd>` +
+        `<dt>${t("detail.items")}</dt><dd>${area.items.length} (${counts.working} ✓ · ${counts.partial} ▲ · ${counts.pending} ○)</dd></dl>` +
         `<ul>${rows}</ul>`;
       detail.hidden = false;
     };
@@ -233,9 +238,9 @@
     const overview = () => {
       drawTreemap(treemap, areas, (item) => {
         showDetail(item);
-        announce(`Detalle de ${item.label}`);
+        announce(t("announce.detail", { name: item.label }));
       });
-      renderBreadcrumb(breadcrumb, [{ label: "Runtime", level: "root" }], () => {});
+      renderBreadcrumb(breadcrumb, [{ label: t("label.runtime.root"), level: "root" }], () => {});
     };
     overview();
   }
@@ -252,9 +257,12 @@
     const runtimeByModule = window.__portRuntime || {};
     const shrink = (list) => list.slice(0, 200);
 
-    totalEl.textContent =
-      `${tree.totals.modules} overlays · ${tree.totals.modulesWithCode} con código · ` +
-      `${fmtInt(tree.totals.functions)} funciones · ${fmtBytes(tree.totals.text)} de .text`;
+    totalEl.textContent = t("overlays.total", {
+      modules: tree.totals.modules,
+      withCode: tree.totals.modulesWithCode,
+      functions: fmtInt(tree.totals.functions),
+      bytes: fmtBytes(tree.totals.text),
+    });
 
     const top = modules
       .map((m) => ({
@@ -264,9 +272,9 @@
         size: Math.max(1, m.text),
         sub: m.functions ? `${fmtPct(m.coverage)}` : "stub",
         tooltip:
-          `<b>${escapeHtml(m.name)}</b> · base ${escapeHtml(m.base)}<br>` +
-          `${fmtInt(m.functions)} funciones · ${fmtBytes(m.bytes)} / ${fmtBytes(m.code)} · ${fmtPct(m.coverage)}<br>` +
-          `estado: ${LABEL[m.status]}`,
+          `<b>${escapeHtml(m.name)}</b> · ${t("detail.base")} ${escapeHtml(m.base)}<br>` +
+          `${fmtInt(m.functions)} · ${fmtBytes(m.bytes)} / ${fmtBytes(m.code)} · ${fmtPct(m.coverage)}<br>` +
+          `${t("detail.state")}: ${label(m.status)}`,
         module: m,
       }))
       .sort((a, b) => b.size - a.size);
@@ -275,7 +283,7 @@
       const fns = shrink(module.topFunctions || []);
       if (!fns.length) {
         drawTreemap(treemap, [], () => {});
-        detail.innerHTML = `<h3>${escapeHtml(module.name)}</h3><p>Módulo stub: sin funciones.</p>`;
+        detail.innerHTML = `<h3>${escapeHtml(module.name)}</h3><p>${t("detail.stub")}</p>`;
         detail.hidden = false;
         return;
       }
@@ -290,19 +298,19 @@
       drawTreemap(treemap, items, null);
       renderBreadcrumb(
         breadcrumb,
-        [{ label: "Módulos", level: "root" }, { label: module.name, level: "module" }],
+        [{ label: t("label.modules.root"), level: "root" }, { label: module.name, level: "module" }],
         (index) => (index === 0 ? overview() : null)
       );
       const truncated = module.truncated
-        ? ` — ${fmtInt(module.functions)} funciones, mostrando las ${items.length} más grandes`
+        ? ` — ${fmtInt(module.functions)} ${t("detail.truncated", { n: items.length })}`
         : "";
       detail.innerHTML =
         `<h3>${escapeHtml(module.name)}</h3>` +
-        `<dl><dt>Base</dt><dd><code>${escapeHtml(module.base)}</code></dd>` +
-        `<dt>Funciones</dt><dd>${fmtInt(module.functions)}${truncated}</dd>` +
-        `<dt>Cobertura</dt><dd>${fmtPct(module.coverage)}</dd>` +
-        `<dt>Bytes</dt><dd>${fmtBytes(module.bytes)} / ${fmtBytes(module.code)}</dd>` +
-        `<dt>En runtime</dt><dd>${runtimeByModule[module.name] || "pending"}</dd></dl>`;
+        `<dl><dt>${t("detail.base")}</dt><dd><code>${escapeHtml(module.base)}</code></dd>` +
+        `<dt>${t("detail.functions")}</dt><dd>${fmtInt(module.functions)}${truncated}</dd>` +
+        `<dt>${t("detail.coverage")}</dt><dd>${fmtPct(module.coverage)}</dd>` +
+        `<dt>${t("detail.bytes")}</dt><dd>${fmtBytes(module.bytes)} / ${fmtBytes(module.code)}</dd>` +
+        `<dt>${t("detail.runtime")}</dt><dd>${label(runtimeByModule[module.name] || "pending")}</dd></dl>`;
       detail.hidden = false;
     };
 
@@ -310,7 +318,7 @@
       drawTreemap(treemap, top, (item) => {
         if (item.module) drawModuleFunctions(item.module);
       });
-      renderBreadcrumb(breadcrumb, [{ label: "Módulos", level: "root" }], () => {});
+      renderBreadcrumb(breadcrumb, [{ label: t("label.modules.root"), level: "root" }], () => {});
       detail.hidden = true;
     }
     overview();
@@ -329,7 +337,7 @@
         cell.className = `mission ${mission.status}`;
         cell.setAttribute("title", `${mission.name}: ${mission.status} — ${mission.evidence}`);
         cell.innerHTML =
-          `<span class="tag">${LABEL[mission.status]}</span>` +
+          `<span class="tag">${label(mission.status)}</span>` +
           `<strong>${escapeHtml(mission.name)}</strong>` +
           `<span class="evid">${escapeHtml(mission.evidence)}</span>`;
         grid.appendChild(cell);
@@ -372,14 +380,16 @@
           `<td><code>${escapeHtml(module.base)}</code></td>` +
           `<td class="num">${module.functions ? fmtInt(module.functions) : "—"}</td>` +
           `<td class="num">${module.empty ? "—" : `<meter min="0" max="100" low="60" high="99" optimum="100" value="${module.coverage}"></meter> ${fmtPct(module.coverage)}`}</td>` +
-          `<td>${LABEL[runtime] || runtime}</td>`;
+          `<td>${label(runtime)}</td>`;
         tbody.appendChild(row);
       });
   }
 
-  /* ------------------------------------------------------------ arranque */
+  /* ------------------------------------------------------------ start-up */
 
   async function boot() {
+    if (i18n) i18n.init();
+
     try {
       const [port, milestones, tree] = await Promise.all([
         loadJson("port_status.json"),
@@ -387,21 +397,31 @@
         loadJson("modules_tree.json"),
       ]);
 
-      // Estado en runtime por módulo: el ejecutable corre y `menu` es el único overlay
-      // registrado; el resto sigue pendiente hasta registrar cada MWo (port_status.json).
+      // Runtime status per module: the executable runs and `menu` is the only registered
+      // overlay; the rest stay pending until each MWo is registered (port_status.json).
       const runtimeByModule = { main: "working", menu: "working", prg_player_0: "pending" };
       port.missions.forEach((m) => (runtimeByModule[m.name] = m.status));
       window.__portRuntime = runtimeByModule;
 
+      const render = () => {
+        setupRuntime(port);
+        setupOverlays(tree);
+        setupMissions(port);
+        setupTimeline(milestones.milestones);
+        setupTable(tree);
+      };
+
       animateCounters();
-      setupRuntime(port);
-      setupOverlays(tree);
-      setupMissions(port);
-      setupTimeline(milestones.milestones);
-      setupTable(tree);
+      render();
+
+      // Switching language re-renders from the in-memory data: no reload, no refetch.
+      // (i18n.js has already applied the fixed labels; here only the generated ones redraw.)
+      if (i18n) {
+        window.addEventListener("oe:language", () => render());
+      }
 
       window.addEventListener("resize", () => {
-        // Redibuja los treemaps para el nuevo ancho.
+        // Redraw the treemaps for the new width.
         setupRuntime(port);
         setupOverlays(tree);
       });
@@ -409,8 +429,7 @@
       const main = document.querySelector("main.wrap");
       const box = document.createElement("p");
       box.className = "hint";
-      box.textContent =
-        "No se pudieron cargar los datos del estado. Serví el sitio con `python -m http.server` desde la raíz del repo o publicá con GitHub Pages.";
+      box.textContent = t("error.load");
       main.prepend(box);
       console.error(error);
     }

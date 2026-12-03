@@ -25,7 +25,17 @@
     "docs/README.md": {
       "language-map": ["mapa-de-idiomas"],
       "analysis": ["análisis"],
-      "formats": ["formatos"]
+      "formats": ["formatos"],
+      "plan": ["plan"],
+      "status": ["estado"]
+    },
+    "docs/STATUS.md": {
+      "summary": ["resumen"],
+      "by-platform": ["por-plataforma"],
+      "by-runtime-subsystem": ["por-subsistema-del-runtime"],
+      "mwo-modules": ["módulos-mwo"],
+      "gaps-and-known-issues": ["huecos-y-problemas-conocidos"],
+      "reproduction": ["reproducción"]
     }
   }
 }

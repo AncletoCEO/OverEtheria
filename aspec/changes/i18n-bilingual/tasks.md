@@ -60,7 +60,7 @@ con la misma información de requisitos, compilación y estado; `check-docs.mjs`
 - [x] Traducir `docs/roadmap.md` a inglés y crear `docs/es/roadmap.md`.
 - [x] Crear `docs/README.md` (índice EN) y `docs/es/README.md` (índice ES), aclarando que
       `docs/analysis/` es evidencia en español.
-- [ ] Cuando `status-dashboard` cree `docs/STATUS.md`, crear `docs/es/STATUS.md` y enlazar
+- [x] Cuando `status-dashboard` cree `docs/STATUS.md`, crear `docs/es/STATUS.md` y enlazar
       ambos.
 
 **Gate**: la política queda escrita y es coherente con `LOCKED: artifacts-language`; el
@@ -68,12 +68,12 @@ roadmap existe en ambos idiomas con el mismo contenido.
 
 ## Fase 6 — Dashboard bilingüe (depende de `status-dashboard`)
 
-- [ ] Crear `site/assets/i18n.js` con `STRINGS.en`/`STRINGS.es` y `applyLanguage()`.
-- [ ] Añadir `data-i18n`, `data-i18n-aria` y `data-i18n-title` al HTML.
-- [ ] Localizar contadores, split bar, tooltips de treemaps, tabla de módulos e hitos.
-- [ ] Añadir el selector `EN | ES` en la cabecera con persistencia en `localStorage` y
+- [x] Crear `site/assets/i18n.js` con `STRINGS.en`/`STRINGS.es` y `applyLanguage()`.
+- [x] Añadir `data-i18n`, `data-i18n-aria` y `data-i18n-title` al HTML.
+- [x] Localizar contadores, split bar, tooltips de treemaps, tabla de módulos e hitos.
+- [x] Añadir el selector `EN | ES` en la cabecera con persistencia en `localStorage` y
       actualización de `<html lang>`.
-- [ ] Verificar que el cambio de idioma no recarga ni vuelve a pedir los JSON.
+- [x] Verificar que el cambio de idioma no recarga ni vuelve a pedir los JSON.
 
 **Gate**: el sitio cambia de idioma sin recargar, persiste tras refrescar, no hay claves
 sin traducir visibles y la consola queda limpia.

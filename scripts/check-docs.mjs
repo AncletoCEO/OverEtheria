@@ -6,8 +6,9 @@
 //
 // Pairs:
 //   README.md            <-> README.es.md
-//   docs/roadmap.md      <-> docs/es/roadmap.md
 //   docs/README.md       <-> docs/es/README.md
+//   docs/roadmap.md      <-> docs/es/roadmap.md
+//   docs/STATUS.md       <-> docs/es/STATUS.md
 //
 // Fails (exit != 0) if:
 //   - a document or its mirror is missing
@@ -23,8 +24,9 @@ import path from 'node:path';
 const ROOT = process.cwd();
 const PAIRS = [
   ['README.md', 'README.es.md'],
-  ['docs/roadmap.md', 'docs/es/roadmap.md'],
   ['docs/README.md', 'docs/es/README.md'],
+  ['docs/roadmap.md', 'docs/es/roadmap.md'],
+  ['docs/STATUS.md', 'docs/es/STATUS.md'],
 ];
 const MAP_PATH = path.join(ROOT, 'docs', 'i18n-map.json');
 const errors = [];
@@ -86,8 +88,12 @@ for (const [english, spanish] of PAIRS) {
 
   const enBase = path.basename(english);
   const esBase = path.basename(spanish);
-  if (!enText.includes(esBase)) errors.push(`${english}: no link to ${esBase}`);
-  if (!esText.includes(enBase)) errors.push(`${spanish}: no link to ${enBase}`);
+  // Mirrors that share the file name (docs/STATUS.md <-> docs/es/STATUS.md) cannot be
+  // distinguished by a bare link, so each one links the sibling through its full path.
+  const enLink = enBase === esBase ? path.relative(path.dirname(english), spanish).replace(/\\/g, '/') : esBase;
+  const esLink = enBase === esBase ? path.relative(path.dirname(spanish), english).replace(/\\/g, '/') : enBase;
+  if (!enText.includes(enLink)) errors.push(`${english}: no link to ${enLink}`);
+  if (!esText.includes(esLink)) errors.push(`${spanish}: no link to ${esLink}`);
 
   for (const [doc, text] of [
     [english, enText],
