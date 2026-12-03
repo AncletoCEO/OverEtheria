@@ -9,8 +9,10 @@ juego. Pide tu ISO en el primer arranque y construye el juego **en tu equipo**.
 - **Primer arranque**: elegís tu ISO (PAL, `SLES_537.68`); el launcher comprueba el
   volumen ISO 9660 y `SYSTEM.CNF` antes de aceptarlo. Después construye el juego con
   `scripts/prepare-game.ps1` (parche del runtime + `setup.sh` + `port.sh`).
-- **Video**: resolución interna 1×/2×/3×, pantalla completa, 16:9 y formato
-  PAL (50 Hz) o NTSC (60 Hz).
+- **Video**: resolución interna 1×/2×/3× (512/1024/1536 px de ancho), «look» de
+  imagen (los mismos seis que la tecla F2 del juego), pantalla completa, relación de
+  aspecto 4:3 o 16:9 y formato PAL (50 Hz) o NTSC (60 Hz). Ojo: el 16:9 actual **estira**
+  el cuadro 4:3; el panorámico nativo (Hor+ FOV) todavía no está (issue #13).
 - **Controles**: tabla de las 26 acciones; «Cambiar» captura la próxima tecla o botón
   del mouse y escribe `keys.ini` del runtime.
 - **Guardado**: memory card de 8 MB; si el archivo no existe, el juego la formatea al
@@ -49,6 +51,19 @@ build/launcher/bin/overetheria-launcher
 ```
 
 Variante de consola (CI y pruebas sin ventana): `-DOE_CONSOLE=ON`.
+
+### Pruebas
+
+```bash
+cmake -S launcher -B build/launcher -G Ninja -DOE_CONSOLE=ON -DBUILD_TESTING=ON
+cmake --build build/launcher
+ctest --test-dir build/launcher --output-on-failure
+```
+
+- `i18n_catalog`: los catálogos en/es cubren todas las claves.
+- `config_round_trip`: los ajustes de video sobreviven a `save_config`/`load_config`
+  (mismo `launcher.ini` que usa la app) y los valores fuera de rango se recortan al
+  cargar. Restaura el `launcher.ini` previo al terminar, así que no cambia nada.
 
 ### Línea de comandos
 

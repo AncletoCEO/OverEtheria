@@ -212,7 +212,8 @@ build/launcher/bin/overetheria-launcher
 
 - **Primer arranque**: pide el ISO, lo valida (`SYSTEM.CNF` con `SLES_537.68`) y
   ejecuta `scripts/prepare-game.ps1` (Windows) o `.sh` (Linux), con registro visible.
-- **Video**: escala interna 1×/2×/3×, pantalla completa, 16:9 y PAL/NTSC.
+- **Video**: escala interna 1×/2×/3×, «look» de imagen (los seis de F2), pantalla
+  completa, relación de aspecto 4:3/16:9 y PAL/NTSC.
 - **Controles**: tabla de 26 acciones; «Cambiar» captura la tecla o el botón del mouse
   y escribe `keys.ini` en la carpeta quick del runtime.
 - **Guardado**: ruta de la memory card, abrir carpeta y restablecer.
@@ -223,6 +224,24 @@ Los datos (configuración, tarjeta, `keys.ini`, savestates) viven en `data/` jun
 ejecutable o, si no se puede escribir, en `%APPDATA%/OverEtheria`. Ver
 [`launcher/README.md`](../../launcher/README.md) y el change
 `aspec/changes/native-launcher/`.
+
+### Video: qué honra hoy el runtime (medido 2026-12-03)
+
+Las tres opciones del launcher se pasan como entorno/argumento y el runtime las aplica:
+
+| Ajuste del launcher | Canal | Comprobación |
+|---|---|---|
+| Resolución interna 1×/2×/3× | `PS2_SCALE` | `--frames-dir` + `--frame-every 240` en `SLES_537.68`: el volcado GS mide **512×511 / 1024×1022 / 1536×1533** (ancho 512·N). |
+| Look de imagen (6 valores) | `PS2_LOOK` | `PS2_LOOK=bogus` imprime `[video] PS2_LOOK=bogus is not … ignored`; un valor válido no avisa. |
+| Aspecto 4:3 / 16:9 | `--widescreen` | `capture-window.ps1` sobre el menú de video: ventana **976×759** en 4:3 y **1296×759** en 16:9. |
+
+El 16:9 no es Hor+: la captura de 1296×759 muestra el recuadro del diálogo con esquinas
+elípticas y los glifos ensanchados, es decir el framebuffer 4:3 estirado al ancho de la
+ventana. Falta el parche de FOV horizontal (issue #13, fases 1–2) y la composición del HUD
+en área segura 4:3 (fase 3).
+
+Los volcados `--frames-dir` escriben el framebuffer crudo del GS **antes** del pase de
+presentación, así que no muestran el look; sirven para medir la resolución interna.
 
 ### Progreso de la preparación
 

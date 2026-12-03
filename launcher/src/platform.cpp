@@ -163,8 +163,10 @@ std::string game_log(const Config &c) {
 void apply_environment(const Config &c) {
 #ifdef _WIN32
     SetEnvironmentVariableW(L"PS2_SCALE", wide(std::to_string(c.scale)).c_str());
+    SetEnvironmentVariableW(L"PS2_LOOK", wide(std::to_string(c.look)).c_str());
 #else
     setenv("PS2_SCALE", std::to_string(c.scale).c_str(), 1);
+    setenv("PS2_LOOK", std::to_string(c.look).c_str(), 1);
 #endif
 }
 

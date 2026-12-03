@@ -46,11 +46,37 @@
 
 ## Fase 5 — Launcher y persistencia
 
-- [ ] Pestaña «Video» con resolución interna, aspecto, modo de HUD y filtro.
-- [ ] Persistir en `launcher.ini` y pasar los argumentos/entorno a `ps2run`.
-- [ ] Verificar que reiniciar el launcher conserva los ajustes.
+- [x] Pestaña «Video» con resolución interna (1×/2×/3×), aspecto (4:3/16:9) y filtro de
+      presentación (los seis «looks» de F2). El modo de HUD NO entra todavía: ver
+      «Bloqueado» abajo.
+- [x] Persistir en `launcher.ini` y pasar los argumentos/entorno a `ps2run`
+      (`PS2_SCALE`, `PS2_LOOK`, `--widescreen`).
+- [x] Verificar que reiniciar el launcher conserva los ajustes
+      (`launcher/tests/config_test.cpp`, `ctest` en verde).
 
-**Gate**: los ajustes se eligen desde la UI y sobreviven al reinicio.
+**Gate**: los ajustes se eligen desde la UI y sobreviven al reinicio. ✔ para resolución,
+aspecto, look, pantalla completa y formato de video.
+
+## Bloqueado (medido 2026-12-03)
+
+- **HUD 2D en área segura 4:3 (fase 3)**: no se puede hacer en la presentación. La capa
+  2D y la 3D comparten un único framebuffer del GS; pillarizar sólo el HUD exige tocar
+  la proyección 2D del juego (EE), no el blit. La tarea de la fase 5 que pedía «modo de
+  HUD» queda fuera de alcance hasta resolver la fase 3.
+- **Hor+ FOV (fases 1–2)**: falta localizar las constantes de la matriz de proyección en
+  `SLES_537.68`/`SLPM_660.33` (Ghidra). Sin eso el 16:9 sigue estirando: medido, el
+  recuadro del diálogo sale con esquinas elípticas (ver `docs/analysis/07-runtime-nativo.md`,
+  «Video: qué honra hoy el runtime»).
+- **Escala 4×–6× (fase 4)**: `g_scale` está acotado a 1..3 en el runtime; subirlo es
+  cambio de runtime (parche + rebuild), no de launcher.
+
+## Fuera de alcance por decisión (2026-12-03)
+
+- **21:9**: no se implementa. 16:9 alcanza y el runtime sólo conoce 4:3/16:9
+  (`--widescreen` es booleano). Coincide con el proposal, que ya lo dejaba fuera como
+  requisito bloqueante, y con el scenario «21:9 opcional» del spec, que permite dejarlo
+  deshabilitado. El launcher expone sólo 4:3 y 16:9.
+
 
 ## Fase 6 — Documentación y cierre
 

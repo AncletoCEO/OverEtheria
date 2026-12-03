@@ -479,8 +479,33 @@ int main(int argc, char **argv) {
                 }
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::ResolutionHint));
                 ImGui::Spacing();
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::PictureLook));
+                const i18n::Key look_labels[] = {i18n::Key::LookCrisp,      i18n::Key::LookCrispEdges, i18n::Key::LookSoft,
+                                                 i18n::Key::LookSoftEdges, i18n::Key::LookSharp,      i18n::Key::LookSharpEdges};
+                ImGui::SetNextItemWidth(320.0f);
+                if (ImGui::BeginCombo("##look", i18n::tr(look_labels[config.look]))) {
+                    for (int l = 0; l < 6; ++l) {
+                        if (ImGui::Selectable(i18n::tr(look_labels[l]), config.look == l)) {
+                            config.look = l;
+                            dirty = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::PictureLookHint));
+                ImGui::Spacing();
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Fullscreen), &config.fullscreen)) dirty = true;
-                if (ImGui::Checkbox(i18n::tr(i18n::Key::Widescreen), &config.widescreen)) dirty = true;
+                ImGui::Spacing();
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::AspectRatio));
+                if (ImGui::RadioButton(i18n::tr(i18n::Key::Aspect43), !config.widescreen)) {
+                    config.widescreen = false;
+                    dirty = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::RadioButton(i18n::tr(i18n::Key::Aspect169), config.widescreen)) {
+                    config.widescreen = true;
+                    dirty = true;
+                }
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::WidescreenHint));
                 ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::VideoFormat));

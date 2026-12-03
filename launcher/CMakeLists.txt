@@ -85,6 +85,16 @@ if(BUILD_TESTING)
     add_executable(i18n_test tests/i18n_test.cpp)
     target_link_libraries(i18n_test PRIVATE oe_i18n)
     add_test(NAME i18n_catalog COMMAND i18n_test)
+
+    # The settings round trip links the real config code; platform.cpp provides config_path()
+    # and apply_environment(), so the test saves and reads the same launcher.ini the app does
+    # (and restores whatever was there when it finishes).
+    add_executable(config_test tests/config_test.cpp src/config.cpp src/platform.cpp)
+    target_link_libraries(config_test PRIVATE oe_i18n)
+    if(WIN32)
+        target_link_libraries(config_test PRIVATE comdlg32 shell32)
+    endif()
+    add_test(NAME config_round_trip COMMAND config_test)
 endif()
 
 # SDL2 as a shared library must sit next to the launcher (also when it comes from FetchContent).

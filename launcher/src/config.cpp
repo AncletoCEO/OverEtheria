@@ -107,6 +107,7 @@ bool load_config(Config &c) {
         else if (key == "serial") c.serial = value;
         else if (key == "language") c.language = value;
         else if (key == "scale") c.scale = std::clamp(std::atoi(value.c_str()), 1, 3);
+        else if (key == "look") c.look = std::clamp(std::atoi(value.c_str()), 0, 5);
         else if (key == "fullscreen") c.fullscreen = value == "1" || lower(value) == "true";
         else if (key == "widescreen") c.widescreen = value == "1" || lower(value) == "true";
         else if (key == "video") c.ntsc = lower(value) == "ntsc";
@@ -132,6 +133,7 @@ bool save_config(const Config &c) {
     out << "serial = " << c.serial << "\n";
     out << "language = " << c.language << "\n";
     out << "scale = " << c.scale << "\n";
+    out << "look = " << c.look << "\n";
     out << "fullscreen = " << (c.fullscreen ? 1 : 0) << "\n";
     out << "widescreen = " << (c.widescreen ? 1 : 0) << "\n";
     out << "video = " << (c.ntsc ? "ntsc" : "pal") << "\n";
