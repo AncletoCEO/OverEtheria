@@ -85,4 +85,4 @@ sin traducir visibles y la consola queda limpia.
       contrato.
 - [x] Revisar `git status` (sin contenido del juego ni capturas).
 - [x] Registrar la política en `AGENTS.md`/`PRODUCT.md` y sincronizar el spec.
-- [ ] Archivar el change.
+- [x] Archivar el change.
