@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Descubre entradas de función en el text de un overlay MWo.
+// Discovers function entries in the text of an MWo overlay.
 //
-// Heurística explícita (no usa el CSV del recomp):
-//   - salta el prefijo de ceros (0x40 B) que reserva el loader;
-//   - agrega el primer byte de código;
-//   - agrega targets directos de JAL/J dentro del módulo;
-//   - agrega prólogos `addiu sp,sp,-N`;
-//   - opcionalmente fusiona las funciones que ya encontró Ghidra (--ghidra).
+// Explicit heuristic (does not use the recomp CSV):
+//   - skips the zero prefix (0x40 B) reserved by the loader;
+//   - adds the first byte of code;
+//   - adds direct JAL/J targets inside the module;
+//   - adds `addiu sp,sp,-N` prologues;
+//   - optionally merges the functions Ghidra already found (--ghidra).
 //
-// Uso:
+// Usage:
 //   node scripts/discover-functions.mjs work/overlays/mission22.bin --out work/ghidra/mission22.starts.csv
 //   node scripts/discover-functions.mjs work/overlays/menu.bin --ghidra work/ghidra/menu_functions.csv --out ...
 //
-// Salida: Name,Start,End,Size (rangos no solapados).
+// Output: Name,Start,End,Size (non-overlapping ranges).
 
 import fs from 'node:fs';
 
@@ -26,13 +26,13 @@ const outPath = value('--out');
 const ghidraPath = value('--ghidra');
 
 if (!input) {
-  console.error('uso: node scripts/discover-functions.mjs <module.bin> [--out <csv>] [--ghidra <csv>]');
+  console.error('usage: node scripts/discover-functions.mjs <module.bin> [--out <csv>] [--ghidra <csv>]');
   process.exit(1);
 }
 
 const blob = fs.readFileSync(input);
 if (blob.subarray(0, 3).toString('latin1') !== 'MWo') {
-  console.error('error: el archivo no empieza con MWo');
+  console.error('error: the file does not start with MWo');
   process.exit(2);
 }
 
@@ -43,7 +43,7 @@ const textEnd = base + textSize;
 
 let prefix = 0;
 while (prefix < text.length && text[prefix] === 0) prefix++;
-prefix &= ~3; // el primer byte de una instrucción puede ser 0x00
+prefix &= ~3; // the first byte of an instruction may be 0x00
 const codeStart = base + prefix;
 const starts = new Set([codeStart]);
 
@@ -57,7 +57,7 @@ for (let off = prefix; off + 4 <= text.length; off += 4) {
     if (target >= codeStart && target < textEnd) starts.add(target);
   }
 
-  // addiu sp,sp,-N  => prólogo
+  // addiu sp,sp,-N  => prologue
   if (op === 9 && ((w >>> 21) & 0x1f) === 29 && ((w >>> 16) & 0x1f) === 29) {
     const imm = w & 0xffff;
     if (imm >= 0x8000) starts.add(pc);
@@ -87,11 +87,11 @@ md.push(`# ${input}`);
 md.push('');
 md.push(`- base: \`0x${base.toString(16)}\``);
 md.push(`- text: ${textSize} B`);
-md.push(`- prefijo de ceros: ${prefix} B (0x${prefix.toString(16)})`);
-md.push(`- primer código: \`0x${codeStart.toString(16)}\``);
-md.push(`- entradas descubiertas: **${rows.length}**`);
+md.push(`- zero prefix: ${prefix} B (0x${prefix.toString(16)})`);
+md.push(`- first code: \`0x${codeStart.toString(16)}\``);
+md.push(`- entries discovered: **${rows.length}**`);
 md.push('');
-md.push('| Nombre | Inicio | Fin | Bytes |');
+md.push('| Name | Start | End | Bytes |');
 md.push('|---|---:|---:|---:|');
 for (const r of rows) {
   md.push(`| \`${r.name}\` | 0x${r.start.toString(16)} | 0x${r.end.toString(16)} | ${r.size} |`);

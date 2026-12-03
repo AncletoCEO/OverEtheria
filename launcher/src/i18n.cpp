@@ -3,7 +3,6 @@
 #include <array>
 #include <cctype>
 #include <cstdlib>
-#include <initializer_list>
 #include <string>
 
 #ifdef _WIN32

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Convierte el CSV de funciones de Ghidra (Name,Start,End,Size) al formato de
-// decomp/symbols/<module>.csv.
+// Converts the Ghidra function CSV (Name,Start,End,Size) to the
+// decomp/symbols/<module>.csv format.
 //
-// Uso:
+// Usage:
 //   node scripts/ghidra-to-symbols.mjs --csv work/ghidra/main.functions.csv --module main \
 //     --base 0x4c0000 --size 5667968 --out decomp/symbols/main.csv
 //   node scripts/ghidra-to-symbols.mjs --csv work/ghidra/mission22_functions.csv \
@@ -23,7 +23,7 @@ const size = Number.parseInt(value('--size') ?? '', 10);
 const outPath = value('--out');
 
 if (!csvPath || !moduleName || !Number.isInteger(base) || !Number.isInteger(size) || !outPath) {
-  console.error('uso: node scripts/ghidra-to-symbols.mjs --csv <csv> --module <name> --base 0x... --size N --out <csv>');
+  console.error('usage: node scripts/ghidra-to-symbols.mjs --csv <csv> --module <name> --base 0x... --size N --out <csv>');
   process.exit(1);
 }
 
@@ -58,4 +58,4 @@ for (const r of rows) {
 
 fs.mkdirSync(outPath.replace(/[\\/][^\\/]+$/, ''), { recursive: true });
 fs.writeFileSync(outPath, `${out.join('\n')}\n`);
-console.log(`${outPath}: ${rows.length} símbolos (${moduleName})`);
+console.log(`${outPath}: ${rows.length} symbols (${moduleName})`);

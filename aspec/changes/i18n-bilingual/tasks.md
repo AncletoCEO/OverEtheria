@@ -33,10 +33,10 @@ sale en español.
 
 ## Fase 3 — Comentarios y mensajes en inglés
 
-- [ ] Traducir comentarios de `launcher/src/*.{cpp,hpp}` y `launcher/CMakeLists.txt`.
-- [ ] Traducir comentarios y mensajes de ayuda de `scripts/*.{mjs,py,ps1,sh}`.
-- [ ] Traducir comentarios de los `CMakeLists.txt` del repo.
-- [ ] Auditar con `rg` que no queden comentarios ni literales de log en español fuera del
+- [x] Traducir comentarios de `launcher/src/*.{cpp,hpp}` y `launcher/CMakeLists.txt`.
+- [x] Traducir comentarios y mensajes de ayuda de `scripts/*.{mjs,py,ps1,sh}`.
+- [x] Traducir comentarios de los `CMakeLists.txt` del repo.
+- [x] Auditar con `rg` que no queden comentarios ni literales de log en español fuera del
       catálogo `es`.
 
 **Gate (aceptación 2)**: la auditoría no encuentra texto en español en comentarios ni en

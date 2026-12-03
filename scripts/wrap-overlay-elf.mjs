@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Envuelve el text de un overlay MWo en un ELF32 LE MIPS mínimo, para que ps2_recomp
-// pueda procesarlo con su CSV y su base.
+// Wraps the text of an MWo overlay in a minimal ELF32 LE MIPS, so ps2_recomp can
+// process it with its CSV and its base.
 //
-// Uso: node scripts/wrap-overlay-elf.mjs --module mission22
-//      node scripts/wrap-overlay-elf.mjs --module menu --out work/elf-overlays/menu.elf
+// Usage: node scripts/wrap-overlay-elf.mjs --module mission22
+//        node scripts/wrap-overlay-elf.mjs --module menu --out work/elf-overlays/menu.elf
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,14 +16,14 @@ const value = (flag) => {
 
 const moduleName = value('--module');
 if (!moduleName) {
-  console.error('uso: node scripts/wrap-overlay-elf.mjs --module <name> [--out <elf>]');
+  console.error('usage: node scripts/wrap-overlay-elf.mjs --module <name> [--out <elf>]');
   process.exit(1);
 }
 
 const registry = JSON.parse(fs.readFileSync('decomp/modules.json', 'utf8'));
 const meta = registry.modules.find((m) => m.name === `${moduleName}.bin`);
 if (!meta) {
-  console.error(`error: ${moduleName}.bin no está en decomp/modules.json`);
+  console.error(`error: ${moduleName}.bin is not in decomp/modules.json`);
   process.exit(2);
 }
 

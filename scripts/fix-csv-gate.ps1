@@ -1,7 +1,7 @@
-# Arregla iterativamente los MISSING del gate del CSV: divide la función contenedora
-# en cada dirección referenciada que no tiene fila propia, hasta converger.
+# Iteratively fixes the MISSING entries of the CSV gate: splits the containing
+# function at each referenced address that has no row of its own, until it converges.
 #
-# Uso: pwsh -File scripts/fix-csv-gate.ps1 [-Csv work/ghidra/main.functions.csv]
+# Usage: pwsh -File scripts/fix-csv-gate.ps1 [-Csv work/ghidra/main.functions.csv]
 
 param(
   [string]$Csv = 'work/ghidra/main.functions.csv',
@@ -19,7 +19,7 @@ $validator = "$root\tools\legacy-recomp\game\validate_csv.py"
 for ($i = 1; $i -le $MaxIterations; $i++) {
   $out = & $python $validator $Csv --elf $Elf 2>&1 | Out-String
   if ($out -match 'ERRORES \(bloquean build\):\s*0' -or $out -match '(?m)^OK:') {
-    Write-Output "OK en iteracion $i"
+    Write-Output "OK on iteration $i"
     Write-Output ($out | Select-String 'filas=|OK:')
     exit 0
   }
@@ -32,11 +32,11 @@ for ($i = 1; $i -le $MaxIterations; $i++) {
 
   if ($addresses.Count -eq 0) {
     Write-Output $out
-    throw "errores sin MISSING reparables en la iteracion $i"
+    throw "errors without repairable MISSING entries on iteration $i"
   }
 
-  Write-Output "iteracion $i : $($addresses.Count) split(s)"
+  Write-Output "iteration $i : $($addresses.Count) split(s)"
   & node scripts/split-csv-at.mjs $Csv $addresses
 }
 
-throw "no convergio en $MaxIterations iteraciones"
+throw "did not converge in $MaxIterations iterations"

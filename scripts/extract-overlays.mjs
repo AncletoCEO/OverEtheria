@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// Extrae los módulos MWo de un contenedor SIMB (OL.BIN) y valida su consistencia.
+// Extracts the MWo modules from a SIMB container (OL.BIN) and validates their consistency.
 //
-// Uso:
+// Usage:
 //   node scripts/extract-overlays.mjs work/elf/OL.BIN
 //   node scripts/extract-overlays.mjs work/elf/OL.BIN --out work/overlays --json decomp/modules.json --elf work/elf/SLES_537.68
 //   node scripts/extract-overlays.mjs work/elf/OL.BIN --check
 //
-// --check valida sin escribir nada (para scripts/validate-decomp.mjs).
+// --check validates without writing anything (for scripts/validate-decomp.mjs).
 //
-// Reglas de validación (falla entera, no escribe archivos si algo no cierra):
-//   - magic SIMB y TOC dentro del archivo
-//   - cada blob alineado a 2048 y dentro del archivo
-//   - header MWo con nombre válido
+// Validation rules (fails as a whole, writes nothing if anything is off):
+//   - SIMB magic and TOC inside the file
+//   - each blob aligned to 2048 and inside the file
+//   - MWo header with a valid name
 //   - size == 0x40 + sz_text + sz_data
-//   - base en {0x100000, 0x154000}
+//   - base in {0x100000, 0x154000}
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +37,7 @@ function valueAfter(flag) {
 }
 
 if (!input) {
-  console.error('uso: node scripts/extract-overlays.mjs <OL.BIN> [--out <dir>] [--json <file>] [--check]');
+  console.error('usage: node scripts/extract-overlays.mjs <OL.BIN> [--out <dir>] [--json <file>] [--check]');
   process.exit(1);
 }
 
@@ -58,14 +58,14 @@ function hex(value) {
 }
 
 if (data.subarray(0, 4).toString('latin1') !== 'SIMB') {
-  console.error('error: el archivo no empieza con SIMB');
+  console.error('error: the file does not start with SIMB');
   process.exit(2);
 }
 
 const count = u32(4);
 const tocBytes = count * 16;
 if (count <= 0 || 0x20 + tocBytes > data.length) {
-  console.error(`error: TOC inválido (count=${count})`);
+  console.error(`error: invalid TOC (count=${count})`);
   process.exit(2);
 }
 
@@ -85,17 +85,17 @@ let offset = FIRST_BLOB;
 
 for (let i = 0; i < count; i++) {
   const entry = toc[i];
-  const label = `entrada ${i}`;
+  const label = `entry ${i}`;
 
-  if (offset % SECTOR !== 0) fail(`${label}: offset ${hex(offset)} no está alineado a ${SECTOR}`);
+  if (offset % SECTOR !== 0) fail(`${label}: offset ${hex(offset)} is not aligned to ${SECTOR}`);
   if (offset + entry.size > data.length) {
-    fail(`${label}: el blob (${hex(offset)} + ${entry.size}) excede el archivo`);
+    fail(`${label}: the blob (${hex(offset)} + ${entry.size}) exceeds the file`);
     break;
   }
 
   const header = data.subarray(offset, offset + HEADER);
   const magic = header.subarray(0, 3).toString('latin1');
-  if (magic !== 'MWo') fail(`${label}: header sin magic MWo en ${hex(offset)}`);
+  if (magic !== 'MWo') fail(`${label}: header without MWo magic at ${hex(offset)}`);
 
   const name = header.subarray(0x20, 0x40).toString('latin1').replace(/\0.*$/, '');
   const id = header.readUInt32LE(4);
@@ -107,16 +107,16 @@ for (let i = 0; i < count; i++) {
   const staticInitEnd = header.readUInt32LE(0x1c);
 
   if (!name || !name.endsWith('.bin') || name.includes('/') || name.includes('\\')) {
-    fail(`${label}: nombre inválido ${JSON.stringify(name)}`);
+    fail(`${label}: invalid name ${JSON.stringify(name)}`);
   }
   if (entry.size !== HEADER + text + moduleData) {
     fail(
       `${label} (${name}): TOC size ${entry.size} != 0x40 + text ${text} + data ${moduleData} = ${HEADER + text + moduleData}`,
     );
   }
-  if (!VALID_BASES.has(base)) fail(`${label} (${name}): base inesperada ${hex(base)}`);
+  if (!VALID_BASES.has(base)) fail(`${label} (${name}): unexpected base ${hex(base)}`);
   if (staticInit < base || staticInitEnd < staticInit) {
-    fail(`${label} (${name}): rango _static_init inválido ${hex(staticInit)}..${hex(staticInitEnd)}`);
+    fail(`${label} (${name}): invalid _static_init range ${hex(staticInit)}..${hex(staticInitEnd)}`);
   }
 
   const blob = data.subarray(offset, offset + entry.size);
@@ -140,17 +140,17 @@ for (let i = 0; i < count; i++) {
 }
 
 if (modules.length !== count) {
-  fail(`se parsearon ${modules.length} módulos de ${count} declarados`);
+  fail(`parsed ${modules.length} modules out of ${count} declared`);
 }
 
 const names = new Set();
 for (const m of modules) {
-  if (names.has(m.name)) fail(`nombre duplicado: ${m.name}`);
+  if (names.has(m.name)) fail(`duplicate name: ${m.name}`);
   names.add(m.name);
 }
 
 if (errors.length) {
-  console.error(`FALLÓ la validación de ${input}:`);
+  console.error(`FAILED to validate ${input}:`);
   for (const e of errors) console.error(`  - ${e}`);
   process.exit(3);
 }
@@ -167,7 +167,7 @@ const clean = modules
   .map(({ _blob, ...rest }) => {
     let prefix = 0;
     while (prefix < rest.text && _blob[0x40 + prefix] === 0) prefix++;
-    prefix &= ~3; // el primer byte de una instrucción puede ser 0x00: alinear a 4 B
+    prefix &= ~3; // the first byte of an instruction may be 0x00: align to 4 B
     return {
       name: rest.name,
       id: rest.id,
@@ -223,14 +223,14 @@ if (jsonPath) {
   fs.writeFileSync(jsonPath, `${JSON.stringify(registry, null, 2)}\n`);
 }
 
-console.log(`OK: ${clean.length} módulos, text ${registry.totals.text} B, data ${registry.totals.data} B`);
+console.log(`OK: ${clean.length} modules, text ${registry.totals.text} B, data ${registry.totals.data} B`);
 for (const m of clean) {
   console.log(
     `  ${m.name.padEnd(20)} id=0x${m.id.toString(16).padStart(2, '0')} base=${m.base} text=${m.text} offset=0x${m.offset.toString(16)}`,
   );
 }
-if (!checkOnly) console.log(`  escritos en ${outDir}`);
-if (jsonPath) console.log(`  registro en ${jsonPath}`);
+if (!checkOnly) console.log(`  written to ${outDir}`);
+if (jsonPath) console.log(`  registry at ${jsonPath}`);
 
 function sha256(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
@@ -260,5 +260,5 @@ function findElfSection(buf, wanted) {
     const s = sh(i);
     if (nameAt(s.name) === wanted) return s;
   }
-  throw new Error(`no se encontró la sección ${wanted}`);
+  throw new Error(`section ${wanted} not found`);
 }

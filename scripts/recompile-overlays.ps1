@@ -1,7 +1,7 @@
-# Recompila cada overlay con su base: wrapper ELF -> ps2_recomp -> splitter.
-# Genera work/generated/<module>/ y copia el CSV de funciones a recomp/functions/.
+# Recompiles each overlay with its base: ELF wrapper -> ps2_recomp -> splitter.
+# Generates work/generated/<module>/ and copies the function CSV to recomp/functions/.
 #
-# Uso: pwsh -File scripts/recompile-overlays.ps1 [-Modules mission01,mission02] [-Force]
+# Usage: pwsh -File scripts/recompile-overlays.ps1 [-Modules mission01,mission02] [-Force]
 
 param(
   [string[]]$Modules,
@@ -27,8 +27,8 @@ New-Item -ItemType Directory -Force "$root\recomp\functions" | Out-Null
 foreach ($m in $Modules) {
   $outDir = "$root\work\generated\$m"
   if ((Test-Path $outDir) -and -not $Force) {
-    Write-Output "SKIP $m (ya generado)"
-    continue
+    Write-Output "SKIP $m (already generated)"
+    continue;
   }
 
   Write-Output "=== $m ==="
@@ -51,7 +51,7 @@ skip = []
 
   & $recomp "work/config-$m.toml" *> "work/recomp-$m.log"
   if (-not (Select-String -Path "work/recomp-$m.log" -Pattern 'Recompilation completed successfully' -Quiet)) {
-    throw "recomp falló en $m (ver work/recomp-$m.log)"
+    throw "recomp failed on $m (see work/recomp-$m.log)"
   }
 
   & $python tools/legacy-recomp/game/split_monsters.py $outDir | Out-Null

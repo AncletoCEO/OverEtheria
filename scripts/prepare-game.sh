@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Prepara el juego desde tu ISO en Linux/macOS. Equivalente a prepare-game.ps1.
+# Prepares the game from your ISO on Linux/macOS. Equivalent to prepare-game.ps1.
 #
 #   bash scripts/prepare-game.sh --iso "/path/Sword of Etheria.iso" [--game-id sword|oz] [--data DIR]
 #
-# Requiere Git, bash y el toolchain nativo (clang, ninja, cmake, python3) en PATH.
-# En el AppImage el programa vive en un montaje de solo lectura: --data (y el clon del
-# runtime) van a una carpeta escribible del usuario, nunca al montaje.
+# Requires Git, bash and the native toolchain (clang, ninja, cmake, python3) in PATH.
+# In the AppImage the program lives on a read-only mount: --data (and the runtime clone)
+# go to a writable user folder, never to the mount.
 set -euo pipefail
 
 iso=""
@@ -20,11 +20,11 @@ while [ $# -gt 0 ]; do
     --game) game="$2"; shift 2 ;;
     --data) data="$2"; shift 2 ;;
     --log) log="$2"; shift 2 ;;
-    *) echo "uso: $0 --iso <archivo.iso> [--game-id sword|oz] [--game <clon>] [--data <dir>] [--log <archivo>]" >&2; exit 2 ;;
+    *) echo "usage: $0 --iso <file.iso> [--game-id sword|oz] [--game <clone>] [--data <dir>] [--log <file>]" >&2; exit 2 ;;
     esac
 done
-[ -n "$iso" ] || { echo "falta --iso" >&2; exit 2; }
-[ -f "$iso" ] || { echo "no existe $iso" >&2; exit 2; }
+[ -n "$iso" ] || { echo "missing --iso" >&2; exit 2; }
+[ -f "$iso" ] || { echo "not found: $iso" >&2; exit 2; }
 iso="$(cd "$(dirname "$iso")" && pwd)/$(basename "$iso")"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 [ -n "$game" ] || game="$data/runtime/ps2-native-recomp"
@@ -32,91 +32,91 @@ mkdir -p "$data"
 [ -n "$log" ] || log="$data/prepare.log"
 : > "$log"
 
-# Todo lo que sigue se ve en la consola y queda en el registro del launcher.
+# Everything below shows on the console and stays in the launcher log.
 exec > >(tee -a "$log") 2>&1
 
 say() { echo "[prepare] $*"; }
-# Avance para el launcher: "[progress] <0-100> <texto>".
+# Progress for the launcher: "[progress] <0-100> <text>".
 progress() { echo "[progress] $1 $2"; }
 
-# La ventana de 0x100000 la crea este repo: se lo decimos a port.sh (el clon del
-# runtime puede vivir en cualquier carpeta, así que la ruta relativa no alcanza).
+# This repo creates the 0x100000 window: tell port.sh about it (the runtime clone can
+# live in any folder, so the relative path is not enough).
 export PS2_ELF_WINDOW_PATCH="$repo/scripts/patch-elf-window.py"
 
-# Commit exacto contra el que se genera patches/ps2-native-recomp-sword.patch.
+# Exact commit against which patches/ps2-native-recomp-sword.patch was generated.
 recomp_commit="263508314076fda7837b51434222578331047273"
 
-progress 2 "preparando el entorno"
+progress 2 "setting up the environment"
 if [ ! -f "$game/scripts/port.sh" ]; then
     if [ -d "$game" ] && [ -n "$(ls -A "$game" 2> /dev/null)" ]; then
-        say "la carpeta $game existe y no es un clon del runtime; movela o vaciala"
+        say "folder $game exists and is not a runtime clone; move it or empty it"
         exit 1
     fi
-    progress 3 "descargando el motor del juego"
-    say "clonando ps2-native-recomp en $game"
+    progress 3 "downloading the game engine"
+    say "cloning ps2-native-recomp into $game"
     mkdir -p "$(dirname "$game")"
     git clone https://github.com/exoteric33/ps2-native-recomp "$game"
 fi
 game="$(cd "$game" && pwd)"
 
-# 1. fijar el commit del runtime y aplicar el parche propio
+# 1. pin the runtime commit and apply our patch
 git -C "$game" fetch --quiet origin "$recomp_commit"
-say "fijando el runtime en $recomp_commit"
+say "pinning the runtime to $recomp_commit"
 git -C "$game" checkout --quiet --force "$recomp_commit"
 
 patch="$repo/patches/ps2-native-recomp-sword.patch"
 if [ -f "$patch" ]; then
-    say "aplicando los ajustes del juego"
+    say "applying the game adjustments"
     if ! git -C "$game" apply "$patch"; then
-        say "los ajustes no coinciden con esta versión del runtime: se restaura y se reintenta"
+        say "the adjustments do not match this runtime version: restoring and retrying"
         git -C "$game" reset --hard --quiet "$recomp_commit"
-        git -C "$game" apply "$patch" || { say "no se pudieron aplicar los ajustes del juego"; exit 1; }
+        git -C "$game" apply "$patch" || { say "could not apply the game adjustments"; exit 1; }
     fi
 fi
-progress 6 "motor listo"
+progress 6 "engine ready"
 
 if [ ! -x "$game/build/tools/eerecomp" ]; then
-    progress 6 "preparando las herramientas"
-    say "compilando eerecomp/vurecomp (setup.sh --native-only)"
+    progress 6 "building the tools"
+    say "building eerecomp/vurecomp (setup.sh --native-only)"
     (cd "$game" && bash scripts/setup.sh --native-only)
-    progress 12 "herramientas listas"
+    progress 12 "tools ready"
 fi
 
-progress 12 "construyendo el juego"
-say "construyendo el juego $game_id desde $iso"
+progress 12 "building the game"
+say "building the game $game_id from $iso"
 (cd "$game" && bash scripts/port.sh "$game_id" "$iso" --native-only)
-progress 60 "juego construido"
+progress 60 "game built"
 
 pattern="python3"
 [ -x "$repo/tools/python/python.exe" ] && pattern="$repo/tools/python/python.exe"
 
-# Overlays del menú: el pipeline sólo captura ventanas de 16 KiB; se registran desde OL.BIN.
+# Menu overlays: the pipeline only captures 16 KiB windows; they are registered from OL.BIN.
 overlays="$game/games/$game_id/overlays"
 registered="$overlays/.registered"
 if ! ls "$overlays"/*.bin > /dev/null 2>&1 || [ ! -f "$registered" ]; then
-    progress 62 "preparando el menú del juego"
+    progress 62 "preparing the game menu"
     ol="$data/$game_id-OL.BIN"
-    say "leyendo y registrando el menú del juego"
+    say "reading and registering the game menu"
     "$pattern" "$repo/scripts/extract-disc.py" "$iso" "$ol" --pick OL.BIN
     "$pattern" "$repo/scripts/register-overlay.py" "$ol" menu.bin "$overlays" >> "$game/games/$game_id/entries.txt"
-    progress 65 "terminando la construcción"
+    progress 65 "finishing the build"
     (cd "$game" && bash scripts/port.sh "$game_id" "$iso" --native-only)
     mkdir -p "$overlays"
     : > "$registered"
-    progress 70 "menú registrado"
+    progress 70 "menu registered"
 fi
 
-# Contenido del ISO, para no volver a usarlo.
+# ISO content, so the ISO is no longer needed.
 if [ ! -f "$data/game/disc/.extracted" ]; then
-    progress 70 "copiando el contenido del juego (4,5 GB, una sola vez)"
-    say "copiando el contenido del juego a $data/game/disc"
+    progress 70 "copying the game content (4.5 GB, once)"
+    say "copying the game content into $data/game/disc"
     "$pattern" "$repo/scripts/extract-disc.py" "$iso" "$data/game/disc" --progress-base 70 --progress-end 99
 else
-    say "el contenido del juego ya estaba copiado en $data/game/disc"
-    progress 99 "contenido ya copiado"
+    say "the game content was already copied into $data/game/disc"
+    progress 99 "content already copied"
 fi
 
-[ -x "$game/build/native-$game_id/ps2run" ] || { echo "la construcción terminó sin el ejecutable del juego" >&2; exit 1; }
-progress 100 "listo para jugar"
-say "listo: $game/build/native-$game_id/ps2run"
-say "contenido del juego: $data/game/disc"
+[ -x "$game/build/native-$game_id/ps2run" ] || { echo "the build finished without the game executable" >&2; exit 1; }
+progress 100 "ready to play"
+say "done: $game/build/native-$game_id/ps2run"
+say "game content: $data/game/disc"

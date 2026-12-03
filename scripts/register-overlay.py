@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Registra un overlay `MWo` de OL.BIN para ps2-native-recomp.
+"""Registers an `MWo` overlay from OL.BIN for ps2-native-recomp.
 
     python scripts/register-overlay.py OL.BIN menu.bin games/oz/overlays
 
-Hace lo mismo que se hizo a mano con la versión PAL:
+Does what was done by hand for the PAL version:
 
-1. busca el módulo por nombre en `OL.BIN` y copia el blob completo
-   (cabecera + texto + datos) a `<overlays>/<base>_<crc>.bin`, que el runtime
-   carga tal cual está en RAM;
-2. escribe además una imagen pequeña en la dirección de `_static_init`, porque ese
-   código vive en la zona de datos y el traductor sólo analiza el rango de texto;
-3. imprime en stdout las entradas para `entries.txt`:
-   - una por cada palabra del rango de texto,
-   - una para el módulo de `_static_init`.
+1. finds the module by name in `OL.BIN` and copies the full blob
+   (header + text + data) to `<overlays>/<base>_<crc>.bin`, which the runtime
+   loads exactly as it sits in RAM;
+2. also writes a small image at the `_static_init` address, because that code lives
+   in the data area and the translator only analyzes the text range;
+3. prints to stdout the entries for `entries.txt`:
+   - one per word of the text range,
+   - one for the `_static_init` module.
 
-La cabecera MWo3 la usa el parche del runtime para saber dónde empieza y termina el
-texto; no hay que pasar ningún tamaño a mano.
+The MWo3 header is used by the runtime patch to know where the text starts and ends;
+no size has to be passed by hand.
 """
 import binascii
 import os
@@ -56,17 +56,17 @@ def main():
     data = open(ol_path, 'rb').read()
     module = next((m for m in modules(data) if m['name'].lower() == wanted.lower()), None)
     if not module:
-        sys.exit('no está %s en %s' % (wanted, ol_path))
+        sys.exit('%s is not in %s' % (wanted, ol_path))
     size = HEADER + module['text'] + module['data']
     blob = data[module['at']:module['at'] + size]
     if len(blob) != size:
-        sys.exit('el módulo se sale del archivo')
+        sys.exit('the module runs past the end of the file')
 
     os.makedirs(out_dir, exist_ok=True)
     crc = binascii.crc32(blob) & 0xFFFFFFFF
     image = '%08X_%08X.bin' % (module['base'], crc)
     open(os.path.join(out_dir, image), 'wb').write(blob)
-    print('# imagen %s: base 0x%x, text 0x%x, data 0x%x' %
+    print('# image %s: base 0x%x, text 0x%x, data 0x%x' %
           (image, module['base'], module['text'], module['data']), file=sys.stderr)
 
     init_names = []

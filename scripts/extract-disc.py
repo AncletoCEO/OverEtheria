@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Extrae el contenido de un ISO de PS2 a una carpeta, para no volver a usar el ISO.
+"""Extracts the content of a PS2 ISO to a folder, so the ISO is no longer needed.
 
     python scripts/extract-disc.py "Sword of Etheria.iso" data/game/disc
 
-Cada archivo del ISO se escribe con su ruta (sin el `;1` de ISO 9660). El runtime de
-`ps2-native-recomp`, con el parche de `patches/`, lee el disco desde esa carpeta:
-`ps2run ... --disc data/game/disc`.
+Each ISO file is written with its path (without the ISO 9660 `;1` suffix). The
+`ps2-native-recomp` runtime, with the patch in `patches/`, reads the disc from that
+folder: `ps2run ... --disc data/game/disc`.
 
-- Los archivos se extraen en orden de sector, así el ISO se lee secuencialmente.
-- Se puede cortar y volver a ejecutar: los archivos ya presentes con el mismo tamaño
-  se saltan.
-- Al terminar escribe `.extracted` con el serial, la fecha y el tamaño total.
+- Files are extracted in sector order, so the ISO is read sequentially.
+- It can be stopped and run again: files already present with the same size are skipped.
+- When done it writes `.extracted` with the serial, the date and the total size.
 """
 import argparse
 import datetime
@@ -66,10 +65,10 @@ class Iso:
     def index(self):
         pvd = self.pvd()
         if not pvd:
-            raise SystemExit('no es un ISO 9660 (falta el volumen descriptor en el sector 16)')
+            raise SystemExit('not an ISO 9660 image (no volume descriptor at sector 16)')
         root = pvd[156:]
         self.walk('', struct.unpack_from('<I', root, 2)[0], struct.unpack_from('<I', root, 10)[0])
-        # PS2 DVDs de doble capa traen un segundo descriptor: sus archivos se suman a los del primero.
+        # Dual-layer PS2 DVDs carry a second descriptor: its files add to the first layer.
         layer0 = struct.unpack_from('<I', pvd, 80)[0]
         for sector in range(layer0, min(layer0 + 64, self.size // SECTOR)):
             if self.pvd(sector):
@@ -90,13 +89,13 @@ class Iso:
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Extrae un ISO de PS2 a una carpeta.')
+    parser = argparse.ArgumentParser(description='Extracts a PS2 ISO to a folder.')
     parser.add_argument('iso')
-    parser.add_argument('dest', help='carpeta de destino, o el archivo de salida con --pick')
-    parser.add_argument('--pick', metavar='NOMBRE', help='extrae sólo ese archivo (p. ej. OL.BIN)')
-    parser.add_argument('--force', action='store_true', help='reescribe todo aunque ya esté')
-    parser.add_argument('--progress-base', type=float, default=None, help='porcentaje al empezar (para el launcher)')
-    parser.add_argument('--progress-end', type=float, default=None, help='porcentaje al terminar')
+    parser.add_argument('dest', help='destination folder, or the output file with --pick')
+    parser.add_argument('--pick', metavar='NAME', help='extract only that file (e.g. OL.BIN)')
+    parser.add_argument('--force', action='store_true', help='rewrite everything even if present')
+    parser.add_argument('--progress-base', type=float, default=None, help='starting percentage (for the launcher)')
+    parser.add_argument('--progress-end', type=float, default=None, help='ending percentage')
     args = parser.parse_args()
 
     iso = Iso(args.iso)
@@ -108,10 +107,10 @@ def main():
             if rel.upper() == wanted or rel.upper().endswith('/' + wanted):
                 with open(args.dest, 'wb') as out:
                     out.write(iso.read(lba, size))
-                print('[extract] %s: %d bytes en %s' % (rel, size, args.dest))
+                print('[extract] %s: %d bytes in %s' % (rel, size, args.dest))
                 return
-        raise SystemExit('no está %s en %s' % (args.pick, args.iso))
-    print('[extract] %s: %d archivos, %.1f GB' % (args.iso, len(iso.files), sum(s for _, s, _ in iso.files) / 1e9))
+        raise SystemExit('%s is not in %s' % (args.pick, args.iso))
+    print('[extract] %s: %d files, %.1f GB' % (args.iso, len(iso.files), sum(s for _, s, _ in iso.files) / 1e9))
     os.makedirs(args.dest, exist_ok=True)
 
     done = skipped = 0
@@ -142,16 +141,16 @@ def main():
             step = int(share)
             if step != last_report:
                 last_report = step
-                print('[progress] %d copiando el contenido del juego (%.1f GB)' % (step, total / 1e9), flush=True)
+                print('[progress] %d copying the game content (%.1f GB)' % (step, total / 1e9), flush=True)
         elif done % 32 == 0 or size > 32 << 20:
-            print('[extract] %d archivos escritos, %.0f MB' % (done, total / 1e6), flush=True)
+            print('[extract] %d files written, %.0f MB' % (done, total / 1e6), flush=True)
 
     with open(os.path.join(args.dest, MARKER), 'w', encoding='utf-8') as marker:
         marker.write('serial=%s\n' % iso.serial())
         marker.write('date=%s\n' % datetime.datetime.now().isoformat(timespec='seconds'))
         marker.write('bytes=%d\n' % total)
         marker.write('files=%d\n' % (done + skipped))
-    print('[extract] listo: %d archivos, %d ya estaban, %.1f GB en %s' % (done, skipped, total / 1e9, args.dest))
+    print('[extract] done: %d files, %d already present, %.1f GB in %s' % (done, skipped, total / 1e9, args.dest))
 
 
 if __name__ == '__main__':

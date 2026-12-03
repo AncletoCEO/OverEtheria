@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Inspector del disco de Sword of Etheria (sin dependencias).
+// Sword of Etheria disc inspector (no dependencies).
 //
-// Lee el ISO9660 directamente (no hace falta montarlo) y reporta:
-//   - tabla de archivos
-//   - formato de cada contenedor (SIMB / TYOSD / ceros)
-//   - overlays MWo de OL.BIN (id, base, text, data, bss, offset)
-//   - datos del ELF (entry, e_flags, .comment, gp)
+// Reads ISO9660 directly (no need to mount it) and reports:
+//   - file table
+//   - format of each container (SIMB / TYOSD / zeros)
+//   - MWo overlays from OL.BIN (id, base, text, data, bss, offset)
+//   - ELF data (entry, e_flags, .comment, gp)
 //
-// Uso:
+// Usage:
 //   node scripts/inspect-disc.mjs "Sword of Etheria.iso"
 //   node scripts/inspect-disc.mjs "Sword of Etheria.iso" --md5
 //   node scripts/inspect-disc.mjs "Sword of Etheria.iso" --json
 //
-// No escribe nada en disco.
+// Writes nothing to disk.
 
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -24,7 +24,7 @@ const wantMd5 = args.includes('--md5');
 const wantJson = args.includes('--json');
 
 if (!isoPath) {
-  console.error('uso: node scripts/inspect-disc.mjs <iso> [--md5] [--json]');
+  console.error('usage: node scripts/inspect-disc.mjs <iso> [--md5] [--json]');
   process.exit(1);
 }
 
@@ -52,7 +52,7 @@ for (let s = 16; s < 32; s++) {
   if (b[0] === 1 && b.subarray(1, 6).toString('latin1') === 'CD001') { pvd = b; break; }
 }
 if (!pvd) {
-  console.error('error: no se encontró un volumen ISO9660 (PVD)');
+  console.error('error: no ISO9660 volume (PVD) found');
   process.exit(2);
 }
 
@@ -86,7 +86,7 @@ function walkDir(lba, size, prefix) {
 const rootRec = pvd.subarray(156, 156 + 34);
 walkDir(u32(rootRec, 2), u32(rootRec, 10), '');
 
-// ---------- helpers de formato ----------
+// ---------- format helpers ----------
 
 function detectContainer(file) {
   const head = readAt(file.lba * SECTOR, 64);
@@ -94,7 +94,7 @@ function detectContainer(file) {
   if (magic === 'SIMB') return { kind: 'SIMB', count: u32(head, 4), head };
   if (head.subarray(0, 5).toString('latin1') === 'TYOSD') return { kind: 'TYOSD', head };
   if (head.every((x) => x === 0)) return { kind: 'zeros', head };
-  return { kind: 'desconocido', head };
+  return { kind: 'unknown', head };
 }
 
 function parseOverlays(file) {
@@ -105,7 +105,7 @@ function parseOverlays(file) {
     const toc = 0x20 + i * 16;
     if (toc + 16 > data.length) break;
     const size = u32(data, toc + 8);
-    // Los blobs están alineados a 2048; el primero arranca en 0x800.
+    // Blobs are aligned to 2048; the first one starts at 0x800.
     let off = 0x800;
     for (let j = 0; j < i; j++) {
       const prevSize = u32(data, 0x20 + j * 16 + 8);
@@ -248,17 +248,17 @@ if (wantJson) {
 const md = [];
 md.push(`# ${isoPath}`);
 md.push('');
-md.push(`- Tamaño: ${stat.size.toLocaleString('es-AR')} B (${(stat.size / 1024 ** 3).toFixed(2)} GiB)`);
+md.push(`- Size: ${stat.size.toLocaleString('en-US')} B (${(stat.size / 1024 ** 3).toFixed(2)} GiB)`);
 if (report.iso.md5) md.push(`- MD5: \`${report.iso.md5}\``);
-md.push(`- Archivos: ${files.length} (${files.filter((f) => f.name.startsWith('MOVIE/')).length} películas)`);
+md.push(`- Files: ${files.length} (${files.filter((f) => f.name.startsWith('MOVIE/')).length} movies)`);
 md.push('');
 
-md.push('## Contenedores');
+md.push('## Containers');
 md.push('');
-md.push('| Archivo | Bytes | Formato | Entradas |');
+md.push('| File | Bytes | Format | Entries |');
 md.push('|---|---:|---|---:|');
 for (const c of report.containers) {
-  md.push(`| \`${c.name}\` | ${c.bytes.toLocaleString('es-AR')} | ${c.kind} | ${c.count ?? '—'} |`);
+  md.push(`| \`${c.name}\` | ${c.bytes.toLocaleString('en-US')} | ${c.kind} | ${c.count ?? '—'} |`);
 }
 md.push('');
 
@@ -266,12 +266,12 @@ if (report.overlays) {
   const o = report.overlays;
   md.push(`## Overlays (\`OL.BIN\`)`);
   md.push('');
-  md.push(`- Módulos: **${o.count}**`);
-  md.push(`- Text: **${o.totalText.toLocaleString('es-AR')} B**`);
-  md.push(`- Data: ${o.totalData.toLocaleString('es-AR')} B`);
-  md.push(`- BSS: ${o.totalBss.toLocaleString('es-AR')} B`);
+  md.push(`- Modules: **${o.count}**`);
+  md.push(`- Text: **${o.totalText.toLocaleString('en-US')} B**`);
+  md.push(`- Data: ${o.totalData.toLocaleString('en-US')} B`);
+  md.push(`- BSS: ${o.totalBss.toLocaleString('en-US')} B`);
   md.push('');
-  md.push('| Módulo | id | base | text | data | bss | offset |');
+  md.push('| Module | id | base | text | data | bss | offset |');
   md.push('|---|---:|---:|---:|---:|---:|---:|');
   for (const m of o.modules) {
     md.push(`| \`${m.name}\` | 0x${m.id.toString(16)} | 0x${m.address.toString(16)} | ${m.text} | ${m.data} | ${m.bss} | 0x${m.offset.toString(16)} |`);
@@ -286,11 +286,11 @@ if (report.elf) {
   md.push('');
   md.push(`- Entry: \`0x${e.entry.toString(16).toUpperCase()}\``);
   md.push(`- e_flags: \`0x${e.flags.toString(16)}\` → ${flags.arch}, ${flags.mach}`);
-  md.push(`- Segmentos: ${e.segments.length}, secciones: ${e.shnum}`);
+  md.push(`- Segments: ${e.segments.length}, sections: ${e.shnum}`);
   if (e.comment) md.push(`- \`.comment\`: \`${e.comment}\``);
-  if (e.gp != null) md.push(`- gp declarado: \`0x${e.gp.toString(16).toUpperCase()}\``);
+  if (e.gp != null) md.push(`- declared gp: \`0x${e.gp.toString(16).toUpperCase()}\``);
   md.push('');
-  md.push('| Segmento | vaddr | filesz | memsz |');
+  md.push('| Segment | vaddr | filesz | memsz |');
   md.push('|---|---:|---:|---:|');
   e.segments.forEach((s, i) => {
     md.push(`| ${i} | 0x${s.vaddr.toString(16)} | ${s.filesz} | ${s.memsz} |`);
@@ -300,7 +300,7 @@ if (report.elf) {
   );
   if (placeholders.length) {
     md.push('');
-    md.push(`### Placeholders de overlay en la tabla de secciones (${placeholders.length})`);
+    md.push(`### Overlay placeholders in the section table (${placeholders.length})`);
     md.push('');
     md.push(placeholders.map((s) => `\`${s.name}@0x${s.addr.toString(16)}\``).join(', '));
   }

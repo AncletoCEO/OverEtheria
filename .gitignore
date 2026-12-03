@@ -1,5 +1,5 @@
-# Contenido del juego — NUNCA se versiona.
-# El repo se distribuye sin assets: cada usuario aporta su propio ISO.
+# Game content — NEVER tracked.
+# The repo ships without assets: each user provides their own ISO.
 *.iso
 *.elf
 *.bin
@@ -9,7 +9,7 @@
 *.p2s
 *.mcd
 
-# Artefactos de build y trabajo local.
+# Build and local work artifacts.
 work/
 out/
 build/
@@ -21,25 +21,29 @@ cmake-build-*/
 *.exe
 *.recomp.cpp
 
-# Herramientas externas (clones). Los pins viven en tools.lock.toml.
-tools/
-
-# Estado local de agentes / memoria de máquina.
+# Local agent state / machine memory.
 .ancleto/
 .opencode/
 .agents/
 .commandcode/
 
-# Logs y volcados de depuración.
+# External tool clones. Pins live in tools.lock.toml.
+tools/
+
+# Logs and debug dumps.
 *.log
 ps2_log.txt
 frame_*.png
 *.bmp
 
-# Sistema operativo.
+# Python bytecode.
+__pycache__/
+*.pyc
+
+# Operating system.
 Thumbs.db
 desktop.ini
 .DS_Store
 
-# C decompilado: obra derivada del juego, no se distribuye.
+# Decompiled C: derivative work of the game, not distributed.
 decomp/src/
