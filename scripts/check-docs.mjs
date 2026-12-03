@@ -69,17 +69,19 @@ function relativeLinks(text) {
   return links;
 }
 
-function loadAliases() {
-  if (!fs.existsSync(MAP_PATH)) return {};
+function loadMap() {
+  if (!fs.existsSync(MAP_PATH)) return { pairs: {}, share: {} };
   try {
-    return JSON.parse(fs.readFileSync(MAP_PATH, 'utf8')).pairs ?? {};
+    const parsed = JSON.parse(fs.readFileSync(MAP_PATH, 'utf8'));
+    return { pairs: parsed.pairs ?? {}, share: parsed.share ?? {} };
   } catch (error) {
     errors.push(`docs/i18n-map.json: invalid JSON (${error.message})`);
-    return {};
+    return { pairs: {}, share: {} };
   }
 }
 
-const aliases = loadAliases();
+const map = loadMap();
+const aliases = map.pairs;
 
 for (const [english, spanish] of PAIRS) {
   const enText = readDoc(english);
@@ -136,6 +138,35 @@ for (const [english, spanish] of PAIRS) {
   }
   for (const name of esSlugs) {
     if (!enSlugs.has(name) && !mapped.has(name)) errors.push(`section only in ${spanish}: ${name}`);
+  }
+
+  // Headings alone let whole blocks (a dashboard link, an image, a paragraph) drift out
+  // of one side unnoticed, so also require both documents to reference the same files.
+  // The pair's own counterpart links and the documented share list are expected to differ.
+  const referenced = (text, from) => {
+    const files = new Set();
+    const record = (target) => {
+      const [file] = target.split('#');
+      const relative = file.replace(/^\.\//, '');
+      if (!relative) return;
+      files.add(path.relative(ROOT, path.resolve(path.dirname(path.join(ROOT, from)), relative)).replace(/\\/g, '/'));
+    };
+    for (const target of relativeLinks(text)) record(target);
+    for (const match of text.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) {
+      if (!/^[a-z]+:/i.test(match[1])) record(match[1]);
+    }
+    files.delete(english);
+    files.delete(spanish);
+    return files;
+  };
+  const enRefs = referenced(enText, english);
+  const esRefs = referenced(esText, spanish);
+  const shared = (file) => (map.share[file] ?? []).includes(english);
+  for (const file of enRefs) {
+    if (!esRefs.has(file) && !shared(file)) errors.push(`${english}: references ${file} but ${spanish} does not`);
+  }
+  for (const file of esRefs) {
+    if (!enRefs.has(file) && !shared(file)) errors.push(`${spanish}: references ${file} but ${english} does not`);
   }
 }
 

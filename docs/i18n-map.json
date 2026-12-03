@@ -1,5 +1,11 @@
 {
-  "description": "Section aliases between each English document and its Spanish mirror. Keyed by the English document path; each value maps an English heading slug to its equivalent Spanish slugs.",
+  "description": "Section aliases between each English document and its Spanish mirror. Keyed by the English document path; each value maps an English heading slug to its equivalent Spanish slugs. 'share' lists files a pair is allowed to reference from only one side (the docs index links each language's own documents).",
+  "share": {
+    "docs/roadmap.md": ["docs/README.md"],
+    "docs/STATUS.md": ["docs/README.md"],
+    "docs/es/roadmap.md": ["docs/README.md"],
+    "docs/es/STATUS.md": ["docs/README.md"]
+  },
   "pairs": {
     "README.md": {
       "downloads": ["descargas"],

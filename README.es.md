@@ -31,6 +31,13 @@ de [Requisitos](#requisitos).
 menú principal y la cutscene inicial se ven y responden a input. Todavía no es jugable
 de punta a punta: falta explorar las 25 misiones y pulir el runtime.
 
+- **[Dashboard interactivo](https://ancletoceo.github.io/OverEtheria/)** (GitHub Pages).
+- **[Reporte técnico](docs/STATUS.md)**: por plataforma, subsistema y módulo.
+
+![Subsistemas del runtime](docs/status/port_status.svg)
+
+![Cobertura de decomp por módulo](docs/status/modules_status.svg)
+
 | Área | Estado |
 |---|---|
 | Verificación del ISO y extracción del disco | ✅ `scripts/inspect-disc.mjs` |
@@ -51,6 +58,10 @@ de punta a punta: falta explorar las 25 misiones y pulir el runtime.
 | Launcher (ISO + video + controles + lanzar) | ✅ `launcher/` |
 | Misión completa | ⏳ pendiente (input, cámara y fin de misión) |
 | Port a otras consolas | ⏳ pendiente (backends del runtime) |
+
+> El estado de arriba es **declarativo y generado**: la fuente editable es
+> [`docs/status/port_status.json`](docs/status/port_status.json) y los SVG salen de
+> `python scripts/generate-status.py`. No editar los SVG a mano.
 
 Medición completa y parches: [`docs/analysis/07-runtime-nativo.md`](docs/analysis/07-runtime-nativo.md).
 
