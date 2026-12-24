@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Tests for the pipeline scripts using synthetic fixtures (no game content).
+
+Covers scripts/patch-elf-window.py, scripts/register-overlay.py and
+scripts/make-overlay-entries.py via their CLI. Run:
+
+  python -m unittest discover -s tests/python -v
+"""
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts"
+
+
+def run(script, *args):
+    return subprocess.run([sys.executable, "-I", str(SCRIPTS / script), *map(str, args)],
+                          capture_output=True, text=True)
+
+
+def elf32(program_headers):
+    """Minimal ELF32 LE ET_EXEC with the given program headers (8 u32 tuples)."""
+    phentsize = 32
+    phoff = 52
+    data = bytearray(phoff + phentsize * len(program_headers))
+    data[0:4] = b"\x7fELF"
+    data[4] = 1   # ELFCLASS32
+    data[5] = 1   # ELFDATA2LSB
+    data[6] = 1   # EV_CURRENT
+    struct.pack_into("<H", data, 16, 2)            # e_type = ET_EXEC
+    struct.pack_into("<H", data, 18, 8)            # e_machine (MIPS)
+    struct.pack_into("<I", data, 20, 1)            # e_version
+    struct.pack_into("<I", data, 24, 0x4C0000)     # e_entry
+    struct.pack_into("<I", data, 28, phoff)        # e_phoff
+    struct.pack_into("<H", data, 40, 52)           # e_ehsize
+    struct.pack_into("<H", data, 42, phentsize)    # e_phentsize
+    struct.pack_into("<H", data, 44, len(program_headers))
+    for i, (p_type, p_vaddr, p_filesz, p_memsz, p_flags) in enumerate(program_headers):
+        off = phoff + i * phentsize
+        struct.pack_into("<8I", data, off, p_type, 0x100, p_vaddr, p_vaddr, p_filesz, p_memsz, p_flags, 0x10)
+    return bytes(data)
+
+
+def read_ph(data, index):
+    off = 52 + index * 32
+    return struct.unpack_from("<8I", data, off)
+
+
+def mwo3(base, text, data_size, static_init=0, static_init_end=0, name="menu", magic=b"MWo3"):
+    header = bytearray(0x40)
+    header[0:4] = magic
+    struct.pack_into("<5I", header, 4, 1, base, text, data_size, 0)
+    struct.pack_into("<I", header, 0x18, static_init)
+    struct.pack_into("<I", header, 0x1C, static_init_end)
+    header[0x20:0x40] = name.encode("ascii").ljust(0x20, b"\x00")
+    body = bytes((i * 7 + 3) & 0xFF for i in range(text + data_size))
+    return bytes(header) + body
+
+
+class PatchElfWindowTest(unittest.TestCase):
+    def test_existing_pt_load_becomes_window(self):
+        with tempfile.TemporaryDirectory(prefix="elf-") as work:
+            path = Path(work) / "game.elf"
+            path.write_bytes(elf32([(1, 0x100000, 0x1000, 0x2000, 5), (1, 0x200000, 0x500, 0x500, 6)]))
+            done = run("patch-elf-window.py", path, "0x100000", "0xA1B40")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("patched PT_LOAD 0x100000", done.stdout)
+            data = path.read_bytes()
+            first = read_ph(data, 0)
+            second = read_ph(data, 1)
+            self.assertEqual((first[4], first[5]), (0, 0xA1B40))  # p_filesz, p_memsz
+            self.assertEqual((second[4], second[5]), (0x500, 0x500))  # untouched
+
+    def test_empty_executable_slot_is_reused(self):
+        with tempfile.TemporaryDirectory(prefix="elf-") as work:
+            path = Path(work) / "jp.elf"
+            path.write_bytes(elf32([(1, 0x4C0000, 0x100, 0x100, 5), (1, 0, 0, 0, 1)]))
+            done = run("patch-elf-window.py", path, "0x100000", "0xA1B40")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("added PT_LOAD 0x100000 in an empty entry", done.stdout)
+            header = read_ph(path.read_bytes(), 1)
+            self.assertEqual((header[0], header[2], header[3], header[4], header[5]),
+                             (1, 0x100000, 0x100000, 0, 0xA1B40))
+
+    def test_missing_entry_fails_and_keeps_file(self):
+        with tempfile.TemporaryDirectory(prefix="elf-") as work:
+            path = Path(work) / "game.elf"
+            original = elf32([(1, 0x4C0000, 0x100, 0x100, 5)])
+            path.write_bytes(original)
+            done = run("patch-elf-window.py", path, "0x100000", "0xA1B40")
+            self.assertNotEqual(done.returncode, 0)
+            self.assertEqual(path.read_bytes(), original)
+
+    def test_rejects_non_elf(self):
+        with tempfile.TemporaryDirectory(prefix="elf-") as work:
+            path = Path(work) / "not.elf"
+            path.write_bytes(b"not an elf file at all")
+            done = run("patch-elf-window.py", path, "0x100000", "0xA1B40")
+            self.assertNotEqual(done.returncode, 0)
+
+
+class OverlayScriptsTest(unittest.TestCase):
+    def test_register_overlay_extracts_image_and_entries(self):
+        base, text, dsize = 0x100000, 0x40, 0x100
+        blob = mwo3(base, text, dsize, static_init=base + 0x100, static_init_end=base + 0x108, name="menu.bin")
+        # static_init table points at two addresses in the data area
+        table = struct.pack("<II", base + 0x120, base + 0x124)
+        blob = blob[:0x100] + table + blob[0x108:]
+        ol = b"\x00" * 64 + blob + b"\x00" * 32  # the module sits after padding
+        with tempfile.TemporaryDirectory(prefix="ovl-") as work:
+            ol_path = Path(work) / "OL.BIN"
+            out_dir = Path(work) / "overlays"
+            ol_path.write_bytes(ol)
+            done = run("register-overlay.py", ol_path, "menu.bin", out_dir)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            files = sorted(p.name for p in out_dir.glob("*.bin"))
+            self.assertEqual(len(files), 3)  # full image + two static_init images
+            image = next(p for p in out_dir.glob("*.bin") if p.stat().st_size == len(blob))
+            self.assertEqual(image.read_bytes(), blob)
+            lines = done.stdout.strip().splitlines()
+            text_entries = [l for l in lines if l.startswith(image.stem + ":")]
+            self.assertEqual(len(text_entries), text // 4)
+            self.assertEqual(text_entries[0], image.stem + ":40")
+            self.assertEqual(text_entries[-1], image.stem + ":%x" % (0x40 + text - 4))
+            init_entries = [l for l in lines if l.endswith(":0") and image.stem not in l]
+            self.assertEqual(len(init_entries), 2)
+            for name in init_entries:
+                self.assertTrue((out_dir / (name[:-2] + ".bin")).exists())
+            self.assertIn("image", done.stderr)
+
+    def test_register_overlay_missing_module_fails(self):
+        blob = mwo3(0x100000, 0x20, 0x20, name="menu")
+        with tempfile.TemporaryDirectory(prefix="ovl-") as work:
+            ol_path = Path(work) / "OL.BIN"
+            ol_path.write_bytes(blob)
+            done = run("register-overlay.py", ol_path, "mission01.bin", Path(work) / "out")
+            self.assertNotEqual(done.returncode, 0)
+
+    def test_make_overlay_entries(self):
+        blob = mwo3(0x100000, 0x20, 0x10)
+        with tempfile.TemporaryDirectory(prefix="ovl-") as work:
+            path = Path(work) / "00100000_DEADBEEF.bin"
+            path.write_bytes(blob)
+            done = run("make-overlay-entries.py", path, "00100000_DEADBEEF")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            lines = done.stdout.strip().splitlines()
+            self.assertEqual(lines, ["00100000_DEADBEEF:%x" % off for off in range(0x40, 0x60, 4)])
+            self.assertIn("8 words", done.stderr)
+
+    def test_make_overlay_entries_rejects_bad_blob(self):
+        with tempfile.TemporaryDirectory(prefix="ovl-") as work:
+            path = Path(work) / "bad.bin"
+            path.write_bytes(b"not an overlay")
+            self.assertNotEqual(run("make-overlay-entries.py", path, "x").returncode, 0)
+            truncated = bytearray(mwo3(0x100000, 0x200, 0x10))
+            truncated[:0x10] = b"MWo3" + bytes(12)
+            path.write_bytes(bytes(truncated))
+            self.assertNotEqual(run("make-overlay-entries.py", path, "x").returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

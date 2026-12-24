@@ -1,0 +1,59 @@
+name: runtime
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: runtime unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build git python3
+
+      - name: Clone pinned runtime and apply the repository patch
+        run: |
+          set -e
+          commit=263508314076fda7837b51434222578331047273
+          git clone --quiet https://github.com/exoteric33/ps2-native-recomp tools/ps2-native-recomp
+          git -C tools/ps2-native-recomp checkout --quiet "$commit"
+          git -C tools/ps2-native-recomp apply ../../patches/ps2-native-recomp-sword.patch
+
+      - name: Configure runtime tests (no GPU backend, no game)
+        run: |
+          cmake -S tools/ps2-native-recomp -B build/runtime-tests -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_FLAGS="-ffp-contract=off" \
+            -DPS2_WGPU_DIR=/nonexistent \
+            -DCMAKE_MAKE_PROGRAM="$(command -v ninja)"
+
+      - name: Build unit tests
+        run: ninja -C build/runtime-tests ps2spu2test ps2disctest ps2vuregtest ps2savetest ps2thbasetest ps2sifcmdtest ps2iopboundstest ps2discinputtest
+
+      - name: Run runtime unit tests
+        run: |
+          set -e
+          for t in ps2spu2test ps2disctest ps2vuregtest ps2savetest ps2thbasetest ps2sifcmdtest ps2iopboundstest ps2discinputtest; do
+            echo "== $t"
+            "build/runtime-tests/$t"
+          done
+
+      - name: Python tests (synthetic fixtures, no game content)
+        env:
+          MCFORMAT: ${{ github.workspace }}/tools/ps2-native-recomp/scripts/mcformat.py
+        run: python3 -m unittest discover -s tests/python -v
+
+      - name: Memory card checker
+        run: |
+          python3 tools/ps2-native-recomp/scripts/mcformat.py --selftest
+          python3 tools/ps2-native-recomp/scripts/test_memcard.py --checker-only
+
+      - name: Shell syntax
+        run: bash -n scripts/prepare-game.sh

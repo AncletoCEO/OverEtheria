@@ -1,0 +1,236 @@
+# Validación del runtime y del juego
+
+> Medición del 2026-12-24 sobre Windows 11 (Intel i5-8350U, 16 GB), `ps2-native-recomp` en
+> el commit pineado `263508314076fda7837b51434222578331047273` con
+> `patches/ps2-native-recomp-sword.patch` aplicado. El clon `tools/ps2-native-recomp` y
+> los artefactos de `work/` están ignorados: ningún contenido del juego entra en git.
+
+## Línea base de tests (Fase 0)
+
+Los tests unitarios del runtime se compilaron y ejecutaron desde el build del juego:
+
+```powershell
+tools\ninja\ninja.exe -C tools\ps2-native-recomp\build\native-sword `
+  ps2vuregtest ps2savetest ps2thbasetest ps2sifcmdtest ps2iopboundstest ps2discinputtest
+```
+
+| Test | Resultado | Tiempo | Resumen |
+|---|---|---:|---|
+| `ps2vuregtest` | 0 fallos | 0,3 s | Total test failures: 0 |
+| `ps2savetest` | 0 fallos | 2,9 s | `save files: 39 of 39 checks passed` |
+| `ps2thbasetest` | 0 fallos | 0,4 s | `thbase: 84 checks, 0 failed` |
+| `ps2sifcmdtest` | 0 fallos | 0,4 s | `SIFCMD completion: 0 failed` |
+| `ps2iopboundstest` | 0 fallos | 1,8 s | `iop bounds: 0 of 48 checks failed` |
+| `ps2discinputtest` | 0 fallos | 0,4 s | `disc input: 0 failed of 32 checks` |
+
+`ps2autotests` (suite ISC de `unknownbrackets/ps2autotests`): el listado con el Python del
+sistema (el embebido de `tools/python` no agrega el directorio del script a `sys.path`)
+muestra **55 tests** (`cpu/ee/*`, `cpu/ee_fpu/*`, `cpu/vu0_macro/*`, `dma/*`, `gs/*`,
+`kernel/*`, `memory/ee/default`, `vu/*`); ninguno estaba descargado todavía. Listado:
+
+```bash
+python tools/ps2-native-recomp/scripts/autotests.py --list
+```
+
+Checker de memory card (`test_memcard.py --checker-only`, caso 9), sin juego:
+
+```powershell
+tools\python\python.exe -I tools\ps2-native-recomp\scripts\test_memcard.py --checker-only
+```
+
+Pasan **8/8**: tarjeta formateada vacía, directorio raíz de dos clusters, byte dañado
+(ECC), cadena FAT en bucle, cadena hacia un cluster libre, cadena de raíz corta, dos
+archivos compartiendo cluster y cadena fuera de la tarjeta.
+
+## Tests nuevos del repo (Fase 2)
+
+`patches/ps2-native-recomp-sword.patch` crece con el estado actual: 10 archivos,
++472/−20, y aplica limpio con `git apply --check` sobre el commit pineado (verificado en
+un worktree temporal).
+
+### Tests C++ del runtime
+
+```powershell
+# build de tests sin GPU ni juego, con el runtime parcheado
+tools\cmake\bin\cmake.exe -S tools\ps2-native-recomp -B tools\ps2-native-recomp\build\runtime-tests `
+  -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_CXX_COMPILER=C:/repos/etheria/tools/llvm-mingw/bin/clang++.exe `
+  -DCMAKE_CXX_FLAGS="-mavx2 -ffp-contract=off" `
+  -DCMAKE_MAKE_PROGRAM=C:/repos/etheria/tools/ninja/ninja.exe `
+  -DPS2_WGPU_DIR=C:/repos/etheria/does-not-exist
+tools\ninja\ninja.exe -C tools\ps2-native-recomp\build\runtime-tests ps2spu2test ps2disctest
+```
+
+- **`ps2spu2test`** (`tests/spu2_envelope.cpp`, 0 fallos): la `Envelope::step()` vive en
+  `runtime/src/iop/spu2_envelope.hpp` y la comparten runtime y test. Verifica:
+  las 16 tasas de release exponencial llegan a 0 y terminan; por encima del piso la curva
+  es idéntica a la fórmula original; desde 4095 (tasa `low=11`, base −8) el fix avanza
+  exactamente un nivel por ciclo (4095 pasos); la fórmula sin fix se estanca en 4095;
+  release lineal y ataque conservan su comportamiento; el nivel queda en `[0, 0x7FFF]`.
+- **`ps2disctest`** (`tests/disc_folder.cpp`, 0 fallos): carpeta extraída con
+  `0empty.bin` (vacío, omitido), `a.bin` (3000 B → sectores 16–17), `b.bin` (100 B →
+  18), `sub/d.bin` (2500 B → 19–20): `find` con normalización (`cdrom0:\b.bin;1`),
+  lecturas por sector, relleno de ceros tras el final, lectura **que cruza archivos**
+  (sectores 17–18 y 19–20), lectura más allá del último sector (`false` + ceros), y
+  `open()` fallido que cierra la carpeta (`is_open() == false` y `read()` false).
+
+Dos defectos del modo carpeta quedaron corregidos por estos tests:
+
+1. una lectura de varios sectores que cruzaba el final de un archivo rellenaba el resto
+   con ceros en lugar de leer el siguiente archivo (`g_reader` ahora recorre sector a
+   sector);
+2. `close_folder()` no limpiaba `g_reader`/`g_size`/`g_index`/`g_indexed`, así que un
+   `open()` fallido dejaba el estado anterior como si estuviera abierto (ahora lo limpia).
+
+### Tests Python del pipeline
+
+```powershell
+tools\python\python.exe -m unittest discover -s tests\python -v
+```
+
+**14/14 en ~2,1 s**:
+
+- `tests/python/test_mc_import_psu.py` (6): roundtrip sintético verificado con
+  `mcformat.py check`, determinismo con `--date`, archivos de 0/1/1024/1025/5000 B,
+  rechazo de PSU truncados/contadores inválidos, CLI que se niega a sobrescribir sin
+  `--force`, y `--list` sin efectos.
+- `tests/python/test_pipeline_scripts.py` (8): ELF32 sintético para
+  `patch-elf-window.py` (PT_LOAD existente → ventana, slot ejecutable vacío reutilizado,
+  fallo sin tocar el archivo, no-ELF); `register-overlay.py` sobre un `OL.BIN` sintético
+  (imagen completa, tabla `_static_init`, entradas del rango de texto); y
+  `make-overlay-entries.py` (cabecera válida y rechazos).
+
+## Save al 100 % e importador (Fase 1)
+
+Fuente local (nunca en git):
+`C:\Users\tendo\OneDrive\barkley\sword_of_etheria_pal.zip` → `BESLES-53768OZSAV.psu`.
+
+```powershell
+# extraído a work/save (ignorado)
+tools\python\python.exe scripts\mc-import-psu.py --list work\save\BESLES-53768OZSAV.psu
+tools\python\python.exe scripts\mc-import-psu.py work\save\BESLES-53768OZSAV.psu work\memcard-100.ps2 --force
+tools\python\python.exe tools\ps2-native-recomp\scripts\mcformat.py check work\memcard-100.ps2
+```
+
+- PSU: 159.232 B, SHA-256
+  `a076005cf99270172c360f0385bf9878189a83286f1c3076acd6ca45d54accc1`, 16 entradas
+  (`.`, `..`, 14 archivos): `icon.sys` 964 B, `slime1.ico` 62.786 B,
+  `BESLES-53768OZSAV` 6.460 B (datos de la partida) y `save0001`…`save0011` 6.460 B
+  (placeholders vacíos idénticos).
+- Formato verificado: cabecera de 512 B + entrada `.`/`..` + por cada archivo una entrada
+  de 512 B seguida de sus datos alineados a 1024 B con `0xFF`.
+- Tarjeta generada `work/memcard-100.ps2`: 8.650.752 B, 157/8135 clusters, fecha
+  2017-02-10 18:07:28. `mcformat.py check`: **RESULT: fine** — 2 directorios, 14
+  archivos, cadena raíz de 2 clusters, 381 páginas con ECC válido, 16003 borradas, 0
+  dañadas.
+
+### Load Game en el juego
+
+Con `--memcard work/memcard-100.ps2` el runtime registra `[mc] card in slot 1` y el juego
+lista la partida. Secuencia medida con pulsos por frame (headless salvo indicación):
+
+| Frame | Pulsos | Pantalla |
+|---|---|---|
+| 400/600/1000 | `left`, `cross`, `cross` | prueba NTSC y menú de idioma (inglés; en la corrida de prueba se confirmó Español con `up` + `cross` en 3400/3600) |
+| 4800 | `start` | menú principal: `Nueva part` / `Cargar part` (cursor en Cargar part) |
+| 4950 | `cross` | lista de partidas: `01/12`, `NO.01 — Desde el principio — 36:02`, `2017.02.10 18:07`, e iconos |
+| 5150 | `cross` | menú de modos: `Salir / Guardar / Modo Historia / Modo Bonific. / Aventura de secuaces` |
+| 5450 | `cross` | `Modo Historia / Nueva` |
+| 5650 | `cross` | logo Konami → `Prólogo` → cutscene con retratos (Almira, Caín, León) |
+
+Savestates de referencia en `work/` (46 MB cada uno; no versionar):
+
+| Archivo | Frame | Estado |
+|---|---:|---|
+| `state-menu.state` | 4900 | menú principal con la tarjeta presente (cursor en Cargar part) |
+| `state-loadlist.state` | 5150 | lista `01/12` con `NO.01` disponible |
+| `state-modes.state` | 5350 | menú de modos |
+| `state-win.state` | 11950 | prólogo en curso tras la cutscene/escena 3D (con `--window`) |
+| `state-play.state` | 19900 | gameplay: combate del Prólogo con HUD (`TIEMPO`, barras), guardado con `--window` |
+
+### Gameplay desde el save 100 %
+
+Continuando con `--window` desde `state-win.state` (11950) y pulsos de `cross` cada 110
+frames (12100, 12210, …, 19690), 20000 frames en total:
+
+```powershell
+# build/native-sword/ps2run.exe games/sword/disc/SLES_537.68 --disc games/sword/disc.iso
+#   --memcard C:\repos\etheria\work\memcard-100.ps2
+#   --load-state C:\repos\etheria\work\state-win.state --frames 20000 --window
+#   --save-state 19900:C:\repos\etheria\work\state-play.state
+#   --frames-dir work\play-win2 --frame-every 0 --frame-at 13000 --frame-at 14500
+#   --frame-at 16000 --frame-at 17500 --frame-at 19000 --frame-at 19900
+#   --press 12100:cross:5 ... (cada 110 frames hasta 19690)
+```
+
+| Frame | Evidencia |
+|---|---|
+| 14500 | HUD de combate: `TIEMPO 00:00:25`, `x 0`, barras, personaje atacando a enemigos |
+| 16000 | `TIEMPO 00:00:50`, magia/efectos y objetivo resaltado |
+| 17500 | `TIEMPO 00:01:15`, ataque `Enlac!!`, marcador de enemigo |
+| 19900 | `TIEMPO 00:01:52`, combate en curso; `state-play.state` guardado (46.238.672 B) |
+
+La corrida terminó a los 20000 frames (`[ee] stopped after 20000 frames`) sin
+`missing code`, y el log registra avisos normales de `[audio] the sound ran dry at frame
+…` porque la ejecución va más lenta que tiempo real. Queda recorrido desde el título
+(4900) → menús → Prólogo → gameplay en ~9600 frames (~4 minutos con ventana). La
+selección de misión/mapa y las misiones posteriores al Prólogo no se exploraron todavía.
+
+**Lección de reproducibilidad**: un savestate guardado en el mismo frame de una
+transición (`5750`, durante `cross`) quedó inservible: la corrida que lo cargó avanzó la
+cutscene hasta ~6500 y luego giró en falso sin avanzar frames. Se eliminó; los estados
+estables se guardan lejos de un pulso (p. ej., 40–50 frames después).
+
+## Hallazgo: colgado en modo headless durante la cutscene
+
+La misma partida desde `state-modes.state`:
+
+- **sin ventana** (headless): llegó al frame 8000 (diálogo `??? / ¡Se…`) y quedó girando
+  en un core (CPU ~200 s, `work/playthrough.err` sin líneas nuevas, sin capturas nuevas
+  ni `clang++` hijo) sin `missing code` ni `[ee] halted`.
+- **con `--window`** (D3D12 + audio): siguió avanzando por los mismos frames
+  (8000, 9000, 10000, 11000, 11900) hasta el tope de 12000, con avisos normales de audio
+  `the sound ran dry at frame …` porque la corrida va más lenta que tiempo real.
+
+Queda como defecto a investigar del camino headless (¿espera bloqueante de GS/VU/audio
+sin ventana?) antes de usar escenarios headless largos; mientras tanto, los escenarios que
+atraviesan la cutscene usan `--window` o savestates posteriores.
+
+## Escenarios deterministas y runner
+
+`scripts/run-scenario.py` ejecuta `ps2run` (headless por defecto; `--window` o
+`"window": true`), valida el log y escribe JSON:
+
+```powershell
+tools\python\python.exe scripts\run-scenario.py --game sword `
+  --memcard work\memcard-100.ps2 --load-state work\state-menu.state `
+  --frames 5170 --press 4950:cross:8 --log work\scenario-menu.log `
+  --out work\scenario-menu.json --require "\[mc\] card in slot 1" --forbid "missing code"
+```
+
+Resultado: **PASS**, 5170 frames, `loaded_frame` 4900, 270 frames en 8,41 s (~32 fps),
+`card_use: 1035 page reads, 0 page writes`, sin `missing code`. Rechaza códigos de salida
+distintos de 0, `missing code`, halts inesperados, frames no alcanzados y patrones
+`require`/`forbid`; calcula fps desde el frame cargado. Pendiente: usar
+`--record`/`replay.py` para el gate de regresión.
+
+## CI
+
+`.github/workflows/runtime.yml` (nuevo) corre en `ubuntu-latest`: clona el commit pineado
+y aplica el parche, configura `build/runtime-tests` sin GPU, compila y ejecuta los ocho
+tests unitarios, corre los tests Python con `MCFORMAT` apuntando al `mcformat.py` del
+clon, ejecuta `mcformat.py --selftest` y `test_memcard.py --checker-only`, y valida la
+sintaxis de `scripts/prepare-game.sh`. No descarga ni usa contenido del juego; los
+escenarios con ISO/save quedan como opt-in local documentados acá.
+
+## Pendiente
+
+- Investigar el colgado headless de la cutscene (arriba).
+- Selección de misión/mapa y misiones posteriores al Prólogo (no exploradas); probar
+  combate con cuadrado, cámara con stick y colisiones desde `state-play.state`.
+- Grabar una sesión con `--record` y reproducirla con `replay.py` (gate de regresión).
+- Correr un subconjunto de `ps2autotests` (p. ej. `cpu-ee-alu`, `dma-*`) y registrar
+  PASS/DIFF/HANG/FAIL.
+- Tests para `extract-disc.py` (fixture ISO 9660 sintético).
+- Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
+- Revisar en CI el workflow `runtime.yml` una vez subido.

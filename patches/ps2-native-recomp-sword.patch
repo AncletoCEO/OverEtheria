@@ -1,3 +1,24 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index fc673ba..66f9cf1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -189,6 +189,16 @@ if(NOT EMSCRIPTEN)
+     if(WIN32)
+         target_link_libraries(ps2iopboundstest PRIVATE synchronization)
+     endif()
++    # the SPU2 voice envelope's exponential release reaches zero (issue #16), no game needed: ninja ps2spu2test
++    add_executable(ps2spu2test EXCLUDE_FROM_ALL tests/spu2_envelope.cpp)
++    target_include_directories(ps2spu2test PRIVATE runtime/src)
++    # folder-mode disc reads served from the extracted files, no game needed: ninja ps2disctest
++    add_executable(ps2disctest EXCLUDE_FROM_ALL tests/disc_folder.cpp)
++    target_include_directories(ps2disctest PRIVATE runtime/src)
++    target_link_libraries(ps2disctest PRIVATE ps2runtime)
++    if(WIN32)
++        target_link_libraries(ps2disctest PRIVATE synchronization)
++    endif()
+ endif()
+ 
+ if(PS2_GENERATED)
 diff --git a/recomp/elf.cpp b/recomp/elf.cpp
 index ffa234b..c617cef 100644
 --- a/recomp/elf.cpp
@@ -107,7 +128,7 @@ index e7ebcb1..034d5b1 100644
              overlay_code += code_size(programs.back());
              translations.push_back({&images.back(), &programs.back(), nullptr, "m_" + o.name + "_", false, o.name, o.size,
 diff --git a/runtime/src/disc.cpp b/runtime/src/disc.cpp
-index 340aba7..d4b2954 100644
+index 340aba7..aadb7c1 100644
 --- a/runtime/src/disc.cpp
 +++ b/runtime/src/disc.cpp
 @@ -7,7 +7,10 @@
@@ -121,7 +142,7 @@ index 340aba7..d4b2954 100644
  #include <set>
  
  namespace ps2::disc {
-@@ -86,9 +89,114 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
+@@ -86,9 +89,129 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
  
  void self_check();
  
@@ -144,8 +165,14 @@ index 340aba7..d4b2954 100644
 +    for (auto &f : g_folder)
 +        if (f.file) std::fclose(f.file);
 +    g_folder.clear();
- }
- 
++    g_reader = {};
++    g_probe = {};
++    g_size = 0;
++    g_layer1 = 0;
++    g_index.clear();
++    g_indexed = false;
++}
++
 +bool open_folder(const std::string &dir) {
 +    namespace fs = std::filesystem;
 +    std::error_code ec;
@@ -194,37 +221,46 @@ index 340aba7..d4b2954 100644
 +    g_indexed = true;
 +    g_reader = [](std::uint64_t offset, void *out, std::size_t bytes) -> std::size_t {
 +        std::lock_guard<std::mutex> hold(g_folder_lock);
-+        const std::uint32_t sector = static_cast<std::uint32_t>(offset / kSector);
-+        auto it = std::upper_bound(g_folder.begin(), g_folder.end(), sector,
-+                                   [](std::uint32_t s, const FolderFile &f) { return s < f.first; });
-+        if (it == g_folder.begin()) return 0;
-+        --it;
-+        if (sector >= it->first + it->count) return 0;
-+        if (!it->file) {
-+            it->file = std::fopen(it->path.c_str(), "rb");
-+            if (!it->file) return 0;
-+        }
-+        const std::uint64_t in = static_cast<std::uint64_t>(sector - it->first) * kSector;
-+        if (in >= it->size) {
-+            std::memset(out, 0, bytes);  // past the file: the disc's padding is zeros
-+            return bytes;
-+        }
-+        const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(bytes, it->size - in));
++        auto *dst = static_cast<std::uint8_t *>(out);
++        std::size_t done = 0;
++        while (done < bytes) {
++            const std::uint64_t at = offset + done;
++            const std::uint32_t sector = static_cast<std::uint32_t>(at / kSector);
++            const std::size_t within = static_cast<std::size_t>(at % kSector);
++            const std::size_t chunk = std::min<std::size_t>(bytes - done, kSector - within);
++            auto it = std::upper_bound(g_folder.begin(), g_folder.end(), sector,
++                                       [](std::uint32_t s, const FolderFile &f) { return s < f.first; });
++            if (it == g_folder.begin()) break;
++            --it;
++            if (sector >= it->first + it->count) break;  // past the last sector of the folder
++            const std::uint64_t in = static_cast<std::uint64_t>(sector - it->first) * kSector + within;
++            if (in >= it->size) {
++                std::memset(dst + done, 0, chunk);  // past the file: the disc's padding is zeros
++                done += chunk;
++                continue;
++            }
++            if (!it->file) {
++                it->file = std::fopen(it->path.c_str(), "rb");
++                if (!it->file) break;
++            }
++            const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(chunk, it->size - in));
 +#if defined(_WIN32)
-+        if (_fseeki64(it->file, static_cast<long long>(in), SEEK_SET) != 0) return 0;
++            if (_fseeki64(it->file, static_cast<long long>(in), SEEK_SET) != 0) break;
 +#else
-+        if (fseeko(it->file, static_cast<off_t>(in), SEEK_SET) != 0) return 0;
++            if (fseeko(it->file, static_cast<off_t>(in), SEEK_SET) != 0) break;
 +#endif
-+        const std::size_t got = std::fread(out, 1, want, it->file);
-+        if (got < bytes) std::memset(static_cast<std::uint8_t *>(out) + got, 0, bytes - got);
-+        return bytes;  // a read never comes back short: the tail of a file is zeros, as on the disc
++            const std::size_t got = std::fread(dst + done, 1, want, it->file);
++            if (got < chunk) std::memset(dst + done + got, 0, chunk - got);
++            done += chunk;
++        }
++        return done;
 +    };
 +    g_probe = {};
 +    std::fprintf(stderr, "[disc] folder %s: %zu files, %llu sectors (%zu empty files skipped)\n", dir.c_str(), g_folder.size(),
 +                 static_cast<unsigned long long>(g_size / kSector), skipped);
 +    return true;
-+}
-+
+ }
+ 
 +}  // namespace
 +
  bool open(const std::string &path) {
@@ -236,6 +272,112 @@ index 340aba7..d4b2954 100644
      std::FILE *file = os::open(path, "rb");
      if (!file) return false;
  #if defined(_WIN32)
+diff --git a/runtime/src/iop/spu2.cpp b/runtime/src/iop/spu2.cpp
+index c0cce07..174382b 100644
+--- a/runtime/src/iop/spu2.cpp
++++ b/runtime/src/iop/spu2.cpp
+@@ -1,4 +1,5 @@
+ #include "spu2.hpp"
++#include "spu2_envelope.hpp"
+ 
+ #include "hw.hpp"
+ #include "iop.hpp"
+@@ -22,6 +23,10 @@ void bad_span(const char *what, std::uint32_t address, std::uint64_t size, const
+ 
+ namespace ps2::iop::spu2 {
+ 
++// PS2_SPU2_VOICES: used by the periodic voice report in tick(); defined with the rest of
++// the reporting code below.
++void dump_voices();
++
+ namespace {
+ 
+ constexpr std::uint32_t kRamWords = 1u << 20;
+@@ -36,21 +41,7 @@ static_assert(kRingWords % kBatch == 0, "a batch must not straddle the ring end"
+ 
+ enum Phase { kOff, kAttack, kDecay, kSustain, kRelease };
+ 
+-struct Envelope {
+-    int counter = 0;
+-    std::int32_t level = 0;
+-
+-    void step(int rate, bool decrease, bool exponential) {
+-        const int shift = rate >> 2;
+-        int cycles = 1 << std::max(0, shift - 11);
+-        if (exponential && !decrease && level > 0x6000) cycles *= 4;
+-        if (++counter < cycles) return;
+-        counter = 0;
+-        int delta = (decrease ? -8 + (rate & 3) : 7 - (rate & 3)) << std::max(0, 11 - shift);
+-        if (exponential && decrease) delta = delta * level / 0x8000;
+-        level = std::clamp(level + delta, 0, 0x7FFF);
+-    }
+-};
++// Envelope lives in spu2_envelope.hpp so tests/spu2_envelope.cpp compiles the same step.
+ 
+ struct Voice {
+     std::uint16_t voll = 0, volr = 0, pitch = 0, adsr1 = 0, adsr2 = 0;
+@@ -504,6 +495,23 @@ void tick() {
+                      static_cast<double>(phases[1]) / ticks, static_cast<double>(phases[2]) / ticks, static_cast<double>(phases[3]) / ticks, static_cast<double>(phases[4]) / ticks);
+     if (!g_first_tick) g_first_tick = kernel::now();
+     g_last_tick = kernel::now();
++    // PS2_SPU2_VOICES=<seconds>: the state of the voices every that many seconds of the run,
++    // so a regression (for example voices left in release, every slot busy) shows in the log
++    // without waiting for the end of the run. PS2_TRACE_SPU2 dumps the same state once, at
++    // the end.
++    static const double voices_every = [] {
++        const std::string value = os::env("PS2_SPU2_VOICES");
++        return value.empty() ? 0.0 : std::atof(value.c_str());
++    }();
++    static double voices_next = 0.0;
++    if (voices_every > 0.0) {
++        const double elapsed = static_cast<double>(g_last_tick - g_first_tick) / 36864000.0;
++        if (elapsed >= voices_next) {
++            std::fprintf(stderr, "[spu2] voices at %.3f s\n", elapsed);
++            dump_voices();
++            do voices_next += voices_every; while (voices_next <= elapsed);
++        }
++    }
+     g_chip_wav.write(out, kBatch);
+     g_out_wav.write(out, kBatch);
+     if (g_sink) g_sink(out, kBatch);
+diff --git a/runtime/src/iop/spu2_envelope.hpp b/runtime/src/iop/spu2_envelope.hpp
+new file mode 100644
+index 0000000..809db75
+--- /dev/null
++++ b/runtime/src/iop/spu2_envelope.hpp
+@@ -0,0 +1,32 @@
++#pragma once
++// The SPU2 voice envelope step, shared by runtime/src/iop/spu2.cpp and tests/spu2_envelope.cpp.
++#include <algorithm>
++#include <cstdint>
++
++namespace ps2::iop::spu2 {
++
++struct Envelope {
++    int counter = 0;
++    std::int32_t level = 0;
++
++    void step(int rate, bool decrease, bool exponential) {
++        const int shift = rate >> 2;
++        int cycles = 1 << std::max(0, shift - 11);
++        if (exponential && !decrease && level > 0x6000) cycles *= 4;
++        if (++counter < cycles) return;
++        counter = 0;
++        int delta = (decrease ? -8 + (rate & 3) : 7 - (rate & 3)) << std::max(0, 11 - shift);
++        if (exponential && decrease) {
++            delta = delta * level / 0x8000;
++            // The exponential step truncates to zero below level 4096 (the -8 base of the
++            // release), which left the voice in release forever with the level stuck at
++            // 4095: every one-shot effect kept a slot and the 24 voices of the core ran
++            // out. Keep at least one step towards zero so the release ends, as the chip's
++            // envelope does.
++            if (delta == 0) delta = -1;
++        }
++        level = std::clamp(level + delta, 0, 0x7FFF);
++    }
++};
++
++}
 diff --git a/scripts/port.sh b/scripts/port.sh
 index e68a5ae..e56f7df 100755
 --- a/scripts/port.sh
@@ -264,59 +406,241 @@ index e68a5ae..e56f7df 100755
  echo "boots $boot"
  crc=$("${py[@]}" -I "$here/pnach.py" crc "$game/disc/$program")
  echo "PCSX2 patch files for it end in _$crc.pnach"
-diff --git a/runtime/src/iop/spu2.cpp b/runtime/src/iop/spu2.cpp
-index c0cce07..5d4ec17 100644
---- a/runtime/src/iop/spu2.cpp
-+++ b/runtime/src/iop/spu2.cpp
-@@ -22,6 +22,10 @@ void bad_span(const char *what, std::uint32_t address, std::uint64_t size, const
- 
- namespace ps2::iop::spu2 {
- 
-+// PS2_SPU2_VOICES: used by the periodic voice report in tick(); defined with the rest of
-+// the reporting code below.
-+void dump_voices();
+diff --git a/tests/disc_folder.cpp b/tests/disc_folder.cpp
+new file mode 100644
+index 0000000..48c9559
+--- /dev/null
++++ b/tests/disc_folder.cpp
+@@ -0,0 +1,115 @@
++// Folder-mode disc reads served from an extracted disc, no game needed:
++// ninja -C build/native-<game> ps2disctest
++#include "ps2/disc.hpp"
 +
- namespace {
- 
- constexpr std::uint32_t kRamWords = 1u << 20;
-@@ -47,7 +51,15 @@ struct Envelope {
-         if (++counter < cycles) return;
-         counter = 0;
-         int delta = (decrease ? -8 + (rate & 3) : 7 - (rate & 3)) << std::max(0, 11 - shift);
--        if (exponential && decrease) delta = delta * level / 0x8000;
-+        if (exponential && decrease) {
-+            delta = delta * level / 0x8000;
-+            // The exponential step truncates to zero below level 4096 (the -8 base of the
-+            // release), which left the voice in release forever with the level stuck at
-+            // 4095: every one-shot effect kept a slot and the 24 voices of the core ran
-+            // out. Keep at least one step towards zero so the release ends, as the chip's
-+            // envelope does.
-+            if (delta == 0) delta = -1;
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <vector>
++
++namespace fs = std::filesystem;
++
++namespace {
++
++int failures = 0;
++
++void check(bool ok, const char *what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++std::vector<unsigned char> pattern(std::size_t size, unsigned seed) {
++    std::vector<unsigned char> out(size);
++    for (std::size_t i = 0; i < size; ++i) out[i] = static_cast<unsigned char>((i * 37 + seed) & 0xFF);
++    return out;
++}
++
++void write_file(const fs::path &path, const std::vector<unsigned char> &data) {
++    std::ofstream f(path, std::ios::binary);
++    f.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
++}
++
++bool all_zero(const unsigned char *p, std::size_t n) {
++    for (std::size_t i = 0; i < n; ++i)
++        if (p[i]) return false;
++    return true;
++}
++
++}  // namespace
++
++int main() {
++    const fs::path root = fs::temp_directory_path() / "ps2-disc-folder-test";
++    std::error_code ec;
++    fs::remove_all(root, ec);
++    fs::create_directories(root / "sub", ec);
++    if (!fs::is_directory(root)) {
++        std::printf("FAIL: cannot create the test folder %s\n", root.string().c_str());
++        return 1;
++    }
++
++    // Files in sorted path order: 0empty.bin (empty, skipped), a.bin (3000 B: 2 sectors),
++    // b.bin (100 B: 1 sector), sub/d.bin (2500 B: 2 sectors). First sector is 16.
++    const auto a = pattern(3000, 11);
++    const auto b = pattern(100, 23);
++    const auto d = pattern(2500, 37);
++    write_file(root / "0empty.bin", {});
++    write_file(root / "a.bin", a);
++    write_file(root / "b.bin", b);
++    write_file(root / "sub" / "d.bin", d);
++
++    check(ps2::disc::open(root.string()), "folder opens");
++    check(ps2::disc::is_open(), "is_open after folder");
++    check(ps2::disc::sector_count() == 21, "sector_count = 16 + 2 + 1 + 2");
++    check(ps2::disc::layer1_start() == 0, "single-layer folder");
++
++    const auto fa = ps2::disc::find("A.BIN");
++    check(fa && fa->sector == 16 && fa->size == 3000 && !fa->directory, "find A.BIN -> sector 16, 3000 B");
++    const auto fb = ps2::disc::find("cdrom0:\\b.bin;1");
++    check(fb && fb->sector == 18 && fb->size == 100, "find cdrom0:\\b.bin;1 -> sector 18");
++    const auto fd = ps2::disc::find("sub/d.bin");
++    check(fd && fd->sector == 19 && fd->size == 2500, "find sub/d.bin -> sector 19");
++    check(!ps2::disc::find("missing.bin").has_value(), "missing file is not found");
++
++    unsigned char buf[4096];
++    check(ps2::disc::read(16, 1, buf), "read sector 16");
++    check(std::memcmp(buf, a.data(), 2048) == 0, "sector 16 matches a.bin[0..2048)");
++
++    check(ps2::disc::read(17, 1, buf), "read sector 17");
++    check(std::memcmp(buf, a.data() + 2048, 952) == 0, "sector 17 matches the tail of a.bin");
++    check(all_zero(buf + 952, 2048 - 952), "sector 17 zero-fills past the end of a.bin");
++
++    check(ps2::disc::read(18, 1, buf), "read sector 18");
++    check(std::memcmp(buf, b.data(), 100) == 0, "sector 18 matches b.bin");
++    check(all_zero(buf + 100, 2048 - 100), "sector 18 zero-fills past b.bin");
++
++    // A multi-sector read that crosses the end of a.bin into b.bin must read both files.
++    check(ps2::disc::read(17, 2, buf), "read sectors 17..18 across files");
++    check(std::memcmp(buf, a.data() + 2048, 952) == 0, "cross-file read: first part is a.bin's tail");
++    check(all_zero(buf + 952, 2048 - 952), "cross-file read: a.bin's sector padding is zeros");
++    check(std::memcmp(buf + 2048, b.data(), 100) == 0, "cross-file read: second part is b.bin");
++    check(all_zero(buf + 2148, 4096 - 2148), "cross-file read: b.bin's padding is zeros");
++
++    // Cross-file read from a.bin's last sector into the subdirectory file.
++    check(ps2::disc::read(19, 2, buf), "read sectors 19..20");
++    check(std::memcmp(buf, d.data(), 2048) == 0, "sector 19 matches sub/d.bin[0..2048)");
++    check(std::memcmp(buf + 2048, d.data() + 2048, 452) == 0, "sector 20 matches sub/d.bin's tail");
++    check(all_zero(buf + 2500, 4096 - 2500), "sector 20 zero-fills past sub/d.bin");
++
++    // A read starting past the end fails and leaves zeros (the base read fills the rest).
++    std::memset(buf, 0xAA, sizeof(buf));
++    check(!ps2::disc::read(21, 1, buf), "read past the last sector returns false");
++    check(all_zero(buf, 2048), "read past the last sector is zero-filled");
++
++    // Opening a path that is neither a folder nor a file closes the folder and fails cleanly.
++    check(!ps2::disc::open((root / "does-not-exist.iso").string()), "opening a missing image fails");
++    check(!ps2::disc::is_open(), "is_open is false after a failed open");
++    check(!ps2::disc::read(16, 1, buf), "read fails after the folder was closed");
++
++    fs::remove_all(root, ec);
++    std::printf("disc folder: %d failed\n", failures);
++    return failures ? 1 : 0;
++}
+diff --git a/tests/spu2_envelope.cpp b/tests/spu2_envelope.cpp
+new file mode 100644
+index 0000000..e5e73d8
+--- /dev/null
++++ b/tests/spu2_envelope.cpp
+@@ -0,0 +1,111 @@
++// SPU2 voice envelope (issue #16), no game needed: ninja -C build/native-<game> ps2spu2test
++// Compiles the same Envelope::step() the runtime uses (runtime/src/iop/spu2_envelope.hpp).
++#include "iop/spu2_envelope.hpp"
++
++#include <cstdio>
++
++using ps2::iop::spu2::Envelope;
++
++namespace {
++
++int failures = 0;
++
++void check(bool ok, const char *what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++// The release step before the fix (exponential delta truncated to zero, no floor step).
++void old_step(Envelope &e, int rate, bool decrease, bool exponential) {
++    const int shift = rate >> 2;
++    int cycles = 1 << std::max(0, shift - 11);
++    if (exponential && !decrease && e.level > 0x6000) cycles *= 4;
++    if (++e.counter < cycles) return;
++    e.counter = 0;
++    int delta = (decrease ? -8 + (rate & 3) : 7 - (rate & 3)) << std::max(0, 11 - shift);
++    if (exponential && decrease) delta = delta * e.level / 0x8000;
++    e.level = std::clamp(e.level + delta, 0, 0x7FFF);
++}
++
++}  // namespace
++
++int main() {
++    // 1. Every exponential release rate (the low 5 bits of ADSR2) reaches zero.
++    for (int low = 0; low < 16; ++low) {
++        Envelope e;
++        e.level = 0x7FFF;
++        int steps = 0;
++        while (e.level > 0 && steps < 2'000'000) {
++            e.step(low << 2, true, true);
++            ++steps;
 +        }
-         level = std::clamp(level + delta, 0, 0x7FFF);
-     }
- };
-@@ -504,6 +516,23 @@ void tick() {
-                      static_cast<double>(phases[1]) / ticks, static_cast<double>(phases[2]) / ticks, static_cast<double>(phases[3]) / ticks, static_cast<double>(phases[4]) / ticks);
-     if (!g_first_tick) g_first_tick = kernel::now();
-     g_last_tick = kernel::now();
-+    // PS2_SPU2_VOICES=<seconds>: the state of the voices every that many seconds of the run,
-+    // so a regression (for example voices left in release, every slot busy) shows in the log
-+    // without waiting for the end of the run. PS2_TRACE_SPU2 dumps the same state once, at
-+    // the end.
-+    static const double voices_every = [] {
-+        const std::string value = os::env("PS2_SPU2_VOICES");
-+        return value.empty() ? 0.0 : std::atof(value.c_str());
-+    }();
-+    static double voices_next = 0.0;
-+    if (voices_every > 0.0) {
-+        const double elapsed = static_cast<double>(g_last_tick - g_first_tick) / 36864000.0;
-+        if (elapsed >= voices_next) {
-+            std::fprintf(stderr, "[spu2] voices at %.3f s\n", elapsed);
-+            dump_voices();
-+            do voices_next += voices_every; while (voices_next <= elapsed);
++        check(e.level == 0, "exponential release reaches zero");
++        check(steps < 2'000'000, "exponential release terminates");
++    }
++
++    // 2. Above the floor (delta != 0) the curve is identical to the original formula.
++    for (int low : {0, 4, 8, 12, 15}) {
++        Envelope fixed;
++        Envelope old;
++        fixed.level = old.level = 0x7FFF;
++        for (int i = 0; i < 40; ++i) {
++            fixed.step(low << 2, true, true);
++            old_step(old, low << 2, true, true);
++            // The old formula only diverges once the level is under the truncation floor.
++            if (old.level >= 0x2000) check(fixed.level == old.level, "curve above the floor is unchanged");
 +        }
 +    }
-     g_chip_wav.write(out, kBatch);
-     g_out_wav.write(out, kBatch);
-     if (g_sink) g_sink(out, kBatch);
++
++    // 3. At the floor the fixed step is exactly -1 (one step towards zero per envelope cycle).
++    // The -8 base at shift >= 11 (rate 44: low 5 bits = 11) is what stalls at level 4095.
++    {
++        Envelope e;
++        e.level = 4095;
++        const int rate = 11 << 2;  // base delta -8, cycles = 1
++        int steps = 0;
++        while (e.level > 0 && steps < 5000) {
++            e.step(rate, true, true);
++            ++steps;
++        }
++        check(e.level == 0, "4095 reaches zero");
++        check(steps == 4095, "from 4095 the release takes one level unit a cycle (4095 steps)");
++    }
++
++    // 4. Without the fix the same case would stall (guards against the test passing trivially).
++    {
++        Envelope old;
++        old.level = 0x7FFF;
++        for (int i = 0; i < 200'000; ++i) old_step(old, 11 << 2, true, true);
++        check(old.level == 4095, "the removed formula stalls at 4095");
++    }
++
++    // 5. Linear (non-exponential) release and attack keep their original behaviour.
++    {
++        Envelope e;
++        e.level = 0x7FFF;
++        e.step(0, true, false);
++        check(e.level == 0x7FFF - (8 << 11), "linear release takes -16384 at rate 0");
++        Envelope a;
++        a.level = 0;
++        a.step(4 << 2, false, true);
++        check(a.level > 0 && a.level <= 0x7FFF, "exponential attack still rises");
++    }
++
++    // 6. The envelope always stays in [0, 0x7FFF].
++    {
++        Envelope e;
++        e.level = 0x7FFF;
++        bool in_range = true;
++        for (int i = 0; i < 300'000; ++i) {
++            e.step((i % 16) << 2, true, true);
++            if (e.level < 0 || e.level > 0x7FFF) in_range = false;
++        }
++        check(in_range, "level stays within [0, 0x7FFF]");
++        check(e.level == 0, "release with varying rates ends at zero");
++    }
++
++    std::printf("spu2 envelope: %d failed\n", failures);
++    return failures ? 1 : 0;
++}
