@@ -25,7 +25,9 @@
       y `state-chapter2.state` se guardó en el frame 13000. Aventura de secuaces: el
       dump `ram-aventura.bin` identificó `mission12.bin` en `0x154000`; registrada con
       `register-overlay.py` (`00154000_1821BC73.bin`, 36336 entradas), recompilado
-      (377 unidades) y verificada hasta gameplay (`state-aventura.state`).
+      (377 unidades) y verificada hasta gameplay (`state-aventura.state`). Aventura de
+      Dorothy entra a gameplay con traducción en vivo de `0x15B090` (`work\dorothy-entry`
+      **PASS**, 10500 frames); Galerías abre su menú (`work\mode-gallery.json`).
 - [x] Registrar en `docs/analysis/10-validacion.md` que el PSU y la tarjeta son locales
       (sin versionar) con su SHA-256 y comando.
 

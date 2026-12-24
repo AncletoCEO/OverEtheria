@@ -272,9 +272,23 @@ Desde `state-modes.state` (5350) en headless:
   (`work\aventura-state.json` **PASS**). La pantalla de 5700 muestra además
   `Aventura de Dorothy` y `Galerías` (sin explorar).
 
-Pendiente: completar capítulos / otras etapas y Aventura de Dorothy/Galerías; el resto de
-módulos `MWo` no registrados sigue el mismo método (dump `MWo3` → `register-overlay.py` →
-`eerecomp` → ninja).
+- **Aventura de Dorothy**: `down` ×3 (5450/5560/5670) y `cross` en 5900 muestra
+  `Aventura de Dorothy / Nueva` (frame 6900, `work\mode-dorothy.json` **PASS**);
+  `cross` en 6400 inicia el modo (`work\dorothy-entry.json` **PASS**, 10500 frames,
+  34,34 fps, con ventana):
+  - al frame 6591 pide código en `0x0015B090`; `[ee-live]` traduce y enlaza en vivo el
+    módulo nuevo (107 entry points, 1.924 punteros, 69.572 instrucciones, 27 archivos,
+    9,5 s) y compila 5 programas VU (`[vu-live]`), sin `missing code`;
+  - al frame 8000 ya se ve gameplay de **Almira**: HUD `ALMIRA`, `TIEMPO 00:00:09`,
+    `x 0`, barras y combate con un enemigo en un pueblo.
+- **Galerías**: `down` ×4 (5450/5560/5670/5780) y `cross` en 6000 abre el menú de
+  galerías (`Gráficos de personajes`, `Galería de capítulos`, `Galería de videos`,
+  `Galería de sonidos`; frame 6500, `work\mode-gallery.json` **PASS**, con vistas
+  previas de personajes).
+
+Pendiente: recorrer las opciones de Galerías, los otros capítulos, el tick directo y las
+colisiones; los módulos `MWo` no registrados siguen el mismo método (dump `MWo3` →
+`register-overlay.py` → `eerecomp` → ninja).
 
 ### Pausa y reanudación
 
@@ -418,9 +432,10 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 - Investigar la causa raíz del cuelgue del headless single-thread (el workaround
   `PS2_THREADS=1`/`--window` ya está medido).
 - Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
-  probado Capítulo 2 hasta la misión (`state-chapter2.state`) y Aventura de secuaces tras
-  registrar `mission12` (`state-aventura.state`). Quedan los otros capítulos, Aventura de
-  Dorothy/Galerías, el tick directo y las colisiones.
+  probado Capítulo 2 hasta la misión (`state-chapter2.state`), Aventura de secuaces tras
+  registrar `mission12` (`state-aventura.state`), Aventura de Dorothy (traducción en vivo
+  de `0x15B090`) y Galerías; quedan recorrer las galerías, los otros capítulos, el tick
+  directo y las colisiones.
 - Ampliar la corrida de `ps2autotests` (resto del subconjunto `dma-*`, `cpu-ee_fpu-*`,
   `vu-lower-*`) y registrar la tabla completa.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
