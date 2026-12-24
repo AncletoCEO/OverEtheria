@@ -36,14 +36,29 @@ métricas JSON archibadas fuera de git.
 ## Fase 1 — Auditoría de FOV y parches (#21)
 
 - [ ] Localizar en `SLES_537.68` y `SLPM_660.33` las constantes/instrucciones de la
-      matriz de proyección (aspect, `lui`/`lwc1`/`mtc1`).
-- [ ] Cruzar con los cheats de widescreen de PCSX2 como referencia.
-- [ ] Elegir el mecanismo: `.pnach`/toggles del runtime o hook de cámara.
+      matriz de proyección (aspect, `lui`/`lwc1`/`mtc1`). Avance: en `SLES_537.68`
+      localizado `0x3FAAAAAB` (4/3) en `0x5161B0`/`0x516580`, `div.s` original en
+      `0x5161C8`/`0x516598`, stores/`mul.s` de los parches en `0x5161C0/C4` y
+      `0x516590/94` (ver `07-runtime-nativo.md`). Falta `SLPM_660.33` (no hay ELF JP).
+- [x] Cruzar con los cheats de widescreen de PCSX2 como referencia: sección
+      `[Widescreen 16:9]` de `SLES-53768_88E95888.pnach` (nemesis2000); `pnach.py fetch`
+      lo obtiene (CRC `88E95888`, 4 líneas, `gsaspectratio=16:9`).
+- [x] Elegir el mecanismo: `.pnach` aplicado con `pnach.py apply` al ELF + traducción
+      eerecomp y `--patches` del runtime; `port.sh` enciende `--widescreen` con secciones
+      16:9. Probado incremental: de 379 archivos sólo cambia `unit_0015.cpp`; ninja
+      recompila ese .obj y enlaza `ps2run`.
 - [ ] Dejar las direcciones en un archivo de parches por versión (EU/JP) y probar que el
       parche aplica con `--pnach`/toggles del runtime (test del parser si aplica).
+      Avance: direcciones EU documentadas en `07-runtime-nativo.md`; `pnach` no se
+      versiona (repo de PCSX2 sin licencia propia/GPLv3), se obtiene con `pnach.py
+      fetch`; probado `pnach.py apply` + `--patches` en runtime (A/B frame 11000:
+      SSIM 0,87110/RMSE 13,11, HUD idéntico, geometría 3D con Hor+). Falta JP y flujo
+      de preparación/UI.
 
-**Gate**: un parche aplicado cambia el FOV sin tocar nada más, verificado con la captura
-determinista y el log del runtime.
+**Gate (avance)**: en PAL el parche cambia el FOV de la escena con la captura
+determinista y la corrida pasa (`work\wide\chapter1-43.json`, 13500 frames); el frame
+11000 tiene el mismo HUD y la geometría cambia a Hor+ con la presentación 16:9
+simulada. Falta JP, captura real en ventana 16:9 y fps controlado.
 
 ## Fase 2 — Hor+ y frustum (#21)
 

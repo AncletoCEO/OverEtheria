@@ -343,6 +343,78 @@ Pendiente de la línea base: escena con objetos circulares geométricos y par 4:
 el mismo frame exacto del FMV (las capturas de ventana son del mismo tramo a los ~72 s);
 guardar JSON de fps por escena junto a las capturas.
 
+## Hor+ (Fase 1): parche widescreen de PCSX2 validado en PAL
+
+Referencia externa: `patches/SLES-53768_88E95888.pnach` del repo
+`PCSX2/pcsx2_patches`, sección `[Widescreen 16:9]` (autor `nemesis2000`, 4 líneas
+usables, `gsaspectratio=16:9`). Se obtiene en local con `pnach.py fetch` (CRC
+`88E95888`, 1235 B); **no se versiona** porque el repo de patches no trae licencia
+propia y el guardrail impide copiar material GPLv3 al código MIT. El flujo del runtime
+ya sabe aplicar `.pnach` (`pnach.py apply` → `--patches`/`--toggles`; `port.sh` añade
+`--widescreen` solo si la sección es 16:9).
+
+**Sitios e instrucciones (PAL `SLES_537.68`)**
+
+| Sitio | Dirección | Original | Parche |
+|---|---|---|---|
+| gameplay | `0x5161C0` | `00000000` (nop) | `46010082` (`mul.s f2, f0, f1`) |
+| gameplay | `0x5161C4` | `E7A00058` (`swc1 f0, 0x58(sp)`) | `E7A20058` (`swc1 f2, 0x58(sp)`) |
+| cutscenes | `0x516590` | `00000000` (nop) | `46010082` (`mul.s f2, f0, f1`) |
+| cutscenes | `0x516594` | `E7A00068` (`swc1 f0, 0x68(sp)`) | `E7A20068` (`swc1 f2, 0x68(sp)`) |
+
+Contexto de la función: en `0x5161B0` (y `0x516580`) carga `0x3FAAAAAB` (4/3) con
+`lui r2,0x3FAA` + `ori r2,0xAAAB` → `mtc1 f1`; el original en `0x5161C8`/`0x516598`
+hace `div.s f0,f0,f1` (0,75·f0) y guarda en `+0x5C`/`+0x6C`; además guarda f0 en
+`+0x58`/`+0x68`. El parche inserta `f2 = f0·4/3` y guarda f2 en `+0x58`/`+0x68`,
+dejando la estructura de dos valores que `r5 = sp+0x58` pasa a `sub_006D4BE8`
+(`jal` en `0x5161D4`). El de gameplay es el que afecta a la escena de misión; el de
+cutscenes es el equivalente para cinemáticas.
+
+**Prueba A/B (solo cambia `unit_0015.cpp`)**
+
+```powershell
+# pnach local y ELF parcheado (copia; el ELF normal del build queda intacto)
+tools\python\python.exe -I tools\ps2-native-recomp\scripts\pnach.py fetch work\elf\SLES_537.68 --out work\elf\fetched --json
+tools\python\python.exe -I tools\ps2-native-recomp\scripts\pnach.py apply work\wide\SLES_537.68.winpatched `
+  work\wide\patched\SLES_537.68 work\wide\patched\patches.txt --section "Widescreen 16:9" `
+  work\elf\fetched\SLES-53768_88E95888.pnach
+tools\ps2-native-recomp\build\tools\eerecomp.exe work\wide\patched\SLES_537.68 `
+  --entries tools\ps2-native-recomp\games\sword\entries.txt `
+  --overlays tools\ps2-native-recomp\games\sword\overlays --out tools\ps2-native-recomp\generated\sword
+# sólo unit_0015.cpp cambia de 379 archivos; ninja recompila ese .obj y enlaza ps2run:
+set PATH=%CD%\tools\ninja;%CD%\tools\llvm-mingw\bin;%CD%\tools\cmake\bin;%PATH%
+tools\ninja\ninja.exe -C tools\ps2-native-recomp\build\native-sword ps2run
+# A/B desde el mismo savestate/inputs (ventana; ver más abajo el caveat headless)
+tools\python\python.exe scripts\run-scenario.py --game sword `
+  --program C:\repos\etheria\work\wide\patched\SLES_537.68 --patches C:\repos\etheria\work\wide\patched\patches.txt `
+  --memcard work\memcard-100.ps2 --load-state work\state-stages.state --frames 13500 --window `
+  --press 7500:cross:8 --press 8000:cross:8 --press 8800:cross:8 --press 9600:cross:8 --press 10400:cross:8 `
+  --frame-at 9000 --frame-at 11000 --frame-at 12800 --frame-every 0 `
+  --frames-dir work\wide\chapter1-43 --log work\wide\chapter1-43.log --out work\wide\chapter1-43.json
+```
+
+- `--patches`/`--toggles` se añadieron a `scripts/run-scenario.py` (con test sintético
+  en `tests/python/test_pipeline_scripts.py`).
+- Frame **11000**, mismo HUD `00:00:04` en normal y parcheado (4:3 interno):
+  SSIM **0,87110**, RMSE **13,11**, dHash 19, aHash 3; luminancia 73,1 vs 74,6; el HUD
+  queda idéntico y sólo cambia la geometría 3D (se comprime en X ×0,75 y entra más
+  mundo a los lados). Primitivas dibujadas: 71.335.553 vs 66.339.610 (+7,5 %).
+- Frame **12800**: SSIM 0,54058, RMSE 25,37 (tiempo de juego 34 vs 33 s; sólo
+  ilustrativo, no es el mismo instante).
+- Presentación 16:9 simulada (estirado ×4/3 de 512×447 → 795×447, lo mismo que hace
+  la ventana `--widescreen`): normal vs parcheado SSIM 0,87056/RMSE 13,14; el normal
+  engorda figura y HUD; con parche la figura recupera la proporción del 4:3 y se ve más
+  campo lateral, mientras el **HUD sigue estirado** (Fase 3). Frames de trabajo:
+  `work\wide\patched11000-wide.ppm`, `normal11000-wide.ppm`.
+- **Caveat**: el parche sólo debe aplicarse con presentación 16:9 (en 4:3 interno la
+  geometría queda comprimida; `port.sh` lo automatiza con `gsaspectratio=16:9`). El
+  headless desde `state-stages` falló antes de la misión por `missing code at
+  0x0015B090` (9787 frames); la validación anterior es con ventana. Fps de una sola
+  corrida: 22,75 vs 31,98 (no controlado; no concluir regresión, Fase 2).
+- El build normal se restauró al terminar (hash de `ps2run.exe` igual al respaldo;
+  `unit_0015.cpp` normal de vuelta). `SLPM_660.33` (JP) queda pendiente: no hay ELF JP
+  en el repo local.
+
 ## Pendiente
 
 - Reportar al upstream los parches 1–4 (son genéricos: ventana sin `PT_LOAD`,

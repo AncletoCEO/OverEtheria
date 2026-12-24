@@ -162,5 +162,25 @@ class OverlayScriptsTest(unittest.TestCase):
             self.assertNotEqual(run("make-overlay-entries.py", path, "x").returncode, 0)
 
 
+class RunScenarioTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("run_scenario", SCRIPTS / "run-scenario.py")
+        cls.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.mod)
+
+    def test_patches_toggles_and_widescreen_are_forwarded(self):
+        with tempfile.TemporaryDirectory(prefix="scenario-") as work:
+            patches = Path(work) / "patches.txt"
+            toggles = Path(work) / "toggles.txt"
+            cmd = self.mod.build_command(
+                {"program_arg": "prog", "patches": str(patches), "toggles": str(toggles), "widescreen": True},
+                Path("ps2run.exe"), ROOT, Path("prog"), Path("disc"))
+            self.assertIn("--widescreen", cmd)
+            self.assertEqual(cmd[cmd.index("--patches") + 1], str(patches.resolve()))
+            self.assertEqual(cmd[cmd.index("--toggles") + 1], str(toggles.resolve()))
+
+
 if __name__ == "__main__":
     unittest.main()
