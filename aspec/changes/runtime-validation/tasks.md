@@ -20,6 +20,10 @@
       runtime y registrar PASS/DIFF/HANG/FAIL: ambos **PASS** (787/787 líneas en 64,4 s y
       8/8 en 23,1 s; sin syscalls ni warnings), con `ninja/clang/cmake` en el `PATH` y
       Python del sistema; comandos en `10-validacion.md`.
+- [x] Ampliar el subconjunto con `cpu-ee-fpu-arithmetic` (293/293 líneas, 35,0 s),
+      `cpu-ee-muldiv` (498/498, 30,9 s), `dma-dmac-tagintr` (10/10, 28,9 s) y
+      `memory-ee-default` (13/13, 26,6 s): 6 de 55 tests en PASS, 0 DIFF/HANG/FAIL
+      (208 s acumulados); quedan 49 suites pendientes.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅
