@@ -57,8 +57,10 @@ métricas JSON archibadas fuera de git.
       propia/GPLv3). Probado `pnach.py apply` + `--patches` en runtime para EU (A/B
       frame 11000: SSIM 0,87110/RMSE 13,11, HUD idéntico, geometría 3D con Hor+);
       JP `Oz` ahora arranca con `Oz (Japan).iso` + `--ntsc` + memory card vacía y llega
-      al attract (PASS 2400 frames, ventana, `ee-live`), pero aún sin aplicar el parche
-      ni build/run JP; UNDUB sin probar aún; falta flujo de preparación/UI.
+      al attract/escena jugable (ventana, `ee-live`), pero aún sin aplicar el parche ni
+      build/run JP; UNDUB arranca con el build PAL hasta el menú de formato de video
+      (PASS 3600 frames, 48,24 fps) pero falta misión/audio; falta flujo de
+      preparación/UI.
 
 **Gate (avance)**: en PAL el parche cambia el FOV de la escena con la captura
 determinista y la corrida pasa (`work\wide\chapter1-43.json`, 13500 frames); el frame
