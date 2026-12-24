@@ -82,9 +82,18 @@ desde el save 100 %), con evidencia automatizada/determinista.
       frames (42,17 s, 56,91 fps, 4 capturas, sin `missing code`); frames 1200/2400 con
       «PRESS START BUTTON / OZ Over Zenith» (`work\oz-boot-card/`). Sin `--memcard` la
       pantalla queda negra; `run-scenario.py` ahora expone `--ntsc`/`--pal`.
-- [ ] Confirmar el menú principal de `Oz` (después del attract).
+- [x] Confirmar el menú principal de `Oz` (después del attract): `start` en 2800 →
+      `New Game` / `Load Game` (frames 3000/4000, `work\oz-menu\`; `Load Game` atenuado
+      con tarjeta vacía); en JP confirmar es `circle` (`cross` cancela y vuelve al
+      attract demo, frame 5000 de `work\oz-newgame\`). `start` 2800 + `up` 3300 +
+      `circle` 3900 → menú de modo (frames 4200–6000, `work\oz-newgame3\`:
+      `ストーリーモード`/`セーブ`/`ゲーム終了` y dos `??????????`); `circle` 4500 → submenú
+      Story Mode con `新しく始める` seleccionado (frames 5000–7200, `work\oz-story\`,
+      corrida PASS 7200 frames, 59,14 fps, sin `missing code`).
 - [ ] Verificar que la primera misión japonesa carga y responde a input (registrar los
-      overlays que necesite si falta código).
+      overlays que necesite si falta código). Avance: falta un `circle` más para entrar
+      a la partida JP desde `新しく始める`; en headless single-thread falta la entrada
+      `0x7F2DD8` (con ventana `ee-live` ya la resuelve).
 - [ ] Documentar diferencias (texto, audio, nombres, guardado) respecto a PAL.
 
 **Gate**: la versión japonesa llega a gameplay con evidencia reproducible.

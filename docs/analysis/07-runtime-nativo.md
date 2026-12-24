@@ -168,6 +168,19 @@ Notas de la versión japonesa:
   los 117 frames con `missing code at 0x007F2DD8 (ra 0x006AF838)`; con ventana pasa
   porque `ee-live` aporta las 16 ventanas de código (`games/oz/ee-live`). Para JP
   headless/portable falta una ronda de exploración/entradas.
+- **Menú japonés re-verificado (2026-12-24)**, todo con ventana + `--ntsc` +
+  `work\memcard-oz.ps2` vacía, sin `missing code`:
+  - `start` en 2800 → menú título con `New Game` / `Load Game` (frames 3000/4000,
+    `work\oz-menu\`; con tarjeta vacía `Load Game` se atenúa). En JP **confirmar es
+    `circle`**: `cross` en 3900 cancela y vuelve al attract demo (frame 5000,
+    `work\oz-newgame\`: HUD de demo `TIME 00:01:30`, `x 202`, `のこり 6 人` y overlay
+    `PRESS START BUTTON / OZ Over Zenith`).
+  - `start` 2800 + `up` 3300 + `circle` 3900 → menú de modo (frames 4200–6000,
+    `work\oz-newgame3\`): `ストーリーモード` (seleccionado), `セーブ`, `ゲーム終了` y dos
+    opciones bloqueadas `??????????`.
+  - `circle` en 4500 → submenú de Story Mode (frames 5000–7200, `work\oz-story\`):
+    `ストーリーモード` → `新しく始める` (seleccionado). Corrida **PASS** 7200 frames en
+    121,74 s (59,14 fps). Falta un `circle` más para entrar a la partida/misión JP.
 - El registro del menú se automatiza con `scripts/register-overlay.py`, que saca
   `menu.bin` de `OL.BIN`, escribe la imagen completa y una imagen por cada dirección de
   `_static_init`, y emite las entradas del rango de texto. `_static_init` es una **tabla
