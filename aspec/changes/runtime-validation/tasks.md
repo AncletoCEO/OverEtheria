@@ -36,9 +36,14 @@
 - [x] Correr las 6 suites `cpu-ee_simd-*` (`arithmetic` 744/744, `compare` 182/182,
       `funnel` 46/46, `logic` 400/400, `muldiv` 770/770, `shuffle` 626/626): todas
       **PASS**, 139,0 s. Acumulado: **27 de 55** con resultado, 26 PASS, 1 DIFF
-      conocido, 0 HANG/FAIL (754 s); quedan 28 suites (`cpu/ee` branch/lsu,
-      `cpu-ee_fpu-*` restantes, `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`, `gs-*`,
-      `kernel-ee-interrupt-*`) y revisar si el DIFF de EFU se corrige.
+      conocido, 0 HANG/FAIL (754 s).
+- [x] Correr las 8 suites `cpu-ee_fpu-*` restantes (`branch` 26/26, `branchdelay` 4/4,
+      `compare` 170/170, `convert` 70/70, `fcr` 53/53, `muldiv` 360/360, `sqrt` 66/66,
+      `transfer` 26/26): todas **PASS** (177,6 s); `arithmetic` se repitió en 6,3 s con
+      caché. Acumulado: **35 de 55** con resultado, 34 PASS, 1 DIFF conocido, 0
+      HANG/FAIL (902 s); quedan 20 suites (`cpu/ee` branch/branchdelay/lsu/lsudelay,
+      `cpu-ee_cop0-performance`, `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`, `gs-*`,
+      `kernel-ee-interrupt-*`) y revisar el DIFF de EFU.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅

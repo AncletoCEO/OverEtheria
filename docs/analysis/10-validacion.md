@@ -114,8 +114,8 @@ Resultado de la corrida base (2026-12-24):
   build 0,6 s); sin syscalls/warnings/iop_missing; `rev 2635083+local`.
 - `dma/dmac/cpcond`: **PASS**, 8/8 líneas, 0 frames, 23,1 s (disc 2,3 s; explore 18,1 s;
   build 0,6 s); sin syscalls/warnings/iop_missing; `rev 2635083+local`.
-- `cpu/ee/fpu/arithmetic`: **PASS**, 293/293 líneas, 48 frames, 35,0 s (sin
-  syscalls/warnings/iop_missing).
+- `cpu/ee/fpu/arithmetic`: **PASS**, 293/293 líneas, 48 frames, 35,0 s (6,3 s en la
+  segunda corrida con build cacheado); sin syscalls/warnings/iop_missing.
 - `cpu/ee/muldiv`: **PASS**, 498/498 líneas, 53 frames, 30,9 s.
 - `dma/dmac/tagintr`: **PASS**, 10/10 líneas, 0 frames, 28,9 s.
 - `memory/ee/default`: **PASS**, 13/13 líneas, 0 frames, 26,6 s.
@@ -135,14 +135,17 @@ Resultado de la corrida base (2026-12-24):
   `compare` 182/182 (20,4 s), `funnel` 46/46 (20,8 s), `logic` 400/400 (22,0 s),
   `muldiv` 770/770 (27,9 s), `shuffle` 626/626 (23,8 s); sin
   syscalls/warnings/iop_missing.
-- Resultado acumulado de los 27 (`--summary` reconstruido desde los `result.json`):
-  **26 PASS, 1 DIFF (conocido), 0 HANG, 0 FAIL** (754 s de suma; 27 de 55 tests
-  ejecutados). `cpu-ee_fpu-arithmetic`, `cpu-ee-muldiv`, `cpu-ee_simd-*`,
-  `dma-dmac-tagintr`, `memory-ee-default`, `kernel-ee-thread-*` y `vu-*` se corrieron
-  el 2026-12-24 con el mismo comando (`--jobs 1 --timeout 420`), sin
-  syscalls/warnings/iop_missing; quedan 28 tests sin correr (`cpu/ee` branch/lsu,
-  `cpu-ee_fpu-*` restantes, `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`, `gs-*`,
-  `kernel-ee-interrupt-*`).
+- `cpu/ee_fpu/*` restantes (8 suites nuevas): **8 PASS** (177,6 s): `branch` 26/26
+  (18,2 s), `branchdelay` 4/4 (33,6 s), `compare` 170/170 (20,1 s), `convert` 70/70
+  (19,4 s), `fcr` 53/53 (19,4 s), `muldiv` 360/360 (26,4 s), `sqrt` 66/66 (19,9 s),
+  `transfer` 26/26 (20,6 s); sin syscalls/warnings/iop_missing.
+- Resultado acumulado de los 35 (`--summary` reconstruido desde los `result.json`):
+  **34 PASS, 1 DIFF (conocido), 0 HANG, 0 FAIL** (902 s de suma; 35 de 55 tests
+  ejecutados). `cpu-ee_fpu-*`, `cpu-ee-muldiv`, `cpu-ee_simd-*`, `dma-dmac-tagintr`,
+  `memory-ee-default`, `kernel-ee-thread-*` y `vu-*` se corrieron el 2026-12-24 con el
+  mismo comando (`--jobs 1 --timeout 420`), sin syscalls/warnings/iop_missing; quedan 20
+  tests sin correr (`cpu/ee` branch/branchdelay/lsu/lsudelay, `cpu-ee_cop0-performance`,
+  `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`, `gs-*`, `kernel-ee-interrupt-*`).
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -522,11 +525,10 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
   Galerías; quedan recorrer las galerías, los capítulos 3+, el tick directo y las
   colisiones.
-- Ampliar la corrida de `ps2autotests` (quedan 28: `cpu/ee` branch/lsu,
-  `cpu-ee_cop0-performance`, `cpu-ee_fpu-*` restantes, `cpu-vu0_macro-*`,
-  `dma-spr-*`, `dma-vif-*`, `gs-*`, `kernel-ee-interrupt-*`) y registrar la tabla
-  completa; actualmente **27 de 55** con resultado: 26 PASS, 1 DIFF conocido
-  (`vu/lower/efu`), 0 HANG/FAIL. Revisar si el DIFF de EFU (bits basura 13/223 líneas)
-  merece corrección del emulador VU.
+- Ampliar la corrida de `ps2autotests` (quedan 20: `cpu/ee` branch/branchdelay/lsu/
+  lsudelay, `cpu-ee_cop0-performance`, `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`,
+  `gs-*`, `kernel-ee-interrupt-*`) y registrar la tabla completa; actualmente **35 de
+  55** con resultado: 34 PASS, 1 DIFF conocido (`vu/lower/efu`), 0 HANG/FAIL. Revisar
+  si el DIFF de EFU (bits basura 13/223 líneas) merece corrección del emulador VU.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
 - Revisar en CI el workflow `runtime.yml` una vez subido.
