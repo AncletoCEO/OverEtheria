@@ -249,6 +249,12 @@ Desde `state-modes.state` (5350) en headless:
   - `state-chapter2.state` guardado en el frame 13000 (`work\chapter2-state.json`
     **PASS**, 13100 frames, 32,86 fps) y las ventanas/overlays en vivo quedan cacheados en
     `games/sword/ee-live` y `vu1-live`.
+- **Capítulo 1**: desde `state-stages.state` (cursor en Cap. 1), `cross` en 7500/8000
+  (selector de nivel) → selección de personaje (Fiel/Galumn; frame 8200), `cross` en
+  8800/9600/10400 → misión (`work\chapter1.json` **PASS**, 13500 frames, 31,98 fps):
+  al frame 11000 se ve gameplay con HUD `ALMIRA`, `TIEMPO 00:00:04`, etiqueta «Misión»,
+  Fiel combatiendo en un pueblo; no hizo falta traducción nueva (9 ventanas cachecadas).
+  `state-chapter1.state` guardado en el frame 13000.
 - `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**.
   Antes fallaba con `missing code at 0x001546C0 (ra 0x0050F7BC)` (frame 6001); un
   `PS2_DUMP=work/ram-aventura.bin` en el halt mostró que en `0x154000` estaba
@@ -432,10 +438,11 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 - Investigar la causa raíz del cuelgue del headless single-thread (el workaround
   `PS2_THREADS=1`/`--window` ya está medido).
 - Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
-  probado Capítulo 2 hasta la misión (`state-chapter2.state`), Aventura de secuaces tras
-  registrar `mission12` (`state-aventura.state`), Aventura de Dorothy (traducción en vivo
-  de `0x15B090`) y Galerías; quedan recorrer las galerías, los otros capítulos, el tick
-  directo y las colisiones.
+  probado Capítulos 1 y 2 hasta la misión (`state-chapter1.state`,
+  `state-chapter2.state`), Aventura de secuaces tras registrar `mission12`
+  (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
+  Galerías; quedan recorrer las galerías, los capítulos 3+, el tick directo y las
+  colisiones.
 - Ampliar la corrida de `ps2autotests` (resto del subconjunto `dma-*`, `cpu-ee_fpu-*`,
   `vu-lower-*`) y registrar la tabla completa.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
