@@ -300,12 +300,24 @@ no versionadas):
 | Icono circular del HUD (`x 0`) | 27×18 px, proporción 1,50 | 35×18 px, proporción 1,94 |
 
 El icono de la moneda gana **+29,6 % de ancho con la misma altura** (35/27; la ventana
-gana 1,333): el HUD se estira con la escena. `scripts/video-metrics.py` reproduce las
-medidas:
+gana 1,333): el HUD se estira con la escena.
+
+Métricas perceptuales (`scripts/video-metrics.py` con histograma de 16 bins, dHash/aHash
+de 64 bits, SSIM global sobre grilla de 128×128 y RMSE):
+
+| Comparación | SSIM | RMSE | dHash dist | aHash dist | Mismo tamaño |
+|---|---:|---:|---:|---:|---|
+| `frame_20100.ppm` 4:3 vs 16:9 (headless) | 1,00000 | 0,00 | 0 | 0 | sí (512×447) |
+| `win43.png` vs `win169.png` (momentos distintos) | 0,97694 | 9,86 | 6 | 6 | no (976×759 vs 1296×759) |
+
+Los frames headless de la misma escena son **idénticos píxel a píxel** con/sin
+`--widescreen`; la diferencia visible está sólo en la ventana presentada.
+
+`scripts/video-metrics.py` reproduce las medidas:
 
 ```powershell
 tools\python\python.exe scripts\video-metrics.py work\video-win\win43.png work\video-win\win169.png `
-  --yellow-bbox 30,140,220,240 --json work\video-win\metrics.json --compare
+  --yellow-bbox 30,140,220,240 --compare --json work\video-win\metrics.json
 tools\python\python.exe scripts\video-metrics.py work\video-43\frame_20100.ppm work\video-169\frame_20100.ppm --compare
 ```
 

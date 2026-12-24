@@ -118,6 +118,9 @@ Resultado de la corrida base (2026-12-24):
 
 ## Save al 100 % e importador (Fase 1)
 
+> Métricas de frames (histograma, dHash/aHash, SSIM/RMSE) y línea base de video 4:3/16:9:
+> ver `docs/analysis/07-runtime-nativo.md` §Línea base de video.
+
 Fuente local (nunca en git):
 `C:\Users\tendo\OneDrive\barkley\sword_of_etheria_pal.zip` → `BESLES-53768OZSAV.psu`.
 

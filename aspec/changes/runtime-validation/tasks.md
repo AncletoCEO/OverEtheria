@@ -109,8 +109,11 @@ resto.
 - [x] Crear `scripts/video-metrics.py` (PPM/PNG/BMP sin dependencias): tamaño, aspecto,
       ratio de píxeles no negros, media RGB y bbox de píxeles amarillos por región; usado
       para la línea base de video (HUD 27×18 → 35×18 en `07-runtime-nativo.md`).
-- [ ] Completar métricas de frames: histograma, hash perceptual/SSIM contra referencia y
-      comparación entre frames deterministas con `--frame-at`; imágenes solo en `work/`.
+- [x] Completar métricas de frames en `scripts/video-metrics.py`: histograma de luma
+      (16 bins), luma media, dHash/aHash de 64 bits, SSIM global 128×128, RMSE y
+      distancia de Hamming; usado en la línea base de video (`07-runtime-nativo.md`:
+      headless 4:3 vs 16:9 SSIM 1,00000/RMSE 0; ventanas 0,97694/RMSE 9,86); imágenes
+      solo en `work/`.
 - [x] Métricas de audio con `wavcheck.py` (Python del sistema + numpy): RMS/pico por
       canal, clippeo, `silent_share`, cuotas de banda, gaps/clicks y segmentos por 5 s;
       A/B comparable de los primeros 83 s (RMS ±0,01 dB, bandas ±0,0004, 0 gaps/clicks) y
