@@ -65,6 +65,7 @@ de punta a punta: falta explorar las 25 misiones y pulir el runtime.
 > `python scripts/generate-status.py`. No editar los SVG a mano.
 
 Medición completa y parches: [`docs/analysis/07-runtime-nativo.md`](docs/analysis/07-runtime-nativo.md).
+Validación y harness de pruebas: [`docs/analysis/10-validacion.md`](docs/analysis/10-validacion.md).
 
 ## Cómo se construye
 

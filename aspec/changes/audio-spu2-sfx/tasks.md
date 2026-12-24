@@ -1,5 +1,9 @@
 # Tasks: Efectos de sonido del SPU2 en el prólogo y el tutorial
 
+> Evidencia principal: `docs/analysis/09-audio-spu2.md`. Issue #16 cerrado con el A/B
+> del fix. Las tareas de escucha humana/fps restantes usan el harness de
+> `runtime-validation` cuando aplique.
+
 ## Fase 0 — Reproducir y capturar
 
 - [x] Preparar la corrida PAL (`SLES_537.68`) desde el launcher o `scripts/port.sh` y
@@ -10,18 +14,15 @@
       registrarlos y re-traducir el build (368 unidades); la corrida llega al tope sin
       `missing code` (ver `docs/analysis/09-audio-spu2.md`).
 - [x] Usar `PS2_TRACE_ADMA=1` como control: el stream de música sigue durante el fallo.
-- [ ] Repetir con `PS2_TRACE_SPU2=1` (dump final) y `PS2_SPU2_REVERB=0` para separar el
-      ruido de la reverb.
-- [ ] Guardar el reporte F9 del launcher y el `game.log` del reportante.
-- [ ] Registrar la diferencia audible (escucha humana) entre el antes y el después.
-- [ ] Repetir con `PS2_TRACE_SPU2=1` (dump final de voces) y, como control, con
-      `PS2_SPU2_REVERB=0` y `PS2_TRACE_ADMA=1`.
-- [ ] Guardar el reporte F9 del launcher y el `game.log` de la corrida.
-- [ ] Registrar en `docs/analysis/09-audio-spu2.md` las duraciones, rutas de los WAV y la
-      diferencia audible entre el antes y el después del corte.
+- [ ] Repetir con `PS2_TRACE_SPU2=1` (dump final de voces) y, como control,
+      `PS2_SPU2_REVERB=0`, guardando el `game.log` de la corrida.
+- [ ] Guardar el reporte F9 del launcher y el `game.log` de la corrida; registrar en
+      `docs/analysis/09-audio-spu2.md` las rutas de los WAV.
+- [ ] Registrar la diferencia audible (escucha humana) entre el antes y el después del
+      corte (F9/reportante del issue #16).
 
 **Gate**: hay WAV del chip antes y después del corte, log con conteo de fases y dump de
-voces, y comando de reproducción documentado.
+voces, y comando de reproducción documentado; la escucha humana queda para la Fase 3.
 
 ## Fase 1 — Localizar la causa
 
@@ -62,16 +63,24 @@ los efectos se recuperan sin tocar la música.
 ## Fase 3 — Verificar
 
 - [x] Comparar el WAV del chip antes/después: la música se mantiene equivalente y el
-      release deja de acumularse (23 → 1 voces atascadas como máximo).
-- [ ] Repasar menú de video, diálogo de memory card, menú principal y cutscene inicial.
+      release deja de acumularse (23 → 1 voces atascadas como máximo); tabla A/B en
+      `docs/analysis/09-audio-spu2.md`.
+- [x] Verificación numérica del fix: 16/16 tasas exponenciales se estancaban sin el fix y
+      0/16 quedan sin llegar a 0 con el fix (`scripts/spu2-envelope-check.py`).
+- [x] Portar la verificación numérica a un test C++ del runtime (`ps2spu2test`, ver
+      `runtime-validation` Fase 2): 0 fallos, compila la misma `Envelope::step()` del
+      runtime.
+- [ ] Repasar con escucha y capturas deterministas: menú de video, diálogo de memory card,
+      menú principal y cutscene inicial.
 - [ ] Repetir en PAL y NTSC, en Windows y Linux.
-- [ ] Confirmar que el ruido de fondo desaparece o queda explicado por una fuente medida.
-- [ ] Medir fps antes/después y descartar regresión.
-- [ ] Pedir al reportante del issue #16 la reproducción del prólogo completo y adjuntar el
-      `game.log` nuevo.
+- [ ] Confirmar que el ruido de fondo desaparece con las voces liberadas (escucha humana;
+      control `PS2_SPU2_REVERB=0`).
+- [ ] Medir fps antes/después y descartar regresión (usar `runtime-validation`).
+- [ ] Pedir al reportante del issue #16 el `game.log` del prólogo completo si responde
+      (el issue ya está cerrado con el A/B del repo).
 
 **Gate**: efectos presentes de forma sostenida en prólogo, tutorial y gameplay; música
-intacta; sin ruido nuevo; fps sin regresión.
+intacta; sin ruido nuevo; fps sin regresión; test C++ en verde.
 
 ## Fase 4 — Documentación y cierre
 
@@ -80,8 +89,12 @@ intacta; sin ruido nuevo; fps sin regresión.
 - [x] Corregir `docs/formats/tyosd.md`, `docs/analysis/04-estrategia-decomp.md` y
       `docs/analysis/06-herramientas.md`: el runtime sí emula SPU2 (voces, ADSR, ADMA,
       reverb).
-- [ ] Actualizar la tabla `## Estado` del `README.md` con el estado de audio.
-- [ ] Sincronizar el spec `audio` y archivar el change.
+- [x] Actualizar la tabla `## Estado` del `README.md` con el estado de audio (audio ✅,
+      fuga del release corregida #16; espejo `README.es.md`).
+- [x] Corregir afirmaciones viejas que quedan: `docs/STATUS.md` §Gaps («Audio: not
+      implemented») y `docs/roadmap.md` §Open decisions (decisión de audio ya resuelta);
+      actualizados también `docs/es/STATUS.md` y `docs/es/roadmap.md`.
+- [ ] Sincronizar el spec `audio` y archivar el change (tras la escucha/fps de Fase 3).
 - [ ] Reportar el fix al upstream si toca código genérico del fork.
 
 **Gate**: documentación sin afirmaciones desactualizadas sobre SPU2, spec sincronizado y

@@ -1,28 +1,52 @@
 # Tasks: Pulido del launcher y distribución
 
+> Para verificar paquetes y CLI se reutiliza el harness de `runtime-validation`
+> (`--version`, `--print-paths`, `--last-progress`, smoke sin contenido del juego) y los
+> jobs existentes de `launcher.yml`/`release.yml`.
+
 ## Fase 1 — CI de release
 
 - [x] Workflow `release.yml` en tags `v*` y `workflow_dispatch`.
 - [x] Windows: launcher + SDL2.dll + `scripts/` + `patches/` en un `.zip`.
 - [x] Linux: launcher + `scripts/` + `patches/` en un AppImage (linuxdeploy).
-- [x] Publicar los artefactos en el Release de GitHub (v0.1.1).
+- [x] Publicar los artefactos en el Release de GitHub (v0.1.1; última v0.1.10).
 
-**Gate**: el workflow produce los dos paquetes desde un tag. ✅ (v0.1.1)
+**Gate**: el workflow produce los dos paquetes desde un tag. ✅ (v0.1.10)
 
 ## Fase 2 — Paquete utilizable
 
-- [ ] Verificar el `.zip` en una carpeta limpia de Windows (arranca, valida ISO).
-- [ ] Verificar el AppImage en Linux (FUSE o `--appimage-extract-and-run`).
-- [ ] Incluir README y notas de release con requisitos (ISO + toolchain).
+- [ ] Verificar el `.zip` en una carpeta limpia de Windows (arranca, valida ISO,
+      `--version`, `--print-paths`, `--data-dir`) y documentar el resultado.
+- [ ] Verificar el AppImage en Linux limpio (FUSE o `--appimage-extract-and-run`), con
+      `--version` y `--print-paths`; comprobar que los datos van a una carpeta escribible
+      y no al montaje de solo lectura.
+- [ ] Incluir README y notas de release con requisitos (ISO + toolchain) en el paquete y
+      verificar que `scripts/prepare-game.*` escriben `[progress]` en vivo.
+- [ ] Verificar el flujo completo de una instalación limpia: validar ISO → preparar →
+      lanzar (con el smoke de `runtime-validation` cuando exista el harness).
 
-**Gate**: un usuario con el paquete y el toolchain prepara el juego desde la UI.
+**Gate**: un usuario con el paquete y el toolchain prepara el juego desde la UI en una
+máquina limpia; los smoke tests de CLI pasan.
 
 ## Fase 3 — UI
 
 - [ ] Progreso de la preparación línea a línea.
 - [ ] Errores con la línea exacta del registro.
 - [ ] Selector de archivos propio en Linux (sin `zenity`).
+- [ ] Añadir strings nuevos al catálogo i18n (ES/EN) conforme los agregan los otros
+      changes (p. ej. pestaña Video de `graphics-upscale-widescreen`) y mantener el test de
+      completitud (`ctest` en `launcher.yml`).
+- [ ] Pruebas de UI/CLI sin interacción: persistencia de `launcher.ini`, `--check-iso`,
+      `--print-paths`, `--last-progress <log>`.
+
+**Gate**: la UI muestra progreso y errores legibles, el selector funciona sin `zenity` y
+el catálogo i18n está completo en ambos idiomas.
 
 ## Fase 4 — Cierre
 
-- [ ] Sincronizar el spec y archivar el change.
+- [ ] Actualizar `launcher/README.md`, `README.md`/`README.es.md` y
+      `docs/STATUS.md`/`docs/es/STATUS.md` (versión, plataformas, limitaciones).
+- [ ] Sincronizar el spec `launcher`/`launcher-ux` y archivar el change.
+- [ ] Revisar `git status` sin contenido del juego ni binarios de build.
+
+**Gate**: documentación subida, estado regenerado con `--check` verde y change archivado.

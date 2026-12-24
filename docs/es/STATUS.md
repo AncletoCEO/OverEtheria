@@ -86,7 +86,6 @@ bytes descubiertos sobre `.text` del ELF).
 - **Misiones**: sólo el inicio de misión es jugable; `mission01` es el único flujo con
   gameplay medido. Las 24 restantes no están registradas en runtime.
 - **Fin de misión y cámara**: sin medir (`docs/roadmap.md` fase 4).
-- **Audio**: no implementado; decisión pendiente en `docs/roadmap.md`.
 - **Guardado**: la tarjeta se detecta y `Load Game` aparece, pero falta el gate manual de
   guardar y recargar después del tutorial.
 - **Port a Vita**: bloqueado por el compilador en vivo (`<dlfcn.h>`/`<spawn.h>`) y por
@@ -103,6 +102,9 @@ python scripts/generate-status.py --check
 # medición de la decomp
 node scripts/summarize-decomp.mjs
 node scripts/validate-decomp.mjs
+
+# validación del runtime y del juego (tests unitarios, importación .psu, runner de escenarios)
+# ver docs/analysis/10-validacion.md
 ```
 
 Cada afirmación de este reporte referencia un commit o un documento con su comando; si el

@@ -65,6 +65,7 @@ end to end: exploring the 25 missions and polishing the runtime are still pendin
 > `python scripts/generate-status.py`. Do not edit the SVGs by hand.
 
 Full measurements and patches: [`docs/analysis/07-runtime-nativo.md`](docs/analysis/07-runtime-nativo.md).
+Validation and test harness: [`docs/analysis/10-validacion.md`](docs/analysis/10-validacion.md).
 
 ## How it is built
 

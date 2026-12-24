@@ -84,5 +84,5 @@ documentadas.
 | Toolchain | WSL2 / MSVC | antes de fase 1 |
 | Base del código | extender el fork legado / reescribir runtime limpio | fase 1 |
 | Overrides del juego | reusar `game_overrides.cpp` (250 hooks) / reimplementar por módulo | fase 3 |
-| Audio | emular SPU2 / parsear `TYOSD` offline | fase 4 |
+| Audio | resuelta: emular el SPU2 (runtime actual; `analysis/09-audio-spu2.md`); parseo `TYOSD` offline descartado | — |
 | Decomp | anotada / matching (si aparece MWCC 2.4.x) | fase 5 |

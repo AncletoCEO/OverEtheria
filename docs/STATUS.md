@@ -86,7 +86,6 @@ bytes discovered over the ELF `.text`).
 - **Missions**: only the start of a mission is playable; `mission01` is the only flow with
   measured gameplay. The other 24 are not registered at runtime.
 - **End of mission and camera**: not measured (`docs/roadmap.md` phase 4).
-- **Audio**: not implemented; decision pending in `docs/roadmap.md`.
 - **Saving**: the card is detected and `Load Game` shows up, but the manual gate of saving
   and reloading after the tutorial is missing.
 - **Vita port**: blocked by the live compiler (`<dlfcn.h>`/`<spawn.h>`) and by overlays
@@ -103,6 +102,9 @@ python scripts/generate-status.py --check
 # decomp measurement
 node scripts/summarize-decomp.mjs
 node scripts/validate-decomp.mjs
+
+# runtime/game validation (unit tests, .psu save import, scenario runner)
+# see docs/analysis/10-validacion.md
 ```
 
 Every claim in this report references a commit or a document with its command; if

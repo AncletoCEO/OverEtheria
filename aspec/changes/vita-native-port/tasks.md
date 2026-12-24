@@ -1,5 +1,13 @@
 # Tasks: Port nativo a PS Vita reutilizando el pipeline de PC
 
+> Change `vita-native-port`.
+>
+> **Revisión 2 (2026-12-24)**: el paquete AOT y el pool LRU de descriptores de la Fase 1
+> se comparten con `handheld-portmaster` (handheld ARM64 Linux) mediante un script
+> neutro por target; los tests comparativos NEON y el harness de escenarios usan
+> `runtime-validation`. El binario derivado y el `.vpk` siguen siendo locales y nunca se
+> publican (ver `handheld-portmaster` Decisión `handheld-local-distribution`).
+
 ## Fase 0 — Re-verificación contra el commit pineado
 
 - [ ] Revisar en `tools/ps2-native-recomp` (commit
@@ -12,26 +20,29 @@
 **Gate**: cada afirmación del issue queda confirmada o corregida con evidencia del código
 pineado antes de editar cualquier archivo.
 
-## Fase 1 — Paquete AOT y descriptores (todo en PC)
+## Fase 1 — Paquete AOT y descriptores (todo en PC, compartido con handheld)
 
 - [ ] Modificar `open_folder()` en `patches/ps2-native-recomp-sword.patch` para mantener
-      un pool LRU de 8 `FILE*` con reapertura por archivo.
+      un pool LRU de 8 `FILE*` con reapertura por archivo (lo comparten Vita y handheld).
 - [ ] Agregar el contador opcional de descriptores (`PS2_DISC_FD_STATS=1`).
-- [ ] Crear `scripts/prepare-vita-aot.py`: extrae los 24 módulos no vacíos de `OL.BIN`,
-      escribe `games/sword/overlays/<base>_<crc>.bin` y sus entradas, y recolecta VU1.
-- [ ] Implementar `--check` en `prepare-vita-aot.py` (módulos faltantes, entradas
+- [ ] Crear `scripts/prepare-aot.py` (nombre neutro, `--target vita|linux-arm64`):
+      extrae los 24 módulos no vacíos de `OL.BIN`, escribe
+      `games/sword/overlays/<base>_<crc>.bin` y sus entradas, y recolecta VU1.
+- [ ] Implementar `--check` en `scripts/prepare-aot.py` (módulos faltantes, entradas
       duplicadas, VU1 sin `.cpp`).
 - [ ] Compilar en PC con `[ee-live]`/`[vu-live]` desactivados y correr el recorrido
-      menú → cutscene → primera misión.
+      menú → cutscene → primera misión (usar el harness de `runtime-validation`).
+- [ ] Probar el pool LRU con el test C++ de disco de `runtime-validation` Fase 2.
 
 **Gate 1**: sin `missing code` en todo el recorrido y máximo de descriptores ≤ 8
-(medido con `PS2_DISC_FD_STATS=1`).
+(medido con `PS2_DISC_FD_STATS=1`); el mismo paquete AOT sirve a handheld.
 
 ## Fase 2 — Portabilidad ARMv7/NEON y runtime Vita
 
 - [ ] Agregar la rama `__ARM_NEON` en `runtime/include/ps2/vu_ops.hpp` (`vfix`, `vftoi`,
       `vitof`, flags y reducciones) y revisar `mmi.hpp`.
-- [ ] Agregar test comparativo NEON vs x86 para vectores de borde.
+- [ ] Agregar test comparativo NEON vs x86 para vectores de borde (integrarlo en
+      `runtime-validation`, con resultado en CI sin contenido del juego).
 - [ ] Extender las guardas de `CMakeLists.txt`, `ee_live.cpp` y `vu_live.cpp` a `__vita__`.
 - [ ] Crear `runtime/src/vita_runtime.cpp` (heap/stack, logs a `ux0:`, `env.txt`,
       handlers de OOM/terminate, memcpy/memset NEON si hay ganancia medida).
@@ -58,9 +69,11 @@ resolver, y el listado del `.vpk` sólo tiene código propio.
 
 - [ ] Instalar el `.vpk` en Vita3K y preparar `ux0:data/overetheria/disc/` con el disco
       extraído del usuario.
-- [ ] Verificar `log.txt`/`err.txt`, `env.txt` y la creación/lectura de `memcard.ps2`.
+- [ ] Verificar `log.txt`/`err.txt`, `env.txt` y la creación/lectura de `memcard.ps2`
+      (usar el save 100 % importado con `scripts/mc-import-psu.py` para probar `Load Game`).
 - [ ] Verificar controles (`SDL_GameController`) y audio (`SceAudio`).
-- [ ] Recorrer menú de video → menú principal → cutscene → entrada a gameplay.
+- [ ] Recorrer con frames deterministas: menú de video → menú principal → cutscene →
+      entrada a gameplay; registrar fps y memoria.
 
 **Gate 3**: log y captura muestran el recorrido completo sin crash ni OOM, con la memory
 card detectada y `Load Game` disponible.
@@ -72,7 +85,8 @@ card detectada y `Load Game` disponible.
 - [ ] Empaquetar la semilla de shaders `.gxp` y copiarla a `ux0:data/shader_cache/`.
 - [ ] Fijar afinidad de hilos (Core 0 EE; Cores 1–2 VU1/GS/audio) y medir.
 - [ ] Agregar `-ffunction-sections` + `--section-ordering-file` para funciones calientes.
-- [ ] Comparar frame-time y regresiones visuales contra M1.
+- [ ] Comparar frame-time y regresiones visuales contra M1 (métricas de
+      `runtime-validation`).
 
 **Gate 4**: mejora medible de frame-time en Vita3K/consola sin regresiones visuales
 respecto a M1.
@@ -82,7 +96,12 @@ respecto a M1.
 - [ ] Documentar el port en `docs/analysis/08-port-vita.md` (toolchain, layout en `ux0:`,
       `env.txt`, gates y límites).
 - [ ] Agregar job de CI opcional con VitaSDK (build del `.vpk` sin contenido del juego).
-- [ ] Actualizar `README.md` §Estado y `docs/roadmap.md` con el estado de Vita.
-- [ ] Correr la reproducción de PC en Windows/Linux para descartar regresiones.
-- [ ] Revisar `git status` (sin `.vpk`, `.bin`, `.elf`, ISO, `disc/`).
-- [ ] Sincronizar el spec y archivar el change.
+- [ ] Actualizar `README.md`/`README.es.md` §Estado, `docs/STATUS.md`/`docs/es/STATUS.md`
+      y `docs/roadmap.md` con el estado de Vita.
+- [ ] Correr la reproducción de PC en Windows/Linux (harness de `runtime-validation`) para
+      descartar regresiones.
+- [ ] Revisar `git status` (sin `.vpk`, `.bin`, `.elf`, ISO, `disc/`, `.psu`, `.ps2`).
+- [ ] Sincronizar los specs `vita-port`/`native-runtime` y archivar el change.
+
+**Gate**: documentación reproducible, CI verde, sin contenido del juego en git y change
+archivado.

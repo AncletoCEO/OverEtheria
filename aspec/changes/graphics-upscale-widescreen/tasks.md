@@ -1,58 +1,94 @@
 # Tasks: Upscale interno y widescreen nativo (Hor+) sin distorsión
 
-## Fase 0 — Re-verificación y línea base
+> Issues: **#13** (epic), **#21** (FOV Hor+ 16:9, fases 0–2), **#22** (HUD y diálogos
+> 4:3, fase 3), **#23** (escalado 1×–6× y costuras, fase 4).
+>
+> Verificación: usar el harness de `runtime-validation` y el save al 100 % importado a
+> memory card (`scripts/mc-import-psu.py`) para entrar directo a escenas/misiones; las
+> capturas y comparaciones se hacen por frames deterministas (`--frame-at`, `--rtc` fijo,
+> headless), sin `Start-Sleep`. Las imágenes quedan en `work/`; a git van métricas JSON.
 
-- [ ] Medir el estado actual: capturas en 4:3 y 16:9 (estirado) de una escena con
-      objetos circulares, HUD y un FMV; guardar fps y resolución de ventana.
-- [ ] Confirmar cómo aplica hoy el launcher `--widescreen` y `PS2_SCALE` en el runtime.
-- [ ] Documentar la línea base en `docs/analysis/07-runtime-nativo.md`.
+## Fase 0 — Re-verificación y línea base (#21)
 
-**Gate**: capturas 4:3/16:9 actuales archivadas con fps y resolución.
+- [ ] Importar el save 100 % a `work/memcard-100.ps2` y crear savestates para una escena
+      con objetos circulares, HUD visible y un FMV reproducible (ver
+      `runtime-validation` Fase 1).
+- [ ] Medir el estado actual con capturas deterministas 4:3 y 16:9 (estirado) de la misma
+      escena/savestate: fps, resolución de ventana y métricas (proporción de círculos,
+      HUD, píxeles no vacíos) en JSON.
+- [ ] Confirmar en código y log cómo aplica hoy el launcher `--widescreen` y `PS2_SCALE`
+      en el runtime.
+- [ ] Documentar la línea base en `docs/analysis/07-runtime-nativo.md` (o doc de video)
+      con el comando exacto y las métricas.
 
-## Fase 1 — Auditoría de FOV y parches
+**Gate**: capturas 4:3/16:9 de la misma escena desde savestate, con fps/resolución y
+métricas JSON archibadas fuera de git.
+
+## Fase 1 — Auditoría de FOV y parches (#21)
 
 - [ ] Localizar en `SLES_537.68` y `SLPM_660.33` las constantes/instrucciones de la
       matriz de proyección (aspect, `lui`/`lwc1`/`mtc1`).
 - [ ] Cruzar con los cheats de widescreen de PCSX2 como referencia.
 - [ ] Elegir el mecanismo: `.pnach`/toggles del runtime o hook de cámara.
-- [ ] Dejar las direcciones en un archivo de parches por versión (EU/JP).
+- [ ] Dejar las direcciones en un archivo de parches por versión (EU/JP) y probar que el
+      parche aplica con `--pnach`/toggles del runtime (test del parser si aplica).
 
-**Gate**: un parche aplicado cambia el FOV sin tocar nada más.
+**Gate**: un parche aplicado cambia el FOV sin tocar nada más, verificado con la captura
+determinista y el log del runtime.
 
-## Fase 2 — Hor+ y frustum
+## Fase 2 — Hor+ y frustum (#21)
 
 - [ ] Aplicar Hor+ (`(16/9)/(4/3)` y 21:9 si aplica) en `main` y en una misión.
 - [ ] Ampliar los planos laterales de culling.
-- [ ] Verificar proporciones 1:1 de la geometría y ausencia de pop-in en los bordes.
+- [ ] Verificar proporciones 1:1 de la geometría y ausencia de pop-in en los bordes con
+      la misma cámara/savestate y métrica de proporción en 4:3 vs 16:9.
+- [ ] Medir fps 4:3 vs 16:9 y descartar regresión.
 
-**Gate**: capturas 4:3 vs 16:9 con la misma cámara y objetos circulares sin deformar.
+**Gate**: capturas 4:3 vs 16:9 con la misma cámara y objetos circulares sin deformar;
+sin pop-in en los bordes; fps sin caída significativa.
 
-## Fase 3 — HUD 4:3 y FMV
+## Fase 3 — HUD 4:3 y FMV (#22)
 
 - [ ] Componer la capa 2D en un área segura 4:3 centrada.
 - [ ] Reproducir `.PSS` en 4:3 con pillarbox.
-- [ ] Verificar retratos, textos, barras y diálogos sin estiramiento.
+- [ ] Verificar retratos, textos, barras y diálogos sin estiramiento desde savestates
+      (menú, diálogo con dos retratos, cutscene) con métricas de área segura/barras.
+- [ ] Repetir con el save 100 % en menús y diálogo de misión.
 
-**Gate**: HUD y FMV con proporciones originales en 16:9.
+**Gate**: HUD, retratos y FMV con proporciones originales en 16:9; métricas de pillarbox
+y área segura documentadas.
 
-## Fase 4 — Escalado interno GS
+## Fase 4 — Escalado interno GS (#23)
 
 - [ ] Soportar multiplicadores 1×–6× en el rasterizador.
-- [ ] Corregir *half-pixel offset* y costuras de textura.
+- [ ] Corregir *half-pixel offset* y costuras de textura (escena de rejilla + escena
+      real desde savestate).
 - [ ] Añadir filtro de presentación: entero, bilineal y nitidez (CAS).
-- [ ] Medir fps por multiplicador y documentar el recomendado.
+- [ ] Medir fps por multiplicador con el harness y documentar el recomendado (3× a 1080p
+      como objetivo si el coste lo permite).
 
-**Gate**: 3× a 1080p sin costuras visibles y con fps jugables.
+**Gate**: 3× a 1080p sin costuras visibles y con fps jugables; tabla de fps por
+multiplicador registrada.
 
 ## Fase 5 — Launcher y persistencia
 
 - [ ] Pestaña «Video» con resolución interna, aspecto, modo de HUD y filtro.
 - [ ] Persistir en `launcher.ini` y pasar los argumentos/entorno a `ps2run`.
-- [ ] Verificar que reiniciar el launcher conserva los ajustes.
+- [ ] Verificar que reiniciar el launcher conserva los ajustes (test de catálogo/claves
+      de i18n en `launcher.yml` y prueba de persistencia).
+- [ ] Verificar lanzamiento real con cada combinación de ajustes.
 
-**Gate**: los ajustes se eligen desde la UI y sobreviven al reinicio.
+**Gate**: los ajustes se eligen desde la UI, sobreviven al reinicio y llegan al runtime
+como argumentos/entorno verificables en el log.
 
 ## Fase 6 — Documentación y cierre
 
-- [ ] Documentar el pipeline y las mediciones con capturas.
-- [ ] Sincronizar el spec y archivar el change.
+- [ ] Documentar el pipeline y las mediciones con métricas y comandos (sin imágenes en
+      git) en `docs/analysis/`.
+- [ ] Actualizar `README.md`/`README.es.md`, `docs/STATUS.md`/`docs/es/STATUS.md` y
+      `docs/status/port_status.json`; regenerar SVGs con `generate-status.py`.
+- [ ] Reportar en los issues #21/#22/#23 el resultado por fase con evidencia.
+- [ ] Sincronizar el spec `graphics` y archivar el change.
+
+**Gate**: documentación reproducible, estado sincronizado sin `--check` en rojo, issues
+actualizados y `git status` sin contenido del juego.

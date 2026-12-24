@@ -1,5 +1,10 @@
 # Proposal: Upscale interno y widescreen nativo (Hor+) sin distorsión
 
+> Issues: **#13** (epic), **#21** (FOV Hor+ 16:9, fases 0–2), **#22** (HUD y diálogos en
+> área segura 4:3, fase 3), **#23** (escalado 1×–6× y costuras, fase 4). La verificación
+> usa el harness de `runtime-validation` y el save al 100 % del usuario (local, no
+> versionado) para saltar a escenas y misiones sin repetir el tutorial.
+
 ## Problem
 
 El juego corre nativo y el launcher ya expone `16:9` y `scale = 1..3`, pero ambos se

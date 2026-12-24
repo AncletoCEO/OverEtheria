@@ -1,0 +1,129 @@
+# Tasks: Validación robusta del runtime y del juego
+
+> Change `runtime-validation`. Los gates separan lo que corre sin contenido del juego
+> (CI público) de lo que necesita el ISO/save del usuario (opt-in local, en `work/`).
+
+## Fase 0 — Inventario y línea base
+
+- [x] Compilar y correr los targets unitarios del runtime pineado (`ps2vuregtest`,
+      `ps2savetest`, `ps2thbasetest`, `ps2sifcmdtest`, `ps2iopboundstest`,
+      `ps2discinputtest`) y registrar resultado y tiempos en
+      `docs/analysis/10-validacion.md` (6/6 en verde, 0,3–2,9 s cada uno).
+- [x] Correr `scripts/autotests.py --list` y registrar la suite: 55 tests (el Python
+      embebido de `tools/python` no agrega el script dir al `sys.path`; usar el Python
+      del sistema).
+- [x] Correr `scripts/test_memcard.py --checker-only` y anotar los casos: 8/8 pasan y no
+      dependen de ventana/Windows.
+- [x] Escribir en `docs/analysis/10-validacion.md` la matriz actual: qué se prueba, cómo,
+      y dónde la confianza es manual.
+- [ ] Correr un subconjunto de `ps2autotests` (`cpu-ee-alu`, `dma-*`) con el runtime y
+      registrar PASS/DIFF/HANG/FAIL y el comando (pendiente; requiere descargar y
+      compilar cada test con `port.sh`).
+
+**Gate**: matriz de cobertura actual con comandos reproducibles y al menos una corrida
+base de unitarios y autotests documentada. ✅ unitarios y checker; subconjunto de
+autotests pendiente.
+
+## Fase 1 — Save 100 % e importador PSU
+
+- [x] Extraer `OneDrive/barkley/sword_of_etheria_pal.zip` a `work/` (nunca a git) y
+      registrar en `docs/analysis/10-validacion.md` su ruta local y SHA-256, sin
+      versionar el archivo (`a076005c…cccc1`, 159.232 B).
+- [x] Crear `scripts/mc-import-psu.py`: parsea el PSU (cabecera de directorio + entradas
+      de 512 B intercaladas con datos alineados a 1024 B), escribe un `.ps2` formateado
+      conservando nombres, modos, fechas y longitudes, y rechaza colisiones salvo
+      `--force`.
+- [x] Tests del importador sin contenido del juego: fixture PSU sintético generado a
+      partir de `mcformat.py`, roundtrip y verificación con `mcformat.py check` (ECC y
+      sistema de archivos).
+- [x] Importar el save real a `work/memcard-100.ps2`, validar con `mcformat.py check`
+      (`RESULT: fine`, 2 directorios, 14 archivos, 157 clusters), arrancar
+      `ps2run --memcard …` y confirmar que `Load Game` lista `NO.01 — Desde el
+      principio — 36:02` y carga hasta el menú de modos y el Prólogo.
+- [x] Guardar savestates estables en `work/`: `state-menu.state` (4900),
+      `state-loadlist.state` (5150), `state-modes.state` (5350) y `state-win.state`
+      (11950, ventana); documentar frames. (Un estado en la transición 5750 quedó
+      inservible y se descartó: guardar lejos de los pulsos.)
+- [x] Guardar savestate de gameplay (`state-play.state`, 19900, con ventana): el
+      combate del Prólogo se retoma directo sin repetir menús ni cutscene; documentado
+      en `10-validacion.md`. (Un estado en la transición 5750 quedó inservible y se
+      descartó: guardar lejos de los pulsos. El modo headless se cuelga en la cutscene.)
+
+**Gate**: save real importado y validado por ECC/FS; `Load Game` lista, carga, lleva al
+menú de modos y al Prólogo, y `state-play.state` retoma gameplay directamente. ✅
+
+## Fase 2 — Tests unitarios del código propio (vía parche)
+
+- [x] Agregar en `patches/ps2-native-recomp-sword.patch` el header
+      `runtime/src/iop/spu2_envelope.hpp` y el test C++ `tests/spu2_envelope.cpp`
+      (target `ps2spu2test`): 16/16 tasas exponenciales terminan en 0, la curva sobre el
+      piso no cambia, desde 4095 avanza 4095 pasos, la fórmula sin fix se estanca en
+      4095, `kOff` deja `env` en 0 y el slot se reutiliza.
+- [x] Agregar test C++ del modo carpeta de `runtime/src/disc.cpp` (target
+      `ps2disctest`): mapeo sector→archivo, lectura que cruza el final con relleno de
+      ceros, lectura cross-file de varios sectores, archivo inexistente y `open()`
+      fallido que cierra la carpeta. Los tests encontraron y corrigieron dos bugs
+      (lectura multi-sector a través de archivos y estado sin limpiar en
+      `close_folder()`). Pool LRU de 8 descriptores: pendiente con vita/handheld.
+- [x] Tests Python con `unittest` y fixtures sintéticos para `patch-elf-window.py`,
+      `register-overlay.py`, `make-overlay-entries.py` y `mc-import-psu.py` (14 tests).
+- [x] Documentar el comando de compilación de targets y verificar que los tests nuevos
+      fallan sin el fix y pasan con él (en docs 10).
+- [ ] Agregar test Python para `extract-disc.py` con un ISO 9660 sintético.
+
+**Gate**: tests unitarios nuevos en verde con el código actual, fallando contra el código
+sin fix, en menos de 60 s y sin contenido del juego. ✅ (`ps2spu2test` 0 fallos,
+`ps2disctest` 0 fallos, 14 tests Python en 2,1 s).
+
+## Fase 3 — Escenarios deterministas del juego
+
+- [x] Crear `scripts/run-scenario.py`: ejecuta `ps2run` headless (o `--window`) con
+      `--frames`, `--rtc` fijo, `--press`/`--axis` por frame, `--frames-dir`/`--frame-at`,
+      `--memcard` y `--save-state`/`--load-state`; sin `Start-Sleep`; valida log, frames,
+      halt y patrones `require`/`forbid`, y emite JSON (incluye `loaded_frame` y fps desde
+      ese frame).
+- [x] Definir escenarios locales opt-in documentados en `10-validacion.md`:
+      `Load Game` desde el save 100 % (`state-menu`/`state-loadlist`/`state-modes`) y
+      arranque→menú→Prólogo→gameplay con `--window` (`state-win`→`state-play`).
+- [ ] Añadir escenarios opt-in de secuencia de audio con `PS2_SPU2_VOICES`, captura 4:3
+      vs 16:9 y selección de misión/mapa.
+- [x] Validaciones automáticas por log/estado: sin `missing code`, sin `[ee] halted`
+      inesperado, frames alcanzados y patrones de tarjeta/lecturas; resultados a JSON.
+      (Métricas de frame/fps mínimos: parcial.)
+- [ ] Adoptar `--record` + `replay.py`: grabar una sesión real por hito y reproducirla
+      headless comparando checkpoints (exit 0 como gate).
+- [ ] Dejar `scripts/play-sword.ps1` y `capture-window.ps1` como wrappers o utilidades
+      manuales documentadas sobre el harness.
+
+**Gate**: un comando emite PASS/FAIL de los escenarios (menú, cutscene, gameplay con save
+100 %, replay) y deja log + métricas JSON reproducibles. ⏳ menú/lista en PASS; en curso el
+resto.
+
+## Fase 4 — Métricas visuales y de audio
+
+- [ ] Capturar frames deterministas con `--frame-at` y calcular resolución, píxeles no
+      negros, histograma y hash/SSIM contra referencia; imágenes solo en `work/`.
+- [ ] Métricas de audio con `wavcheck.py`/`soundcheck.py` o equivalentes: RMS por
+      ventanas, energía por bandas y duración A/B; fijar umbrales.
+- [ ] Conectar las métricas a los gates de `graphics-upscale-widescreen` y
+      `audio-spu2-sfx` sin duplicar mediciones.
+
+**Gate**: las métricas distinguen regresiones medidas (audio antes/después del fix, 4:3
+vs 16:9 estirado) y los umbrales quedan documentados.
+
+## Fase 5 — CI y documentación
+
+- [x] Workflow `.github/workflows/runtime.yml` en ubuntu: clona el runtime pineado y
+      aplica el parche, compila y corre 8 tests unitarios (incluidos `ps2spu2test` y
+      `ps2disctest`) sin GPU, corre los tests Python con `MCFORMAT`, `mcformat.py
+      --selftest`, `test_memcard.py --checker-only` y `bash -n prepare-game.sh` (pendiente
+      de verlo correr en GitHub).
+- [x] Dejar explícito en `docs/analysis/10-validacion.md` qué no corre en CI (escenarios
+      con ISO/save del usuario) y el comando local equivalente.
+- [x] Documentar el harness en `docs/analysis/10-validacion.md` y enlazarlo desde
+      `docs/STATUS.md`/`docs/es/STATUS.md`, `docs/README.md`/`docs/es/README.md`,
+      `README.md`/`README.es.md`.
+- [ ] Sincronizar el spec `runtime-testing` y archivar el change.
+
+**Gate**: CI verde con unitarios + scripts + autotests sintéticos; documentación con
+comando por afirmación; `git status` sin contenido del juego.

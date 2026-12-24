@@ -8,7 +8,12 @@ del tick y el guardado real en la memory card (que el juego habilita recién des
 tutorial). La versión japonesa llega al attract pero no se probó su menú ni sus misiones.
 
 Estas pruebas son de comportamiento del juego, no del launcher ni del pipeline, por eso
-van en un change aparte.
+van en un change aparte. Existe un save al 100 % del usuario en
+`OneDrive/barkley/sword_of_etheria_pal.zip` (`BESLES-53768OZSAV.psu`, local y nunca
+versionado) que, importado a memory card con `scripts/mc-import-psu.py`
+(`runtime-validation` Fase 1), permite cargar partida y saltar el tutorial para probar
+misiones, guardado y escenas tardías. El harness de `runtime-validation` aporta las
+corridas deterministas por frame y las métricas.
 
 ## Scope
 

@@ -32,6 +32,7 @@ Every document includes how to reproduce the measurement.
 | [`analysis/06-herramientas.md`](analysis/06-herramientas.md) | Verdict per tool (REA, PS2Recomp, Ghidra, PCSX2) |
 | [`analysis/07-runtime-nativo.md`](analysis/07-runtime-nativo.md) | Native runtime: build, patches, measurement and reproduction |
 | [`analysis/09-audio-spu2.md`](analysis/09-audio-spu2.md) | SPU2 audio: missing effects (issue #16), capture and analysis |
+| [`analysis/10-validacion.md`](analysis/10-validacion.md) | Runtime/game validation: unit tests, `.psu` save import, Load Game flow and scenario runner |
 
 ## Formats
 

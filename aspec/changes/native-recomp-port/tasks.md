@@ -6,6 +6,13 @@
 > **Revisión 2 (2026-11-03)**: la Fase 0 se completó con PS2Recomp, pero el juego
 > seguía sin imagen. Se cambió la base a `ps2-native-recomp` y se reescribieron las
 > fases 1–3. Ver `proposal.md` (Revisión 2) y `docs/analysis/07-runtime-nativo.md`.
+>
+> **Revisión 3 (2026-12-24)**: el trabajo pendiente se repartió entre changes con gate
+> propio para no duplicar pruebas ni mediciones: input/misiones/guardado →
+> `gameplay-validation`; audio → `audio-spu2-sfx`; FOV/HUD/escalado →
+> `graphics-upscale-widescreen`; AOT/descriptores/targets → `vita-native-port` y
+> `handheld-portmaster`; harness y métricas → `runtime-validation`. Este change conserva
+> el histórico del pipeline; las tareas abiertas apuntan al change que las ejecuta.
 
 ## Fase 0 — Toolchain y build reproducible
 
@@ -44,7 +51,8 @@
 - [x] Menú principal (`THE SWORD OF ETHERIA — Story Mode / Start New`).
 - [x] Cutscene inicial: escena 3D, retrato y diálogo, ~33 fps.
 - [x] Captura reproducible de la ventana (`scripts/capture-window.ps1`).
-- [ ] Savestates/`play.py` para no repetir el arranque en cada corrida.
+- [ ] Savestates/`play.py` para no repetir el arranque en cada corrida →
+      `runtime-validation` Fase 3 (el runtime ya soporta `--load-state`/`--save-state`).
 
 **Gate**: frame presentado con el menú real. ✅
 
@@ -53,34 +61,53 @@
 - [x] Entrar al gameplay: la corrida atraviesa la cutscene y llega a la escena 3D de
       combate con el tutorial `Tap ⬜ for combo attack` (~48 fps).
 - [x] Guardar estados con `--save-state` para retomar sin repetir la cutscene.
-- [ ] Verificar input de combate (cuadrado), cámara y colisiones.
-- [ ] Confirmar que la misión se completa y termina.
-- [ ] Medir el tick y corregir el timing.
+- [ ] Verificar input de combate (cuadrado), cámara y colisiones → `gameplay-validation`
+      Fase 1.
+- [ ] Confirmar que la misión se completa y termina → `gameplay-validation` Fases 0–2
+      (con save 100 % y guardado real).
+- [ ] Medir el tick y corregir el timing → `gameplay-validation` Fase 1.
+- [ ] Registrar el resto de overlays `MWo` de misión → `vita-native-port` /
+      `handheld-portmaster` Fase 1 (paquete AOT) y `runtime-validation`.
 
-**Gate**: una misión jugable de punta a punta (aunque sea sin audio).
+**Gate**: una misión jugable de punta a punta (aunque sea sin audio). ⏳ se valida en
+`gameplay-validation`.
 
 ## Fase 4 — Backends portables
 
-- [ ] Definir interfaces de backend: render, audio, input, filesystem y tiempo.
-- [ ] Implementar el backend de escritorio y un backend nulo/headless.
-- [ ] Quitar rutas y decisiones hardcodeadas; configurar el ISO por archivo de config.
-- [ ] Compilar en Windows y Linux; agregar CI de build.
-- [ ] Gate de portabilidad: mismo binario lógico y mismos logs en ambos.
+- [ ] Definir interfaces de backend: render, audio, input, filesystem y tiempo →
+      `native-runtime` spec; estado real en `runtime-validation`/`handheld-portmaster`.
+- [ ] Implementar el backend de escritorio y un backend nulo/headless →
+      `runtime-validation` (headless ya usado por `play.py`).
+- [ ] Quitar rutas y decisiones hardcodeadas; configurar el ISO por archivo de config →
+      `handheld-portmaster` Fase 2 (handheld) y `vita-native-port` Fase 2.
+- [ ] Compilar en Windows y Linux; agregar CI de build → `runtime-validation` Fase 5;
+      cross-build ARM64 en `handheld-portmaster` Fase 0/4.
+- [ ] Gate de portabilidad: mismo binario lógico y mismos logs en ambos →
+      `runtime-validation` Fase 3.
 
-**Gate**: el core compila y corre sin conocer la plataforma.
+**Gate**: el core compila y corre sin conocer la plataforma. ⏳ repartido en
+`vita-native-port`/`handheld-portmaster`.
 
 ## Fase 5 — Target de consola
 
-- [ ] Elegir 1–2 targets por toolchain disponible y viabilidad legal (no asumir SDKs).
-- [ ] Portar el backend de render/audio/input al target.
-- [ ] Empaquetar y probar boot + menú + misión.
-- [ ] Documentar limitaciones y requisitos legales.
+- [ ] Elegir 1–2 targets por toolchain disponible y viabilidad legal (no asumir SDKs) →
+      PS Vita en `vita-native-port`; handheld ARM64/PortMaster en `handheld-portmaster`.
+- [ ] Portar el backend de render/audio/input al target → los dos changes anteriores.
+- [ ] Empaquetar y probar boot + menú + misión → los dos changes anteriores.
+- [ ] Documentar limitaciones y requisitos legales → los dos changes anteriores.
 
-**Gate**: el juego arranca, muestra el menú y corre una misión en el target.
+**Gate**: el juego arranca, muestra el menú y corre una misión en el target. ⏳
+repartido.
 
 ## Fase 6 — Release y CI
 
-- [ ] Release reproducible por tag, con validación MD5 del ISO del usuario.
-- [ ] Sin contenido del juego en el repo ni en los artefactos.
-- [ ] Documentar plataformas, rendimiento y deuda (matching, audio, cinemáticas).
-- [ ] Cerrar el change.
+- [ ] Release reproducible por tag, con validación MD5 del ISO del usuario → `release.yml`
+      ya empaqueta v0.1.x; falta la validación MD5 registrada en el pipeline.
+- [ ] Sin contenido del juego en el repo ni en los artefactos → guard en `launcher.yml`
+      (`no-game-content`) y revisión en cada change de port.
+- [ ] Documentar plataformas, rendimiento y deuda (matching, audio, cinemáticas) →
+      `docs/STATUS.md`/`docs/status/port_status.json` (ver contradicciones viejas en
+      `audio-spu2-sfx` Fase 4).
+- [ ] Cerrar el change → cuando los changes derivados cierren sus gates respectivos.
+
+**Gate**: release reproducible, estado publicado sin contradicciones y change cerrado.
