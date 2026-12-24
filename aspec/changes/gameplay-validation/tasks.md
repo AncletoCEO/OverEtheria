@@ -32,6 +32,10 @@ La selección de misión/mapa y las misiones posteriores quedan para Fase 1–2.
       `work/input-test`): cuadrado ataca, `lx` mueve y `rx`/`ry` giran la cámara; falta
       repetirlo en la misión inicial/tutorial.
 - [ ] Verificar colisiones y pausa (start), y el cambio de estado observable en el log.
+      Avance: pausa y reanudación verificadas en `state-play.state` (start en 20050 →
+      menú PAUSA; cross en 20200 → vuelve al combate; HUD 1:52→1:57 en 450 frames con
+      ~150 en pausa, coherente con 50 Hz); faltan colisiones y el estado en el log
+      (`work/pause-test.json`, `work/pause-resume.json`, `10-validacion.md`).
 - [ ] Medir el tick del juego (frames/segundo emulados y fps reales) y compararlo con
       50/60 Hz; documentar el método.
 - [ ] Repetir el recorrido con el savestate de misión y con el save 100 % en al menos una

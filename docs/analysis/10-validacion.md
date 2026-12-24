@@ -222,6 +222,26 @@ python tools/ps2-native-recomp/scripts/replay.py C:\repos\etheria\work\gameplay-
 Resultado: `[replay] same to the end: frames 19900 to 21200, 87 checkpoints all equal` →
 **RESULT: same to the end** (exit 0). Queda habilitado el gate de regresión por replay.
 
+### Pausa y reanudación
+
+Desde `state-play.state` (19900) en headless:
+
+```powershell
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-play.state --frames 20200 --press 20050:start:8 `
+  --frame-at 20100 --frame-at 20180 --frames-dir work\pause-test --frame-every 0 `
+  --log work\pause-test.log --out work\pause-test.json
+```
+
+- `start` en 20050: aparece el menú **PAUSA** (`Volver al juego` seleccionado,
+  `Reintentar toda la etapa`, `Volver pant. título`; capturas 20100/20180, **PASS**).
+- `start` en 20050 y `cross` en 20200 (`--frames 20400`, `work\pause-resume.json`,
+  **PASS**): al frame 20350 vuelve al combate con HUD.
+- Reloj: `TIEMPO` pasa de `00:01:52` (19900) a `00:01:57` (20350): 450 frames a 50 Hz
+  = 9 s emulados, de los cuales ~150 frames estuvieron en pausa (~3 s); el avance de 5 s
+  es coherente con el tick de 50 Hz y el reloj congelado durante la pausa. (Falta una
+  medición directa del tick y las colisiones.)
+
 ### Métricas de audio (`wavcheck.py`)
 
 El Python del sistema tiene numpy (`2.5.5`); el embebido no. Con los WAV locales de
