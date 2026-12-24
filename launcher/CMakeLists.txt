@@ -11,8 +11,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
-# SDL2: reuse the copy the recomp runtime already downloaded, else fetch the source.
-list(APPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../tools/ps2-native-recomp/third_party/sdl2")
+# SDL2: on Windows reuse the copy the recomp runtime already downloaded (Windows libs),
+# else use the system SDL2 or fetch the source.
+if(WIN32)
+    list(APPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../tools/ps2-native-recomp/third_party/sdl2")
+endif()
 # SDL2's config adds -mwindows on its own; the subsystem is chosen below per target.
 set(SDL2_NO_MWINDOWS ON)
 find_package(SDL2 QUIET)

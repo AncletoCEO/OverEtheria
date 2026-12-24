@@ -26,9 +26,12 @@
       `0.1.10`) y `release.yml` lo fija desde el tag (`dev` fuera de tags), conservando
       dígitos por defecto para el smoke de `launcher.yml`; verificado con
       `-DOE_VERSION=0.1.11-test` → `OverEtheria launcher 0.1.11-test`.
-- [ ] Verificar el AppImage en Linux limpio (FUSE o `--appimage-extract-and-run`), con
-      `--version` y `--print-paths`; comprobar que los datos van a una carpeta escribible
-      y no al montaje de solo lectura.
+- [x] Verificar el AppImage en Linux limpio (WSL Ubuntu 24.04): corregido SDL2 de
+      Windows en `CMAKE_PREFIX_PATH` (ahora `if(WIN32)`); build con FetchContent SDL2
+      2.32.10 y `package-linux.sh` → `OverEtheria-0.1.11-test-linux-x86_64.AppImage`
+      (2.247.160 B, 0 contenido del juego); `--version` → `0.1.11-test`, `--print-paths`
+      y `--check-iso` PAL OK; en AppDir de solo lectura `--data-dir` cae en
+      `~/.local/share/OverEtheria` (ver `10-validacion.md`).
 - [ ] Incluir README y notas de release con requisitos (ISO + toolchain) en el paquete y
       verificar que `scripts/prepare-game.*` escriben `[progress]` en vivo.
 - [ ] Verificar el flujo completo de una instalación limpia: validar ISO → preparar →

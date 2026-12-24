@@ -433,6 +433,29 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 `OverEtheria launcher 0.1.11-test`. El default con dígitos mantiene el regex del smoke de
 `launcher.yml`.
 
+**AppImage en Linux limpio (WSL Ubuntu 24.04)**
+
+- Bug corregido en `launcher/CMakeLists.txt`: el SDL2 de
+  `tools/ps2-native-recomp/third_party/sdl2` (binarios Windows) se añadía siempre a
+  `CMAKE_PREFIX_PATH`, así que en Linux el enlazado pedía `-ldinput8`/`-luser32`; ahora
+  sólo se añade `if(WIN32)`. En Linux se usa SDL2 del sistema o FetchContent
+  (`SDL2 2.32.10`, porque la imagen no tiene `libsdl2-dev`).
+- `cmake -S launcher -B /home/linux/oe-build2 -G Ninja -DCMAKE_BUILD_TYPE=Release
+  -DOE_VERSION=0.1.11-test`, build y `scripts/package-linux.sh ... 0.1.11-test`
+  producen `OverEtheria-0.1.11-test-linux-x86_64.AppImage` (2.247.160 B; AppDir con
+  `usr/bin/overetheria-launcher`, README/LAUNCHER, `libSDL2-2.0.so.0`, scripts y
+  patches; **0** archivos de contenido del juego).
+- Copiado a una carpeta limpia y ejecutado con `APPIMAGE_EXTRACT_AND_RUN=1`:
+  - `--version` → `OverEtheria launcher 0.1.11-test`
+  - `--data-dir` → `…/usr/bin/data` (directorio temporal escribible de la extracción)
+  - `--print-paths` → `game`, `exe`, `elf`, `assets` y `memcard` bajo ese data dir
+  - `--check-iso "Sword of Etheria.iso"` → `ok Sword of Etheria (PAL) recognized.`
+- Caso de **solo lectura**: AppImage extraído (`--appimage-extract`), AppDir con
+  `chmod -R a-w`, ejecutado con `HOME=/home/linux/oe-ro-home`:
+  `--data-dir` → `/home/linux/oe-ro-home/.local/share/OverEtheria` (no escribe en el
+  montaje) y `--version` sigue siendo `0.1.11-test`. Scripts de prueba en
+  `work/check-appimage*.sh` (ignorados).
+
 ## Pendiente
 
 - Investigar la causa raíz del cuelgue del headless single-thread (el workaround
