@@ -268,6 +268,51 @@ python scripts/generate-status.py --check   # verifica (CI: job verify de pages.
 
 Reporte técnico: [`docs/STATUS.md`](../STATUS.md).
 
+## Línea base de video (issue #21, 2026-12-24)
+
+Medición desde `work/state-play.state` (frame 19900, combate del Prólogo con HUD) para
+`graphics-upscale-widescreen` Fase 0.
+
+**Cómo aplica hoy el launcher y el runtime**
+
+- `launcher/src/platform.cpp` pasa `PS2_SCALE=<scale>` (1–3, `config.cpp` lo acota) y
+  `--widescreen` si está marcado; la UI indica «For now widescreen stretches the image;
+  Hor+ is planned».
+- `host/window.cpp`: crea ventana de 960×720 (4:3) o 1280×720 (16:9) y fija
+  `SDL_RenderSetLogicalSize(w, w*3/4)` o `w*9/16`; `runtime/src/gs/gpu/gpu.cpp` usa
+  `aspect = 16/9` o `4/3`; `runtime/src/kernel.cpp` avisa al juego 16:9 vía OSD config.
+- En captura headless (`--frames-dir`) los frames son **idénticos** con y sin
+  `--widescreen`: `frame_19980`, `frame_20100` y `frame_20180` dan 512×447, `nonblack=1.000`
+  y la misma media RGB en `work/video-43/` y `work/video-169/`. El framebuffer del juego
+  no cambia (píxeles PS2 no cuadrados; 512×448); no hay FOV nuevo, sólo estiramiento en
+  la presentación.
+
+**Capturas de ventana** (`--load-state state-play --frames 21500 --window` [±
+`--widescreen`], `scripts/capture-window.ps1` a los 14 s; imágenes en `work/video-win/`,
+no versionadas):
+
+| | 4:3 (`win43.png`) | 16:9 (`win169.png`) |
+|---|---|---|
+| Captura (con título/bordes) | 976×759 | 1296×759 |
+| Cliente | 960×720 (1,333) | 1280×720 (1,778) |
+| Título: fps / CPU / GPU / RAM | 39,3 fps / 117 % / 1 % / 585 MB | 38,8 fps / 98 % / 0 % / 604 MB |
+| Audio | 55 ms, stretched ×1,8 | 76 ms, stretched ×1,6 |
+| Icono circular del HUD (`x 0`) | 27×18 px, proporción 1,50 | 35×18 px, proporción 1,94 |
+
+El icono de la moneda gana **+29,6 % de ancho con la misma altura** (35/27; la ventana
+gana 1,333): el HUD se estira con la escena. `scripts/video-metrics.py` reproduce las
+medidas:
+
+```powershell
+tools\python\python.exe scripts\video-metrics.py work\video-win\win43.png work\video-win\win169.png `
+  --yellow-bbox 30,140,220,240 --json work\video-win\metrics.json --compare
+tools\python\python.exe scripts\video-metrics.py work\video-43\frame_20100.ppm work\video-169\frame_20100.ppm --compare
+```
+
+Pendiente de la línea base: captura de un FMV `.PSS` y de una escena con objetos
+circulares geométricos (la moneda del HUD ya cuantifica el estiramiento); guardar JSON de
+fps por escena junto a las capturas.
+
 ## Pendiente
 
 - Reportar al upstream los parches 1–4 (son genéricos: ventana sin `PT_LOAD`,

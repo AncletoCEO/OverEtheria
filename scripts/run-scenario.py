@@ -8,7 +8,8 @@
 
 The same options can be given in a JSON file with --scenario (keys: game, program,
 disc, exe, memcard, load_state, save_state {"frame", "file"}, frames, rtc, presses,
-axes, frame_ats, frames_dir, frame_every, window, require, forbid, min_fps, timeout).
+axes, frame_ats, frames_dir, frame_every, window, widescreen, env, require, forbid,
+min_fps, timeout).
 
 A scenario PASSES when ps2run exits 0, the log has no `missing code` and no unexpected
 `[ee] halted:` (frame limit reached / memory card test are expected), the run reached
@@ -86,6 +87,8 @@ def build_command(args, exe, clone, program, disc):
         cmd += ["--frames", str(args["frames"])]
     if args.get("window"):
         cmd += ["--window"]
+    if args.get("widescreen"):
+        cmd += ["--widescreen"]
     return cmd
 
 
@@ -105,11 +108,16 @@ def run_scenario(options):
 
     log_path = Path(options["log"]) if options.get("log") else (ROOT / "work" / "scenario.log")
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    run_env = dict(os.environ)
+    for item in options.get("env") or []:
+        key, _, value = str(item).partition("=")
+        if key:
+            run_env[key] = value
     started = time.time()
     with open(log_path, "wb") as log:
         try:
             done = subprocess.run(cmd, cwd=clone, stdout=log, stderr=subprocess.STDOUT,
-                                  timeout=options.get("timeout", 1800))
+                                  timeout=options.get("timeout", 1800), env=run_env)
             code = done.returncode
         except subprocess.TimeoutExpired:
             code = None
@@ -198,6 +206,8 @@ def main(argv=None):
     parser.add_argument("--frames-dir", help="folder for captured frames")
     parser.add_argument("--frame-every", type=int, default=300, help="capture every N frames (default 300)")
     parser.add_argument("--window", action="store_true", help="run with the window (default headless)")
+    parser.add_argument("--widescreen", action="store_true", help="pass --widescreen (16:9 mode)")
+    parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="environment variable for the run (repeatable)")
     parser.add_argument("--require", action="append", default=[], help="regex that must appear in the log (repeatable)")
     parser.add_argument("--forbid", action="append", default=[], help="regex that must not appear (repeatable)")
     parser.add_argument("--min-fps", type=float, help="fail if the average frames/second is below this")
@@ -223,6 +233,10 @@ def main(argv=None):
         options["frame_every"] = raw.frame_every
     if raw.window:
         options["window"] = True
+    if raw.widescreen:
+        options["widescreen"] = True
+    if raw.env:
+        options["env"] = raw.env
     if raw.require:
         options["require"] = raw.require
     if raw.forbid:

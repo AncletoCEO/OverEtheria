@@ -15,11 +15,17 @@
       `runtime-validation` Fase 1).
 - [ ] Medir el estado actual con capturas deterministas 4:3 y 16:9 (estirado) de la misma
       escena/savestate: fps, resolución de ventana y métricas (proporción de círculos,
-      HUD, píxeles no vacíos) en JSON.
-- [ ] Confirmar en código y log cómo aplica hoy el launcher `--widescreen` y `PS2_SCALE`
-      en el runtime.
-- [ ] Documentar la línea base en `docs/analysis/07-runtime-nativo.md` (o doc de video)
-      con el comando exacto y las métricas.
+      HUD, píxeles no vacíos) en JSON. Avance: capturas de ventana 4:3 (976×759) y 16:9
+      (1296×759) desde `state-play.state` con `work/video-win/win43.png` y `win169.png`;
+      fps 39,3/38,8 en la barra de título; icono circular del HUD 27×18 (ratio 1,50) vs
+      35×18 (ratio 1,94) medido con `scripts/video-metrics.py`; faltan FMV `.PSS` y
+      objetos circulares geométricos.
+- [x] Confirmar en código y log cómo aplica hoy el launcher `--widescreen` y `PS2_SCALE`
+      en el runtime: launcher pasa `--widescreen` y `PS2_SCALE` (1–3); ventana 960×720 vs
+      1280×720; `PS2_SCALE` hasta 3×; los frames headless son idénticos con/sin
+      `--widescreen` (sólo estiramiento en presentación; sin FOV nuevo).
+- [x] Documentar la línea base en `docs/analysis/07-runtime-nativo.md` (o doc de video)
+      con el comando exacto y las métricas (`§Línea base de video`, `video-metrics.py`).
 
 **Gate**: capturas 4:3/16:9 de la misma escena desde savestate, con fps/resolución y
 métricas JSON archibadas fuera de git.
