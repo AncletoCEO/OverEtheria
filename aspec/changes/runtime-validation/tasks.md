@@ -23,7 +23,11 @@
 - [x] Ampliar el subconjunto con `cpu-ee-fpu-arithmetic` (293/293 líneas, 35,0 s),
       `cpu-ee-muldiv` (498/498, 30,9 s), `dma-dmac-tagintr` (10/10, 28,9 s) y
       `memory-ee-default` (13/13, 26,6 s): 6 de 55 tests en PASS, 0 DIFF/HANG/FAIL
-      (208 s acumulados); quedan 49 suites pendientes.
+      (208 s acumulados).
+- [x] Correr las 8 suites `kernel-ee-thread-*` (`delete`, `exit`, `resume`, `sleep`,
+      `stat`, `suspend`, `terminate`, `wakeup`): todas **PASS** (4–23 líneas, 0 frames,
+      22,5–24,9 s; 187,8 s acumulados); en total 14 de 55 tests PASS, 0 DIFF/HANG/FAIL
+      (397 s); quedan 41 suites pendientes.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅

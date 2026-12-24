@@ -119,11 +119,16 @@ Resultado de la corrida base (2026-12-24):
 - `cpu/ee/muldiv`: **PASS**, 498/498 líneas, 53 frames, 30,9 s.
 - `dma/dmac/tagintr`: **PASS**, 10/10 líneas, 0 frames, 28,9 s.
 - `memory/ee/default`: **PASS**, 13/13 líneas, 0 frames, 26,6 s.
-- Resultado acumulado de los seis (`--summary` reconstruido desde los `result.json`):
-  **6 PASS, 0 DIFF, 0 HANG, 0 FAIL** (208 s de suma; 6 de 55 tests ejecutados).
-  `cpu-ee_fpu-arithmetic`, `cpu-ee-muldiv`, `dma-dmac-tagintr` y `memory-ee-default`
-  se corrieron el 2026-12-24 con el mismo comando (`--jobs 1 --timeout 420`), sin
-  syscalls/warnings/iop_missing; 49 tests quedan sin correr.
+- `kernel/ee/thread/*` (8 suites: `delete` 21/21, `exit` 11/11, `resume` 17/17,
+  `sleep` 4/4, `stat` 23/23, `suspend` 18/18, `terminate` 20/20, `wakeup` 18/18):
+  **8 PASS**, 0 frames cada una, 187,8 s en total (22,5–24,9 s cada una); sin
+  syscalls/warnings/iop_missing. Las APIs básicas de hilos del EE responden bien; no
+  explican por sí solas el cuelgue headless single-thread (que necesita frames).
+- Resultado acumulado de los catorce (`--summary` reconstruido desde los `result.json`):
+  **14 PASS, 0 DIFF, 0 HANG, 0 FAIL** (397 s de suma; 14 de 55 tests ejecutados).
+  `cpu-ee_fpu-arithmetic`, `cpu-ee-muldiv`, `dma-dmac-tagintr`, `memory-ee-default` y
+  `kernel-ee-thread-*` se corrieron el 2026-12-24 con el mismo comando (`--jobs 1
+  --timeout 420`), sin syscalls/warnings/iop_missing; quedan 41 tests sin correr.
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -480,8 +485,8 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   Galerías; quedan recorrer las galerías, los capítulos 3+, el tick directo y las
   colisiones.
 - Ampliar la corrida de `ps2autotests` (resto del subconjunto `dma-*`, `cpu-ee_fpu-*`,
-  resto de `cpu-ee_*`, `vu-lower-*`, `kernel-ee-thread-*`) y registrar la tabla
-  completa; actualmente 6 de 55 PASS (`alu`, `muldiv`, `fpu-arithmetic`, `cpcond`,
-  `tagintr`, `memory-ee-default`).
+  resto de `cpu-ee_*`, `vu-lower-*`, `kernel-ee-interrupt-*`) y registrar la tabla
+  completa; actualmente 14 de 55 PASS (`alu`, `muldiv`, `fpu-arithmetic`, `cpcond`,
+  `tagintr`, `memory-ee-default` y los 8 `kernel-ee-thread-*`).
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
 - Revisar en CI el workflow `runtime.yml` una vez subido.
