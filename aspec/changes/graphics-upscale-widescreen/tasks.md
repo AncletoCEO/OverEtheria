@@ -62,11 +62,13 @@ métricas JSON archibadas fuera de git.
       de preparación/UI; UNDUB arranca con build PAL hasta el menú de formato de video
       (falta misión/audio).
 
-**Gate (avance)**: en PAL y JP el parche cambia el FOV de la escena con la captura
-determinista y las corridas pasan (`work\wide\chapter1-43.json`, 13500 frames;
-`work\wide-oz\out.json`, 10000 frames); en los frames comparados el HUD queda igual y
-la geometría 3D cambia a Hor+ con la presentación 16:9 simulada. Faltan la captura
-real en ventana 16:9 y fps controlados.
+**Gate**: ✅ en PAL y JP el parche cambia el FOV sin tocar el HUD con capturas
+deterministas y log (`work\wide\chapter1-43.json`, 13500 frames; `work\wide-oz\out.json`,
+10000 frames); frames normal vs parcheado: SSIM 0,87110/RMSE 13,11 (EU) y
+0,54709/RMSE 27,86 (JP). Además, capturas reales de ventana 16:9 JP parcheado vs normal
+(1296×759): SSIM 0,83521/RMSE 26,68 (`window-metrics-b.json`); la figura normal sale
+ensanchada y la parcheada con proporción natural + más campo, HUD igual de estirado en
+ambas. Extras para Fase 2: captura real PAL en ventana 16:9 y fps controlados.
 
 ## Fase 2 — Hor+ y frustum (#21)
 

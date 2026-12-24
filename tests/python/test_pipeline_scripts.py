@@ -189,6 +189,22 @@ class RunScenarioTest(unittest.TestCase):
         self.assertIn("--pal", pal)
         self.assertNotIn("--ntsc", pal)
 
+    def test_cli_patches_and_toggles_reach_options(self):
+        import contextlib
+        import io
+        captured = {}
+        original = self.mod.run_scenario
+        self.mod.run_scenario = lambda options: captured.update(options) or {"status": "PASS"}
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = self.mod.main(["--frames", "1", "--patches", "p.txt", "--toggles", "t.txt", "--widescreen"])
+        finally:
+            self.mod.run_scenario = original
+        self.assertEqual(code, 0)
+        self.assertEqual(captured.get("patches"), "p.txt")
+        self.assertEqual(captured.get("toggles"), "t.txt")
+        self.assertTrue(captured.get("widescreen"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -251,6 +251,10 @@ def main(argv=None):
         options["ntsc"] = True
     if raw.pal:
         options["pal"] = True
+    if raw.patches:
+        options["patches"] = raw.patches
+    if raw.toggles:
+        options["toggles"] = raw.toggles
     if raw.env:
         options["env"] = raw.env
     if raw.require:

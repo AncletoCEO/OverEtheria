@@ -211,8 +211,16 @@ Notas de la versión japonesa:
   HUD/tutorial idénticos, geometría 3D con FOV ampliado y compresión X interna. Con
   presentación 16:9 simulada (795×447): SSIM 0,54235/RMSE 28,00; la figura recupera
   proporciones y entra más campo lateral, mientras HUD/tutorial siguen estirados
-  (Fase 3). El runner JP parcheado quedó en `work\wide-oz\ps2run-oz-wide.exe`; se
-  restauró el `ps2run.exe` JP normal (hash igual al respaldo) y `generated/oz` normal.
+  (Fase 3). **Capturas reales de ventana 16:9** (1296×759, misma escena estática,
+  `work\wide-oz\`): parcheado `window169.png` (barra: 55,0 fps, CPU 170 %, GPU 0 %,
+  RAM 578 MB, audio 89 ms) vs normal `window169-normal-b.png` (39,7 fps, CPU 120 %,
+  GPU 0 %, RAM 583 MB, audio 73 ms, barra `stretched x1.5`); SSIM **0,83521**, RMSE
+  **26,68**, dHash 19, aHash 4 (`window-metrics-b.json`). En la ventana normal la
+  figura se ve ensanchada; en la parcheada tiene proporción natural y se ve más campo
+  lateral, con el HUD/tutorial igual de estirado en ambas. La corrida normal también
+  llegó a 10000 frames sin `missing code`. El runner JP parcheado quedó en
+  `work\wide-oz\ps2run-oz-wide.exe`; se restauró el `ps2run.exe` JP normal (hash igual
+  al respaldo) y `generated/oz` normal.
 - El registro del menú se automatiza con `scripts/register-overlay.py`, que saca
   `menu.bin` de `OL.BIN`, escribe la imagen completa y una imagen por cada dirección de
   `_static_init`, y emite las entradas del rango de texto. `_static_init` es una **tabla
