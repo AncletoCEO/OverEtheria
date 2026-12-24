@@ -90,8 +90,10 @@ sin fix, en menos de 60 s y sin contenido del juego. ✅ (`ps2spu2test` 0 fallos
 - [x] Validaciones automáticas por log/estado: sin `missing code`, sin `[ee] halted`
       inesperado, frames alcanzados y patrones de tarjeta/lecturas; resultados a JSON.
       (Métricas de frame/fps mínimos: parcial.)
-- [ ] Adoptar `--record` + `replay.py`: grabar una sesión real por hito y reproducirla
-      headless comparando checkpoints (exit 0 como gate).
+- [x] Adoptar `--record` + `replay.py`: grabada una sesión de gameplay desde
+      `state-play.state` (cuadrado, movimiento y cámara, 19900→21200) y reproducida
+      headless con `replay.py`: 87/87 checkpoints iguales, exit 0 (`RESULT: same to the
+      end`, ver `10-validacion.md`).
 - [ ] Dejar `scripts/play-sword.ps1` y `capture-window.ps1` como wrappers o utilidades
       manuales documentadas sobre el harness.
 

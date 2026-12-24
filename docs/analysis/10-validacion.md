@@ -181,6 +181,28 @@ transición (`5750`, durante `cross`) quedó inservible: la corrida que lo carg�
 cutscene hasta ~6500 y luego giró en falso sin avanzar frames. Se eliminó; los estados
 estables se guardan lejos de un pulso (p. ej., 40–50 frames después).
 
+### Input de combate, cámara y replay
+
+Corrida con `--window` desde `state-play.state` (19900), `--record`
+`work/gameplay-record.inputs`, 21200 frames:
+
+- `square` en 20050/20120/20190: combo visible (pose de ataque en el frame 20200).
+- `lx` 255 en 20300 / 0 en 20500: movimiento lateral del personaje (frame 20400).
+- `rx` 255 en 20650 / `ry` 0 en 20850: la cámara gira y encuadra desde otro ángulo
+  (frames 20800 y 21000).
+- Grabación: `work/gameplay-record.inputs` (2325 B) con su copia de tarjeta
+  `gameplay-record.inputs.ps2`; cabecera `start state state-play.state frame 19900`.
+
+Reproducción headless (el gameplay headless no se cuelga; el colgado es de la cutscene):
+
+```bash
+python tools/ps2-native-recomp/scripts/replay.py C:\repos\etheria\work\gameplay-record.inputs \
+  --state C:\repos\etheria\work\state-play.state --game sword --log C:\repos\etheria\work\replay.log
+```
+
+Resultado: `[replay] same to the end: frames 19900 to 21200, 87 checkpoints all equal` →
+**RESULT: same to the end** (exit 0). Queda habilitado el gate de regresión por replay.
+
 ## Hallazgo: colgado en modo headless durante la cutscene
 
 La misma partida desde `state-modes.state`:
@@ -226,9 +248,8 @@ escenarios con ISO/save quedan como opt-in local documentados acá.
 ## Pendiente
 
 - Investigar el colgado headless de la cutscene (arriba).
-- Selección de misión/mapa y misiones posteriores al Prólogo (no exploradas); probar
-  combate con cuadrado, cámara con stick y colisiones desde `state-play.state`.
-- Grabar una sesión con `--record` y reproducirla con `replay.py` (gate de regresión).
+- Selección de misión/mapa y misiones posteriores al Prólogo (no exploradas); repetir
+  cuadrado/cámara/colisiones en la misión inicial y medir el tick.
 - Correr un subconjunto de `ps2autotests` (p. ej. `cpu-ee-alu`, `dma-*`) y registrar
   PASS/DIFF/HANG/FAIL.
 - Tests para `extract-disc.py` (fixture ISO 9660 sintético).

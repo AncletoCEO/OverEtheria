@@ -27,7 +27,10 @@ La selección de misión/mapa y las misiones posteriores quedan para Fase 1–2.
 ## Fase 1 — Combatir y moverse
 
 - [ ] Probar cuadrado (combo), cámara (stick derecho) y movimiento (stick izquierdo) en la
-      misión inicial, con pulsos por frame y capturas deterministas de cada estado.
+      misión inicial, con capturas deterministas de cada estado. Avance: verificado en el
+      combate del Prólogo desde `state-play.state` (frames 20000–21150,
+      `work/input-test`): cuadrado ataca, `lx` mueve y `rx`/`ry` giran la cámara; falta
+      repetirlo en la misión inicial/tutorial.
 - [ ] Verificar colisiones y pausa (start), y el cambio de estado observable en el log.
 - [ ] Medir el tick del juego (frames/segundo emulados y fps reales) y compararlo con
       50/60 Hz; documentar el método.
