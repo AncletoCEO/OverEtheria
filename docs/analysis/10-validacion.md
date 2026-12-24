@@ -222,6 +222,47 @@ python tools/ps2-native-recomp/scripts/replay.py C:\repos\etheria\work\gameplay-
 Resultado: `[replay] same to the end: frames 19900 to 21200, 87 checkpoints all equal` →
 **RESULT: same to the end** (exit 0). Queda habilitado el gate de regresión por replay.
 
+### Menú de modos y selección de etapa (save 100 %)
+
+Desde `state-modes.state` (5350) en headless:
+
+- `down` en 5450 y `cross` en 5700 entra a **Modo Bonific.** (`work/mode-bonus.json`
+  **PASS**): submenú `Selecc. etapa / Objetos / Equipo / Opciones / Guardar / Volver`, con
+  moneda 6.872.844, 20 objetos y Fiel/Galumn/Almira a Nv. PS 8 / Nv. at. 8 (frame 6300).
+- `cross` en 6300 entra a **Selecc. etapa** (`work/stage-select.json` **PASS**): tarjetas
+  de capítulos con récord y tiempo (Cap. 1 `Despertar` 0:00:39, Cap. 2
+  `Espada de la rebelión` 0:05:00, Cap. 3 `Tierra sagrada` 0:09:36, Cap. 4
+  `El líder de los Enviados` 0:08:57, …; frame 7100). Savestate estable
+  `work/state-stages.state` en el frame 7300 (`work/stage-state.json` **PASS**).
+- `down` en 7500 y `cross` en 7700 sobre Capítulo 2 abre el selector de nivel
+  (`Sel. niv.: Fácil / Normal / Difícil`; frames 7800 y 8900, `work\chapter2.json`
+  **PASS**). `cross` en 8000 confirma `Normal` y abre la **selección de personaje** en
+  dos pasos (`Jugador: Fiel` → `Aliados: Galumn` → `OK`; frames 8200/10000,
+  `work\chapter2b.json`/`chapter2c.json` **PASS**, 12000 frames). `cross` en 8800 (Fiel),
+  9600 (Galumn) y 10400 (OK) inicia el capítulo (`work\chapter2d.json` **PASS**,
+  15500 frames, 26,57 fps promedio con ventana):
+  - al frame 10618 el juego pide código en `0x0015E000`; `[ee-live]` traduce y enlaza en
+    vivo el módulo nuevo (114 entry points, 3.800 punteros, 76.096 instrucciones,
+    33 archivos, 10,1 s) y compila 2 programas VU (`[vu-live]`, 8,2 s) sin `missing code`;
+  - al frame 12000 ya está en la **misión del Capítulo 2**: campo abierto, Fiel con
+    espada, perro aliado, HUD `TIEMPO 00:00:07`, barras y etiqueta «Misión»;
+  - `state-chapter2.state` guardado en el frame 13000 (`work\chapter2-state.json`
+    **PASS**, 13100 frames, 32,86 fps) y las ventanas/overlays en vivo quedan cacheados en
+    `games/sword/ee-live` y `vu1-live`.
+- `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**:
+  tras el logo (`work/mode-side`), el runtime se detiene en el frame 6001 con
+  **`missing code at 0x001546C0 (ra 0x0050F7BC)`**; el escenario sale **FAIL** y demuestra
+  que el harness detecta faltantes reales. En el build actual sí existen la entrada
+  (`00154000_95593833:6c0` en `entries.txt`) y el unit generado
+  (`m_00154000_95593833_unit_0000.cpp` contiene `L_001546C0`), así que el material
+  faltante no es esa traducción: el flujo probablemente carga en `0x154000` otro módulo
+  cuya imagen/CRC no coincide (a verificar con un dump `MWo3` en el halt) o entra antes
+  de que el overlay esté activo. (La pantalla de 5700 muestra además `Aventura de
+  Dorothy` y `Galerías`.)
+
+Pendiente: completar capítulos / entrar a otras etapas desde `state-stages.state`;
+identificar el módulo real que carga Aventura de secuaces y registrarlo.
+
 ### Pausa y reanudación
 
 Desde `state-play.state` (19900) en headless:
@@ -363,8 +404,10 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 
 - Investigar la causa raíz del cuelgue del headless single-thread (el workaround
   `PS2_THREADS=1`/`--window` ya está medido).
-- Selección de misión/mapa y misiones posteriores al Prólogo (no exploradas); repetir
-  cuadrado/cámara/colisiones en la misión inicial y medir el tick.
+- Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
+  probado Capítulo 2 hasta la misión (`state-chapter2.state`). Quedan los otros capítulos,
+  el tick directo y las colisiones.
+- Investigar `missing code at 0x001546C0` de Aventura de secuaces (ver arriba).
 - Ampliar la corrida de `ps2autotests` (resto del subconjunto `dma-*`, `cpu-ee_fpu-*`,
   `vu-lower-*`) y registrar la tabla completa.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).

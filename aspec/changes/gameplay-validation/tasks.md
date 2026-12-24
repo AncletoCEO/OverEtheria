@@ -14,15 +14,21 @@
       principio — 36:02`, seleccionarlo y comprobar que lleva al menú de modos y al
       Prólogo (ver `docs/analysis/10-validacion.md`).
 - [x] Crear savestates deterministas: `state-menu.state` (4900), `state-loadlist.state`
-      (5150), `state-modes.state` (5350), `state-win.state` (11950) y `state-play.state`
-      (19900, combate del Prólogo) en `work/`; documentados en `10-validacion.md`.
-      (Faltan selección de misión/mapa y misiones posteriores al Prólogo.)
+      (5150), `state-modes.state` (5350), `state-win.state` (11950),
+      `state-play.state` (19900, combate del Prólogo), `state-stages.state` (7300,
+      `Selecc. etapa` del Modo Bonific.) y `state-chapter2.state` (13000, misión del
+      Capítulo 2) en `work/`; documentados en `10-validacion.md`. Ruta determinista:
+      `state-stages` → `down` 7500 → `cross` 7700 (nivel Normal) → `cross` 8000 →
+      `cross` 8800 (Fiel) → `cross` 9600 (Galumn) → `cross` 10400 (OK) → misión;
+      `ee-live` tradujo el módulo nuevo en `0x0015E000` (114 entries, 76k instrucciones)
+      y `state-chapter2.state` se guardó en el frame 13000.
 - [x] Registrar en `docs/analysis/10-validacion.md` que el PSU y la tarjeta son locales
       (sin versionar) con su SHA-256 y comando.
 
-**Gate**: partida al 100 % carga desde el título, el Prólogo entra a gameplay y
-`state-play.state` retoma una escena jugable (combate con HUD) sin repetir tutorial. ✅
-La selección de misión/mapa y las misiones posteriores quedan para Fase 1–2.
+**Gate**: partida al 100 % carga desde el título, el Prólogo entra a gameplay,
+`state-chapter2.state` retoma la misión del Capítulo 2 y `state-play.state` retoma el
+combate del Prólogo sin repetir tutorial. ✅ (Los otros capítulos y Aventura de secuaces
+quedan para Fase 1–3; esta última tiene un `missing code` documentado en `0x001546C0`.)
 
 ## Fase 1 — Combatir y moverse
 
