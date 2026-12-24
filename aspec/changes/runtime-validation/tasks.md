@@ -32,8 +32,13 @@
       4/4, `vu/lower/fdivdelay` 350/350, `vu/lower/integer` 167/167, `vu/lower/random`
       53/53, `vu/upper/clip` 32/32) y **1 DIFF conocido** (`vu/lower/efu`, 13/223
       líneas por bits basura de EFU; está en `KNOWN_DIFF` del harness). Acumulado:
-      **21 de 55** con resultado, 20 PASS, 1 DIFF, 0 HANG/FAIL (615 s); quedan 34 suites
-      y queda pendiente revisar si el DIFF de EFU se corrige.
+      21 de 55 con resultado, 20 PASS, 1 DIFF, 0 HANG/FAIL (615 s).
+- [x] Correr las 6 suites `cpu-ee_simd-*` (`arithmetic` 744/744, `compare` 182/182,
+      `funnel` 46/46, `logic` 400/400, `muldiv` 770/770, `shuffle` 626/626): todas
+      **PASS**, 139,0 s. Acumulado: **27 de 55** con resultado, 26 PASS, 1 DIFF
+      conocido, 0 HANG/FAIL (754 s); quedan 28 suites (`cpu/ee` branch/lsu,
+      `cpu-ee_fpu-*` restantes, `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`, `gs-*`,
+      `kernel-ee-interrupt-*`) y revisar si el DIFF de EFU se corrige.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅

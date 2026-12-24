@@ -131,12 +131,18 @@ Resultado de la corrida base (2026-12-24):
   difieren; primera en línea 98: esperado `ERCPR CVF_GARBAGE2: a03c98eb/-0.00`, obtenido
   `a03c98ea/-0.00`). Es el único test en `KNOWN_DIFF` de `autotests.py` (bits basura de
   EFU); sin syscalls/warnings/iop_missing.
-- Resultado acumulado de los 21 (`--summary` reconstruido desde los `result.json`):
-  **20 PASS, 1 DIFF (conocido), 0 HANG, 0 FAIL** (615 s de suma; 21 de 55 tests
-  ejecutados). `cpu-ee_fpu-arithmetic`, `cpu-ee-muldiv`, `dma-dmac-tagintr`,
-  `memory-ee-default`, `kernel-ee-thread-*` y `vu-*` se corrieron el 2026-12-24 con el
-  mismo comando (`--jobs 1 --timeout 420`), sin syscalls/warnings/iop_missing; quedan 34
-  tests sin correr.
+- `cpu/ee_simd/*` (6 suites): **6 PASS** (139,0 s): `arithmetic` 744/744 (23,7 s),
+  `compare` 182/182 (20,4 s), `funnel` 46/46 (20,8 s), `logic` 400/400 (22,0 s),
+  `muldiv` 770/770 (27,9 s), `shuffle` 626/626 (23,8 s); sin
+  syscalls/warnings/iop_missing.
+- Resultado acumulado de los 27 (`--summary` reconstruido desde los `result.json`):
+  **26 PASS, 1 DIFF (conocido), 0 HANG, 0 FAIL** (754 s de suma; 27 de 55 tests
+  ejecutados). `cpu-ee_fpu-arithmetic`, `cpu-ee-muldiv`, `cpu-ee_simd-*`,
+  `dma-dmac-tagintr`, `memory-ee-default`, `kernel-ee-thread-*` y `vu-*` se corrieron
+  el 2026-12-24 con el mismo comando (`--jobs 1 --timeout 420`), sin
+  syscalls/warnings/iop_missing; quedan 28 tests sin correr (`cpu/ee` branch/lsu,
+  `cpu-ee_fpu-*` restantes, `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`, `gs-*`,
+  `kernel-ee-interrupt-*`).
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -516,10 +522,11 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
   Galerías; quedan recorrer las galerías, los capítulos 3+, el tick directo y las
   colisiones.
-- Ampliar la corrida de `ps2autotests` (resto de `cpu-ee_*`, `cpu-ee_simd-*`,
-  `dma-spr-*`/`dma-vif-*`, `gs-*`, `kernel-ee-interrupt-*`, `cpu-vu0_macro-*`) y
-  registrar la tabla completa; actualmente **21 de 55** con resultado: 20 PASS, 1 DIFF
-  conocido (`vu/lower/efu`), 0 HANG/FAIL. Revisar si el DIFF de EFU (bits basura
-  13/223 líneas) merece corrección del emulador VU.
+- Ampliar la corrida de `ps2autotests` (quedan 28: `cpu/ee` branch/lsu,
+  `cpu-ee_cop0-performance`, `cpu-ee_fpu-*` restantes, `cpu-vu0_macro-*`,
+  `dma-spr-*`, `dma-vif-*`, `gs-*`, `kernel-ee-interrupt-*`) y registrar la tabla
+  completa; actualmente **27 de 55** con resultado: 26 PASS, 1 DIFF conocido
+  (`vu/lower/efu`), 0 HANG/FAIL. Revisar si el DIFF de EFU (bits basura 13/223 líneas)
+  merece corrección del emulador VU.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
 - Revisar en CI el workflow `runtime.yml` una vez subido.
