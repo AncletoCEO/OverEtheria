@@ -15,8 +15,16 @@
 
 ## Fase 2 — Paquete utilizable
 
-- [ ] Verificar el `.zip` en una carpeta limpia de Windows (arranca, valida ISO,
-      `--version`, `--print-paths`, `--data-dir`) y documentar el resultado.
+- [x] Verificar el `.zip` en una carpeta limpia de Windows: paquete
+      `OverEtheria-0.1.11-test-windows-x86_64.zip` extraído en `work/clean-package`
+      (entries docs, LAUNCHER.md, LICENSE, exe, patches, README.md, scripts, SDL2.dll;
+      0 archivos de juego); `--version`, `--data-dir`, `--print-paths` y `--check-iso
+      "Sword of Etheria.iso"` → `ok Sword of Etheria (PAL) recognized.`; fixed bug: en el
+      build GUI `AttachConsole` pisaba stdout/stderr redirigidos (ahora respeta
+      FILE_TYPE_DISK/PIPE y los CLI imprimen en scripts/CI). Ver `10-validacion.md`.
+- [ ] Corregir `kVersion` del launcher: hoy está fijo en `0.1.0` aunque la release sea
+      `0.1.10`/tag nuevo; pasar la versión al CMake (p. ej. `-DOE_VERSION`) desde
+      `release.yml` y mantener el default con dígitos para el smoke de `launcher.yml`.
 - [ ] Verificar el AppImage en Linux limpio (FUSE o `--appimage-extract-and-run`), con
       `--version` y `--print-paths`; comprobar que los datos van a una carpeta escribible
       y no al montaje de solo lectura.

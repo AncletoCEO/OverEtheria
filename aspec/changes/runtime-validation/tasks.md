@@ -97,6 +97,10 @@ sin fix, en menos de 60 s y sin contenido del juego. ✅ (`ps2spu2test` 0 fallos
       `state-play.state` (cuadrado, movimiento y cámara, 19900→21200) y reproducida
       headless con `replay.py`: 87/87 checkpoints iguales, exit 0 (`RESULT: same to the
       end`, ver `10-validacion.md`).
+- [x] Diagnosticar el colgado headless de la cutscene: con `--env PS2_THREADS=1` (tres
+      hilos, como la ventana) el escenario `state-modes → 10000` frames da **PASS** (10000
+      frames, 319,23 s, 14,57 fps, sin `missing code`); el cuelgue es del camino
+      single-thread. Workaround documentado; causa raíz pendiente.
 - [ ] Dejar `scripts/play-sword.ps1` y `capture-window.ps1` como wrappers o utilidades
       manuales documentadas sobre el harness.
 

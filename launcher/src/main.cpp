@@ -155,10 +155,15 @@ std::string format_message(i18n::Key key, int code) {
 
 int main(int argc, char **argv) {
 #if defined(_WIN32) && !defined(OE_CONSOLE)
-    // A GUI program has no console: give the command line modes the parent's one.
-    if (argc > 1 && AttachConsole(ATTACH_PARENT_PROCESS)) {
-        std::freopen("CONOUT$", "w", stdout);
-        std::freopen("CONOUT$", "w", stderr);
+    // A GUI program has no console: give the command line modes the parent's one, unless
+    // stdout is already redirected (a file or pipe: CI, scripts, Start-Process -Redirect*).
+    if (argc > 1) {
+        const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+        const DWORD out_type = (out == nullptr || out == INVALID_HANDLE_VALUE) ? FILE_TYPE_UNKNOWN : GetFileType(out);
+        if (out_type == FILE_TYPE_UNKNOWN && AttachConsole(ATTACH_PARENT_PROCESS)) {
+            std::freopen("CONOUT$", "w", stdout);
+            std::freopen("CONOUT$", "w", stderr);
+        }
     }
 #endif
     bool demo_progress = false;

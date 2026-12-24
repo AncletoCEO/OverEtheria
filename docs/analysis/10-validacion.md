@@ -262,16 +262,29 @@ cubre el A/B espectral y de nivel (umbrales arriba).
 
 La misma partida desde `state-modes.state`:
 
-- **sin ventana** (headless): llegó al frame 8000 (diálogo `??? / ¡Se…`) y quedó girando
-  en un core (CPU ~200 s, `work/playthrough.err` sin líneas nuevas, sin capturas nuevas
-  ni `clang++` hijo) sin `missing code` ni `[ee] halted`.
+- **sin ventana** (headless por defecto, **un solo hilo**): llegó al frame 8000
+  (diálogo `??? / ¡Se…`) y quedó girando en un core (CPU ~200 s, `work/playthrough.err`
+  sin líneas nuevas, sin capturas nuevas ni `clang++` hijo) sin `missing code` ni
+  `[ee] halted`.
 - **con `--window`** (D3D12 + audio): siguió avanzando por los mismos frames
   (8000, 9000, 10000, 11000, 11900) hasta el tope de 12000, con avisos normales de audio
   `the sound ran dry at frame …` porque la corrida va más lenta que tiempo real.
+- **headless con `PS2_THREADS=1`** (los tres hilos del camino de ventana: emulación, VU
+  y render): **PASS** con el escenario `state-modes → 10000` frames y los mismos pulsos:
+  10000 frames en 319,23 s (14,57 fps), sin `missing code` ni halt inesperado
+  (`work/headless-threads.json`). Comando equivalente:
 
-Queda como defecto a investigar del camino headless (¿espera bloqueante de GS/VU/audio
-sin ventana?) antes de usar escenarios headless largos; mientras tanto, los escenarios que
-atraviesan la cutscene usan `--window` o savestates posteriores.
+  ```powershell
+  tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+    --load-state work\state-modes.state --frames 10000 --env PS2_THREADS=1 `
+    --press 5600:cross:8 --press 7000:cross:5 ... (cada 140 frames) `
+    --log work\headless-threads.log --out work\headless-threads.json
+  ```
+
+Conclusión: el cuelgue es del camino **headless de un solo hilo** (`emulate()` directo);
+usar `PS2_THREADS=1` (mismos hilos que la ventana) o `--window` en escenarios largos.
+Queda pendiente encontrar la causa raíz en el camino single-thread (sigue como defecto a
+investigar, no bloquea ya los escenarios largos).
 
 ## Escenarios deterministas y runner
 
@@ -300,9 +313,34 @@ clon, ejecuta `mcformat.py --selftest` y `test_memcard.py --checker-only`, y val
 sintaxis de `scripts/prepare-game.sh`. No descarga ni usa contenido del juego; los
 escenarios con ISO/save quedan como opt-in local documentados acá.
 
+## Paquete del launcher en carpeta limpia (`launcher-polish` Fase 2)
+
+- Launcher reconstruido en `work/launcher-build` con el `ninja` local; `i18n_test.exe`
+  (con `tools/llvm-mingw/bin` en `PATH`) da `i18n catalog ok (105 keys)`, exit 0.
+- `scripts/package-windows.ps1 -Build work/launcher-build -Out work/dist -Version
+  0.1.11-test` genera `OverEtheria-0.1.11-test-windows-x86_64.zip`; extraído limpio en
+  `work/clean-package`: entradas `docs`, `LAUNCHER.md`, `LICENSE`,
+  `overetheria-launcher.exe`, `patches`, `README.md`, `scripts`, `SDL2.dll`; **0**
+  archivos de contenido del juego (`.iso/.bin/.elf/.psu/.ps2/.pss/.irx`).
+- Smoke con `Start-Process -RedirectStandardOutput/Error` desde la carpeta limpia:
+  - `--version` → `OverEtheria launcher 0.1.0` (exit 0)
+  - `--data-dir` → `<carpeta limpia>\data` (exit 0)
+  - `--print-paths` → `game=… | exe=…ps2run.exe | elf=…SLES_537.68 | assets=…data\game\disc | memcard=…data\memcard.ps2` (exit 0)
+  - `--check-iso "Sword of Etheria.iso"` → `ok Sword of Etheria (PAL) recognized.` (exit 0)
+
+Bug corregido en `launcher/src/main.cpp`: en el build GUI (sin `OE_CONSOLE`) el programa
+llamaba a `AttachConsole` + `freopen("CONOUT$")` aunque stdout/stderr ya estuvieran
+redirigidos, así que `--version`/`--data-dir`/`--print-paths` salían vacíos en scripts y
+CI; ahora sólo se reengancha si `GetFileType(stdout) == FILE_TYPE_UNKNOWN`.
+
+Hallazgo pendiente: `kVersion` está fijo en `0.1.0` (reportado por el paquete
+`0.1.11-test`); debe venir del tag/release vía CMake y conservar dígitos por defecto para
+el smoke de `launcher.yml`.
+
 ## Pendiente
 
-- Investigar el colgado headless de la cutscene (arriba).
+- Investigar la causa raíz del cuelgue del headless single-thread (el workaround
+  `PS2_THREADS=1`/`--window` ya está medido).
 - Selección de misión/mapa y misiones posteriores al Prólogo (no exploradas); repetir
   cuadrado/cámara/colisiones en la misión inicial y medir el tick.
 - Ampliar la corrida de `ps2autotests` (resto del subconjunto `dma-*`, `cpu-ee_fpu-*`,
