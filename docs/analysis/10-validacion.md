@@ -23,14 +23,8 @@ tools\ninja\ninja.exe -C tools\ps2-native-recomp\build\native-sword `
 | `ps2iopboundstest` | 0 fallos | 1,8 s | `iop bounds: 0 of 48 checks failed` |
 | `ps2discinputtest` | 0 fallos | 0,4 s | `disc input: 0 failed of 32 checks` |
 
-`ps2autotests` (suite ISC de `unknownbrackets/ps2autotests`): el listado con el Python del
-sistema (el embebido de `tools/python` no agrega el directorio del script a `sys.path`)
-muestra **55 tests** (`cpu/ee/*`, `cpu/ee_fpu/*`, `cpu/vu0_macro/*`, `dma/*`, `gs/*`,
-`kernel/*`, `memory/ee/default`, `vu/*`); ninguno estaba descargado todavía. Listado:
-
-```bash
-python tools/ps2-native-recomp/scripts/autotests.py --list
-```
+- `ps2autotests`: `--list` da 55 tests, ninguno descargado. La corrida base
+  (`cpu-ee-alu`) está documentada más abajo.
 
 Checker de memory card (`test_memcard.py --checker-only`, caso 9), sin juego:
 
@@ -103,6 +97,24 @@ tools\python\python.exe -m unittest discover -s tests\python -v
   en dos sectores, raíz + subdirectorio, `INNER.TXT` en dos sectores): extracción y
   `.extracted` (serial/bytes/archivos), `--progress-base/--progress-end`, skip por
   tamaño + `--force`, `--pick` (case-insensitive) y rechazo de ISO inválido.
+
+### ps2autotests (suite sintética ISC)
+
+`ps2autotests` necesita el Python del sistema (el embebido no agrega el directorio del
+script a `sys.path`) y `ninja`, `clang` y `cmake` en el `PATH`:
+
+```powershell
+set "PATH=C:\repos\etheria\tools\ninja;C:\repos\etheria\tools\llvm-mingw\bin;C:\repos\etheria\tools\cmake\bin;%PATH%"
+python tools\ps2-native-recomp\scripts\autotests.py cpu-ee-alu --jobs 1 --timeout 420
+```
+
+Resultado de la corrida base (2026-12-24):
+
+- `cpu/ee/alu`: **PASS**, 787/787 líneas, 56 frames, 64,4 s (disc 1,1 s; explore 61,4 s;
+  build 0,6 s); sin syscalls/warnings/iop_missing; `rev 2635083+local`.
+- `dma/dmac/cpcond`: **PASS**, 8/8 líneas, 0 frames, 23,1 s (disc 2,3 s; explore 18,1 s;
+  build 0,6 s); sin syscalls/warnings/iop_missing; `rev 2635083+local`.
+- Resultado acumulado de los dos: 2 PASS, 0 DIFF, 0 HANG, 0 FAIL.
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -254,7 +266,7 @@ escenarios con ISO/save quedan como opt-in local documentados acá.
 - Investigar el colgado headless de la cutscene (arriba).
 - Selección de misión/mapa y misiones posteriores al Prólogo (no exploradas); repetir
   cuadrado/cámara/colisiones en la misión inicial y medir el tick.
-- Correr un subconjunto de `ps2autotests` (p. ej. `cpu-ee-alu`, `dma-*`) y registrar
-  PASS/DIFF/HANG/FAIL.
+- Ampliar la corrida de `ps2autotests` (resto del subconjunto `dma-*`, `cpu-ee_fpu-*`,
+  `vu-lower-*`) y registrar la tabla completa.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
 - Revisar en CI el workflow `runtime.yml` una vez subido.

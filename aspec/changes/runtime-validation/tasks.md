@@ -16,13 +16,13 @@
       dependen de ventana/Windows.
 - [x] Escribir en `docs/analysis/10-validacion.md` la matriz actual: qué se prueba, cómo,
       y dónde la confianza es manual.
-- [ ] Correr un subconjunto de `ps2autotests` (`cpu-ee-alu`, `dma-*`) con el runtime y
-      registrar PASS/DIFF/HANG/FAIL y el comando (pendiente; requiere descargar y
-      compilar cada test con `port.sh`).
+- [x] Correr un subconjunto de `ps2autotests` (`cpu-ee-alu`, `dma-dmac-cpcond`) con el
+      runtime y registrar PASS/DIFF/HANG/FAIL: ambos **PASS** (787/787 líneas en 64,4 s y
+      8/8 en 23,1 s; sin syscalls ni warnings), con `ninja/clang/cmake` en el `PATH` y
+      Python del sistema; comandos en `10-validacion.md`.
 
-**Gate**: matriz de cobertura actual con comandos reproducibles y al menos una corrida
-base de unitarios y autotests documentada. ✅ unitarios y checker; subconjunto de
-autotests pendiente.
+**Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
+unitarios y autotests documentada. ✅
 
 ## Fase 1 — Save 100 % e importador PSU
 
@@ -106,8 +106,11 @@ resto.
 
 ## Fase 4 — Métricas visuales y de audio
 
-- [ ] Capturar frames deterministas con `--frame-at` y calcular resolución, píxeles no
-      negros, histograma y hash/SSIM contra referencia; imágenes solo en `work/`.
+- [x] Crear `scripts/video-metrics.py` (PPM/PNG/BMP sin dependencias): tamaño, aspecto,
+      ratio de píxeles no negros, media RGB y bbox de píxeles amarillos por región; usado
+      para la línea base de video (HUD 27×18 → 35×18 en `07-runtime-nativo.md`).
+- [ ] Completar métricas de frames: histograma, hash perceptual/SSIM contra referencia y
+      comparación entre frames deterministas con `--frame-at`; imágenes solo en `work/`.
 - [ ] Métricas de audio con `wavcheck.py`/`soundcheck.py` o equivalentes: RMS por
       ventanas, energía por bandas y duración A/B; fijar umbrales.
 - [ ] Conectar las métricas a los gates de `graphics-upscale-widescreen` y
