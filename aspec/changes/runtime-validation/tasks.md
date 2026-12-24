@@ -41,9 +41,13 @@
       `compare` 170/170, `convert` 70/70, `fcr` 53/53, `muldiv` 360/360, `sqrt` 66/66,
       `transfer` 26/26): todas **PASS** (177,6 s); `arithmetic` se repitió en 6,3 s con
       caché. Acumulado: **35 de 55** con resultado, 34 PASS, 1 DIFF conocido, 0
-      HANG/FAIL (902 s); quedan 20 suites (`cpu/ee` branch/branchdelay/lsu/lsudelay,
-      `cpu-ee_cop0-performance`, `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`, `gs-*`,
-      `kernel-ee-interrupt-*`) y revisar el DIFF de EFU.
+      HANG/FAIL (902 s).
+- [x] Correr las 5 suites `cpu-ee` restantes (`branch` 326/326, `branchdelay` 13/13,
+      `lsu` 171/171, `lsudelay` 3/3, `cop0-performance` 13/13): todas **PASS** (102,0
+      s). Acumulado: **40 de 55** con resultado, 39 PASS, 1 DIFF conocido
+      (`vu/lower/efu`), 0 HANG/FAIL (1004 s); quedan 15 suites (`cpu/vu0_macro` integer/
+      transfer, `dma/spr` 3, `dma/vif` 6, `gs` 2, `kernel/ee/interrupt` 2) y revisar el
+      DIFF de EFU.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅

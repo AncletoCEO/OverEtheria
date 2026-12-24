@@ -139,13 +139,17 @@ Resultado de la corrida base (2026-12-24):
   (18,2 s), `branchdelay` 4/4 (33,6 s), `compare` 170/170 (20,1 s), `convert` 70/70
   (19,4 s), `fcr` 53/53 (19,4 s), `muldiv` 360/360 (26,4 s), `sqrt` 66/66 (19,9 s),
   `transfer` 26/26 (20,6 s); sin syscalls/warnings/iop_missing.
-- Resultado acumulado de los 35 (`--summary` reconstruido desde los `result.json`):
-  **34 PASS, 1 DIFF (conocido), 0 HANG, 0 FAIL** (902 s de suma; 35 de 55 tests
-  ejecutados). `cpu-ee_fpu-*`, `cpu-ee-muldiv`, `cpu-ee_simd-*`, `dma-dmac-tagintr`,
-  `memory-ee-default`, `kernel-ee-thread-*` y `vu-*` se corrieron el 2026-12-24 con el
-  mismo comando (`--jobs 1 --timeout 420`), sin syscalls/warnings/iop_missing; quedan 20
-  tests sin correr (`cpu/ee` branch/branchdelay/lsu/lsudelay, `cpu-ee_cop0-performance`,
-  `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`, `gs-*`, `kernel-ee-interrupt-*`).
+- `cpu/ee` restantes (5 suites): **5 PASS** (102,0 s): `branch` 326/326 (19,6 s),
+  `branchdelay` 13/13 (23,7 s), `lsu` 171/171 (19,7 s), `lsudelay` 3/3 (18,8 s) y
+  `cop0/performance` 13/13 (20,2 s); sin syscalls/warnings/iop_missing.
+- Resultado acumulado de los 40 (`--summary` reconstruido desde los `result.json`):
+  **39 PASS, 1 DIFF (conocido), 0 HANG, 0 FAIL** (1004 s de suma; 40 de 55 tests
+  ejecutados). `cpu-ee_fpu-*`, `cpu-ee_simd-*`, `cpu-ee` branch/lsu/cop0,
+  `dma-dmac-tagintr`, `memory-ee-default`, `kernel-ee-thread-*` y `vu-*` se corrieron
+  el 2026-12-24 con el mismo comando (`--jobs 1 --timeout 420`), sin
+  syscalls/warnings/iop_missing; quedan 15 tests (`cpu/vu0_macro` integer, transfer;
+  `dma/spr` chain, interleave, normal; `dma/vif` basic, intstall, mskpath3, stcycl,
+  stmod, unpack; `gs` label, signal; `kernel/ee/interrupt` dmac_order, intc_order).
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -525,10 +529,11 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
   Galerías; quedan recorrer las galerías, los capítulos 3+, el tick directo y las
   colisiones.
-- Ampliar la corrida de `ps2autotests` (quedan 20: `cpu/ee` branch/branchdelay/lsu/
-  lsudelay, `cpu-ee_cop0-performance`, `cpu-vu0_macro-*`, `dma-spr-*`, `dma-vif-*`,
-  `gs-*`, `kernel-ee-interrupt-*`) y registrar la tabla completa; actualmente **35 de
-  55** con resultado: 34 PASS, 1 DIFF conocido (`vu/lower/efu`), 0 HANG/FAIL. Revisar
-  si el DIFF de EFU (bits basura 13/223 líneas) merece corrección del emulador VU.
+- Ampliar la corrida de `ps2autotests` (quedan 15: `cpu/vu0_macro` integer/transfer,
+  `dma/spr` chain/interleave/normal, `dma/vif` basic/intstall/mskpath3/stcycl/stmod/
+  unpack, `gs` label/signal, `kernel/ee/interrupt` dmac_order/intc_order) y registrar
+  la tabla completa; actualmente **40 de 55** con resultado: 39 PASS, 1 DIFF conocido
+  (`vu/lower/efu`), 0 HANG/FAIL. Revisar si el DIFF de EFU (bits basura 13/223 líneas)
+  merece corrección del emulador VU.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
 - Revisar en CI el workflow `runtime.yml` una vez subido.
