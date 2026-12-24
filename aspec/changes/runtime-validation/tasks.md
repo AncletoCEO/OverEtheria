@@ -111,10 +111,12 @@ resto.
       para la línea base de video (HUD 27×18 → 35×18 en `07-runtime-nativo.md`).
 - [ ] Completar métricas de frames: histograma, hash perceptual/SSIM contra referencia y
       comparación entre frames deterministas con `--frame-at`; imágenes solo en `work/`.
-- [ ] Métricas de audio con `wavcheck.py`/`soundcheck.py` o equivalentes: RMS por
-      ventanas, energía por bandas y duración A/B; fijar umbrales.
-- [ ] Conectar las métricas a los gates de `graphics-upscale-widescreen` y
-      `audio-spu2-sfx` sin duplicar mediciones.
+- [x] Métricas de audio con `wavcheck.py` (Python del sistema + numpy): RMS/pico por
+      canal, clippeo, `silent_share`, cuotas de banda, gaps/clicks y segmentos por 5 s;
+      A/B comparable de los primeros 83 s (RMS ±0,01 dB, bandas ±0,0004, 0 gaps/clicks) y
+      tramo completo de 318,6 s; umbrales propuestos en `10-validacion.md`.
+- [ ] Conectar las métricas (histograma/SSIM y audio) a los gates de
+      `graphics-upscale-widescreen` y `audio-spu2-sfx` sin duplicar mediciones.
 
 **Gate**: las métricas distinguen regresiones medidas (audio antes/después del fix, 4:3
 vs 16:9 estirado) y los umbrales quedan documentados.

@@ -219,6 +219,42 @@ python tools/ps2-native-recomp/scripts/replay.py C:\repos\etheria\work\gameplay-
 Resultado: `[replay] same to the end: frames 19900 to 21200, 87 checkpoints all equal` →
 **RESULT: same to the end** (exit 0). Queda habilitado el gate de regresión por replay.
 
+### Métricas de audio (`wavcheck.py`)
+
+El Python del sistema tiene numpy (`2.5.5`); el embebido no. Con los WAV locales de
+`audio-spu2-sfx` (en `work/`):
+
+```powershell
+python tools\ps2-native-recomp\scripts\wavcheck.py work\audio-capture.wav --json > work\audio-capture-wavcheck.json
+python tools\ps2-native-recomp\scripts\wavcheck.py work\audio-fixed.wav --to 83 --json > work\audio-fixed-83-wavcheck.json
+python tools\ps2-native-recomp\scripts\wavcheck.py work\audio-fixed.wav --json > work\audio-fixed-wavcheck.json
+```
+
+| Medida | `audio-capture.wav` (pre-fix, 83,0 s) | `audio-fixed.wav` 0–83 s | `audio-fixed.wav` completo (318,6 s) |
+|---|---:|---:|---:|
+| RMS L / R (dBFS) | −18,32 / −19,12 | −18,33 / −19,13 | −18,99 / −19,51 |
+| Pico L / R (dBFS) | 0,0 / 0,0 | 0,0 / 0,0 | 0,0 / 0,0 |
+| Muestras clippeadas L / R | 13 / 2 | 13 / 2 | 521 / 560 |
+| `silent_share` | 0,398 | 0,398 | 0,115 |
+| Bandas 20-60 / 60-250 / 250-2k / 2-6k / 6-20k | 0,0774 / 0,2216 / 0,5960 / 0,0885 / 0,0136 | 0,0774 / 0,2217 / 0,5962 / 0,0882 / 0,0136 | 0,1313 / 0,2036 / 0,5485 / 0,0937 / 0,0210 |
+| `gaps` / `clicks` | 0 / 0 | 0 / 0 | 0 / 0 |
+
+El tramo comparable (primeros 83 s) coincide dentro de **0,01 dB de RMS** y **0,0004**
+de cuota por banda: el cambio en la envolvente no altera la música ni el nivel general,
+como pide el gate de `audio-spu2-sfx`. (El `audio-capture.wav` pre-fix se detuvo a los
+4219 frames por `missing code` antes de registrar el overlay; el tramo completo de
+318,6 s es el `audio-fixed.wav` de 16000 frames.)
+
+Umbrales propuestos para regresiones de audio (A/B con el mismo tramo):
+RMS por canal ±0,5 dB; cuota por banda ±0,02; `silent_share` ±0,02; **0**
+`gaps`/`clicks` nuevos; pico ≤ 0 dBFS.
+
+### Audio (Fase 4 de `runtime-validation`)
+
+Métricas listas para el gate de `audio-spu2-sfx`: los scripts
+`spu2-envelope-check.py` (16/16→0/16) y `ps2spu2test` cubren el fix; `wavcheck.py`
+cubre el A/B espectral y de nivel (umbrales arriba).
+
 ## Hallazgo: colgado en modo headless durante la cutscene
 
 La misma partida desde `state-modes.state`:
