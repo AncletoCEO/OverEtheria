@@ -67,7 +67,10 @@
       (con save 100 % y guardado real).
 - [ ] Medir el tick y corregir el timing → `gameplay-validation` Fase 1.
 - [ ] Registrar el resto de overlays `MWo` de misión → `vita-native-port` /
-      `handheld-portmaster` Fase 1 (paquete AOT) y `runtime-validation`.
+      `handheld-portmaster` Fase 1 (paquete AOT) y `runtime-validation`. Avance
+      (2026-12-24): `mission12.bin` registrada tras el dump de RAM de Aventura de
+      secuaces (`00154000_1821BC73.bin`, 36336 entradas, 377 unidades; ver
+      `docs/analysis/10-validacion.md`); quedan los demás módulos.
 
 **Gate**: una misión jugable de punta a punta (aunque sea sin audio). ⏳ se valida en
 `gameplay-validation`.

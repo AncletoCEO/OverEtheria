@@ -249,19 +249,32 @@ Desde `state-modes.state` (5350) en headless:
   - `state-chapter2.state` guardado en el frame 13000 (`work\chapter2-state.json`
     **PASS**, 13100 frames, 32,86 fps) y las ventanas/overlays en vivo quedan cacheados en
     `games/sword/ee-live` y `vu1-live`.
-- `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**:
-  tras el logo (`work/mode-side`), el runtime se detiene en el frame 6001 con
-  **`missing code at 0x001546C0 (ra 0x0050F7BC)`**; el escenario sale **FAIL** y demuestra
-  que el harness detecta faltantes reales. En el build actual sí existen la entrada
-  (`00154000_95593833:6c0` en `entries.txt`) y el unit generado
-  (`m_00154000_95593833_unit_0000.cpp` contiene `L_001546C0`), así que el material
-  faltante no es esa traducción: el flujo probablemente carga en `0x154000` otro módulo
-  cuya imagen/CRC no coincide (a verificar con un dump `MWo3` en el halt) o entra antes
-  de que el overlay esté activo. (La pantalla de 5700 muestra además `Aventura de
-  Dorothy` y `Galerías`.)
+- `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**.
+  Antes fallaba con `missing code at 0x001546C0 (ra 0x0050F7BC)` (frame 6001); un
+  `PS2_DUMP=work/ram-aventura.bin` en el halt mostró que en `0x154000` estaba
+  **`mission12.bin`** (cabecera `MWo3`, base `0x154000`, text `0x237C0`, data `0x31780`,
+  bss `0x100`, `_static_init` `0x1A8F80` vacío), no `mission01`:
 
-Pendiente: completar capítulos / entrar a otras etapas desde `state-stages.state`;
-identificar el módulo real que carga Aventura de secuaces y registrarlo.
+  ```powershell
+  tools\python\python.exe -I scripts\register-overlay.py work\elf\OL.BIN mission12.bin `
+    tools\ps2-native-recomp\games\sword\overlays > work\mission12-entries.txt
+  # añadir work\mission12-entries.txt (36336 líneas) a games\sword\entries.txt
+  tools\ps2-native-recomp\build\tools\eerecomp.exe games\sword\disc\SLES_537.68 `
+    --entries games\sword\entries.txt --overlays games\sword\overlays --out generated\sword
+  tools\ninja\ninja.exe -C tools\ps2-native-recomp\build\native-sword -j 8 ps2run
+  ```
+
+  `register-overlay.py` creó `00154000_1821BC73.bin` (348.032 B); `eerecomp` generó
+  **377 unidades** (5.708 funciones, 79.534 entradas); recompilado `ps2run`, la misma
+  corrida da **PASS** (`work\aventura-test.json`, 7000 frames) y al frame 6900 ya se ve
+  el modo: Galumn (criatura verde) en la arena orgánica con HUD `TIEMPO 00:00:00`,
+  barras y radar. Savestate `work/state-aventura.state` en el frame 6900
+  (`work\aventura-state.json` **PASS**). La pantalla de 5700 muestra además
+  `Aventura de Dorothy` y `Galerías` (sin explorar).
+
+Pendiente: completar capítulos / otras etapas y Aventura de Dorothy/Galerías; el resto de
+módulos `MWo` no registrados sigue el mismo método (dump `MWo3` → `register-overlay.py` →
+`eerecomp` → ninja).
 
 ### Pausa y reanudación
 
@@ -405,9 +418,9 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 - Investigar la causa raíz del cuelgue del headless single-thread (el workaround
   `PS2_THREADS=1`/`--window` ya está medido).
 - Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
-  probado Capítulo 2 hasta la misión (`state-chapter2.state`). Quedan los otros capítulos,
-  el tick directo y las colisiones.
-- Investigar `missing code at 0x001546C0` de Aventura de secuaces (ver arriba).
+  probado Capítulo 2 hasta la misión (`state-chapter2.state`) y Aventura de secuaces tras
+  registrar `mission12` (`state-aventura.state`). Quedan los otros capítulos, Aventura de
+  Dorothy/Galerías, el tick directo y las colisiones.
 - Ampliar la corrida de `ps2autotests` (resto del subconjunto `dma-*`, `cpu-ee_fpu-*`,
   `vu-lower-*`) y registrar la tabla completa.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
