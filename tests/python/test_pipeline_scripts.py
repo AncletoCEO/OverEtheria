@@ -181,6 +181,14 @@ class RunScenarioTest(unittest.TestCase):
             self.assertEqual(cmd[cmd.index("--patches") + 1], str(patches.resolve()))
             self.assertEqual(cmd[cmd.index("--toggles") + 1], str(toggles.resolve()))
 
+    def test_ntsc_and_pal_are_forwarded(self):
+        ntsc = self.mod.build_command({"program_arg": "prog", "ntsc": True}, Path("ps2run.exe"), ROOT, Path("prog"), Path("disc"))
+        pal = self.mod.build_command({"program_arg": "prog", "pal": True}, Path("ps2run.exe"), ROOT, Path("prog"), Path("disc"))
+        self.assertIn("--ntsc", ntsc)
+        self.assertNotIn("--pal", ntsc)
+        self.assertIn("--pal", pal)
+        self.assertNotIn("--ntsc", pal)
+
 
 if __name__ == "__main__":
     unittest.main()

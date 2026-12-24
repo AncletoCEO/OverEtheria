@@ -77,6 +77,11 @@ desde el save 100 %), con evidencia automatizada/determinista.
 
 ## Fase 3 — Versión japonesa
 
+- [x] Re-verificar el arranque/attract de `Oz` (`SLPM_660.33`, `Oz (Japan).iso`) con
+      ventana + `--ntsc` + memory card vacía (`work\memcard-oz.ps2`): **PASS** 2400
+      frames (42,17 s, 56,91 fps, 4 capturas, sin `missing code`); frames 1200/2400 con
+      «PRESS START BUTTON / OZ Over Zenith» (`work\oz-boot-card/`). Sin `--memcard` la
+      pantalla queda negra; `run-scenario.py` ahora expone `--ntsc`/`--pal`.
 - [ ] Confirmar el menú principal de `Oz` (después del attract).
 - [ ] Verificar que la primera misión japonesa carga y responde a input (registrar los
       overlays que necesite si falta código).

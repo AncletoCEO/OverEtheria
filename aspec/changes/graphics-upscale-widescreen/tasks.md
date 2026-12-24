@@ -55,8 +55,10 @@ métricas JSON archibadas fuera de git.
       `pnach.py fetch` obtiene `SLES-53768_88E95888.pnach` y
       `SLPM-66033_22031DAA.pnach` (no se versionan: repo de PCSX2 sin licencia
       propia/GPLv3). Probado `pnach.py apply` + `--patches` en runtime para EU (A/B
-      frame 11000: SSIM 0,87110/RMSE 13,11, HUD idéntico, geometría 3D con Hor+); JPY
-      UNDUB aún sin build/run, y falta flujo de preparación/UI.
+      frame 11000: SSIM 0,87110/RMSE 13,11, HUD idéntico, geometría 3D con Hor+);
+      JP `Oz` ahora arranca con `Oz (Japan).iso` + `--ntsc` + memory card vacía y llega
+      al attract (PASS 2400 frames, ventana, `ee-live`), pero aún sin aplicar el parche
+      ni build/run JP; UNDUB sin probar aún; falta flujo de preparación/UI.
 
 **Gate (avance)**: en PAL el parche cambia el FOV de la escena con la captura
 determinista y la corrida pasa (`work\wide\chapter1-43.json`, 13500 frames); el frame

@@ -150,7 +150,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\capture-window.ps1 -
 |---|---|---|
 | PAL (`Sword of Etheria, The (Europe)`) | `SLES_537.68` | completo: menú, memory card, menú principal, cutscene y gameplay |
 | PAL *undub* v1.0 | `SLES_537.68` | mismo ELF que PAL (SHA-256 idéntico): usa el mismo build |
-| Japón (`Oz`) | `SLPM_660.33` | compila (223 unidades) y llega al attract «PRESS START BUTTON / OZ» a 60 fps |
+| Japón (`Oz`) | `SLPM_660.33` | arranque/attract re-verificado 2026-12-24 con `Oz (Japan).iso`: compila (223 unidades), ventana + `--ntsc` + `work\memcard-oz.ps2` vacía → **PASS** 2400 frames (42,17 s, 56,91 fps, 0 `missing code`), frames 1200/2400 con «PRESS START BUTTON / OZ Over Zenith»; `[ee-live]` carga 16 ventanas de código |
 
 Notas de la versión japonesa:
 
@@ -159,7 +159,15 @@ Notas de la versión japonesa:
 - Los overlays están en las mismas bases (`0x100000` y `0x154000`), pero su
   `menu.bin` mide `0x55640` de texto y no tiene `_static_init` (rango vacío).
 - **Necesita `--memcard`**: sin tarjeta la pantalla queda negra (el launcher siempre
-  pasa una).
+  pasa una). Re-verificado: con `work\memcard-oz.ps2` (vacía, `mcformat.py --force`),
+  `--window --ntsc`, `SLPM_660.33` y `--frames 2400` → **PASS** (56,91 fps, sin
+  `missing code`); frames 1200/2400 (`work\oz-boot-card/`) muestran «PRESS START
+  BUTTON» y el logo «OZ Over Zenith». El log registra el reboot de IOP con
+  `rom0:UDNL cdrom0:\IOP\IOPRP300.IMG` y `LOADFILE ... reports 3000`.
+- El build JP viejo (223 unidades, sin explore) en **headless single-thread** falla a
+  los 117 frames con `missing code at 0x007F2DD8 (ra 0x006AF838)`; con ventana pasa
+  porque `ee-live` aporta las 16 ventanas de código (`games/oz/ee-live`). Para JP
+  headless/portable falta una ronda de exploración/entradas.
 - El registro del menú se automatiza con `scripts/register-overlay.py`, que saca
   `menu.bin` de `OL.BIN`, escribe la imagen completa y una imagen por cada dirección de
   `_static_init`, y emite las entradas del rango de texto. `_static_init` es una **tabla

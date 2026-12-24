@@ -89,6 +89,10 @@ def build_command(args, exe, clone, program, disc):
         cmd += ["--window"]
     if args.get("widescreen"):
         cmd += ["--widescreen"]
+    if args.get("ntsc"):
+        cmd += ["--ntsc"]
+    elif args.get("pal"):
+        cmd += ["--pal"]
     if args.get("patches"):
         cmd += ["--patches", str(Path(args["patches"]).resolve())]
     if args.get("toggles"):
@@ -211,6 +215,8 @@ def main(argv=None):
     parser.add_argument("--frame-every", type=int, default=300, help="capture every N frames (default 300)")
     parser.add_argument("--window", action="store_true", help="run with the window (default headless)")
     parser.add_argument("--widescreen", action="store_true", help="pass --widescreen (16:9 mode)")
+    parser.add_argument("--ntsc", action="store_true", help="pass --ntsc (60 Hz)")
+    parser.add_argument("--pal", action="store_true", help="pass --pal (50 Hz)")
     parser.add_argument("--patches", help="runtime patch list from pnach.py apply")
     parser.add_argument("--toggles", help="runtime toggle list from pnach.py apply")
     parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="environment variable for the run (repeatable)")
@@ -241,6 +247,10 @@ def main(argv=None):
         options["window"] = True
     if raw.widescreen:
         options["widescreen"] = True
+    if raw.ntsc:
+        options["ntsc"] = True
+    if raw.pal:
+        options["pal"] = True
     if raw.env:
         options["env"] = raw.env
     if raw.require:
