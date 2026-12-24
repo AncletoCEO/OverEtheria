@@ -184,8 +184,20 @@ Notas de la versión japonesa:
   - `circle` en 5200 → pantalla de carga (frame 5600, casi negra) y **prólogo JP**
     (frames 6000/7000, `work\oz-startgame\`): retrato, texto `???` / `凄いな…` y
     prompts `△ 早送り` / `START スキップ`; sin `missing code`. La corrida de 9000
-    frames agotó el timeout de 200 s tras el frame 7000 (meseta lenta o falta de
-    tiempo); falta avanzar/saltar para llegar a la primera misión JP.
+    frames agotó el timeout de 200 s tras el frame 7000; se generó el savestate
+    `work\oz-prologue.state` (frame 7800, 46.238.548 B) cargando desde ahí los pasos
+    siguientes.
+  - Desde `oz-prologue.state`: `start` en el diálogo avanza la escena (frame 8000
+    `work\oz-skip3\`: plano 3D de enemigos); `start` durante una escena 3D abre el
+    **menú PAUSA** (frame 9200, `work\oz-advance\`: `ゲームに戻る`,
+    `ステージ最初からリトライ`, `タイトル画面へ`).
+  - Varios `start` (7900/8150/8400/8650) llevan a la **escena jugable JP**: frame 10000
+    (`work\oz-mission\`) con tutorial `□ 連打で連続攻撃` sobre el combate 3D.
+  - Con `square` pulsado cada ~150 frames (9300–10200; `work\oz-input\`): **responde a
+    input** — frames 9800/10200/10800 con golpes/efectos (estrellas amarillas en 10200,
+    ataque púrpura en 10800); corrida **PASS** 10800 frames en 87,21 s (34,40 fps),
+    sin `missing code`, y savestate `work\oz-gameplay.state` (frame 10400). Falta
+    confirmar la etiqueta/HUD de misión y las diferencias PAL/JA.
 - El registro del menú se automatiza con `scripts/register-overlay.py`, que saca
   `menu.bin` de `OL.BIN`, escribe la imagen completa y una imagen por cada dirección de
   `_static_init`, y emite las entradas del rango de texto. `_static_init` es una **tabla

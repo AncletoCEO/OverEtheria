@@ -90,16 +90,25 @@ desde el save 100 %), con evidencia automatizada/determinista.
       `ストーリーモード`/`セーブ`/`ゲーム終了` y dos `??????????`); `circle` 4500 → submenú
       Story Mode con `新しく始める` seleccionado (frames 5000–7200, `work\oz-story\`,
       corrida PASS 7200 frames, 59,14 fps, sin `missing code`).
-- [ ] Verificar que la primera misión japonesa carga y responde a input (registrar los
-      overlays que necesite si falta código). Avance: `circle` en 5200 sobre
-      `新しく始める` entra al **prólogo JP** (frame 5600 carga; frames 6000/7000,
-      `work\oz-startgame\`: retrato, `???` / `凄いな…`, `△ 早送り` / `START スキップ`),
-      sin `missing code`; timeout de 200 s agotado tras el frame 7000. Falta avanzar o
-      `START`-skip hasta la misión; en headless single-thread falta la entrada
-      `0x7F2DD8` (con ventana `ee-live` ya la resuelve).
+- [x] Verificar que la primera misión/escena jugable japonesa carga y responde a input
+      (registrar los overlays que necesite si falta código). Secuencia reproducible con
+      ventana + `--ntsc` + `work\memcard-oz.ps2`: `circle` 5200 sobre `新しく始める`
+      entra al prólogo (`???` / `凄いな…`, `△ 早送り` / `START スキップ`); savestate
+      `work\oz-prologue.state` (frame 7800). Desde ahí, `start` en el diálogo avanza la
+      escena 3D; `start` dentro de la escena 3D abre **PAUSA** (`ゲームに戻る`,
+      `ステージ最初からリトライ`, `タイトル画面へ`, frame 9200 `work\oz-advance\`).
+      Varios `start` (7900/8150/8400/8650) llegan a la escena jugable con tutorial
+      `□ 連打で連続攻撃` (frame 10000 `work\oz-mission\`); `square` cada ~150 frames
+      (9300–10200) produce combos/efectos visibles (frames 9800/10200/10800,
+      `work\oz-input\`), corrida PASS 10800 frames (87,21 s, 34,40 fps) sin
+      `missing code`, y savestate `work\oz-gameplay.state` (frame 10400). En headless
+      single-thread falta la entrada `0x7F2DD8` (con ventana `ee-live` la resuelve).
 - [ ] Documentar diferencias (texto, audio, nombres, guardado) respecto a PAL.
 
-**Gate**: la versión japonesa llega a gameplay con evidencia reproducible.
+**Gate (avance)**: con ventana + `ee-live` + `--ntsc` + memory card, `Oz` llega a una
+escena jugable con tutorial y responde a input (`square` → combos; evidencia en
+`07-runtime-nativo.md` y savestates `oz-prologue.state`/`oz-gameplay.state`). Quedan
+diferencias PAL/JA y la entrada `0x7F2DD8` para JP headless/portable.
 
 ## Fase 4 — Cierre
 
