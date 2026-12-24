@@ -124,11 +124,19 @@ Resultado de la corrida base (2026-12-24):
   **8 PASS**, 0 frames cada una, 187,8 s en total (22,5–24,9 s cada una); sin
   syscalls/warnings/iop_missing. Las APIs básicas de hilos del EE responden bien; no
   explican por sí solas el cuelgue headless single-thread (que necesita frames).
-- Resultado acumulado de los catorce (`--summary` reconstruido desde los `result.json`):
-  **14 PASS, 0 DIFF, 0 HANG, 0 FAIL** (397 s de suma; 14 de 55 tests ejecutados).
-  `cpu-ee_fpu-arithmetic`, `cpu-ee-muldiv`, `dma-dmac-tagintr`, `memory-ee-default` y
-  `kernel-ee-thread-*` se corrieron el 2026-12-24 con el mismo comando (`--jobs 1
-  --timeout 420`), sin syscalls/warnings/iop_missing; quedan 41 tests sin correr.
+- `vu-*` (7 suites): **6 PASS + 1 DIFF conocido** (218,2 s): `vu/games/triace` 5/5
+  (34,4 s), `vu/lower/branch` 4/4 (27,1 s), `vu/lower/fdivdelay` 350/350 (26,7 s),
+  `vu/lower/integer` 167/167 (29,0 s), `vu/lower/random` 53/53 (30,5 s),
+  `vu/upper/clip` 32/32 (27,0 s); `vu/lower/efu` **DIFF** (43,5 s, 223 líneas, 13
+  difieren; primera en línea 98: esperado `ERCPR CVF_GARBAGE2: a03c98eb/-0.00`, obtenido
+  `a03c98ea/-0.00`). Es el único test en `KNOWN_DIFF` de `autotests.py` (bits basura de
+  EFU); sin syscalls/warnings/iop_missing.
+- Resultado acumulado de los 21 (`--summary` reconstruido desde los `result.json`):
+  **20 PASS, 1 DIFF (conocido), 0 HANG, 0 FAIL** (615 s de suma; 21 de 55 tests
+  ejecutados). `cpu-ee_fpu-arithmetic`, `cpu-ee-muldiv`, `dma-dmac-tagintr`,
+  `memory-ee-default`, `kernel-ee-thread-*` y `vu-*` se corrieron el 2026-12-24 con el
+  mismo comando (`--jobs 1 --timeout 420`), sin syscalls/warnings/iop_missing; quedan 34
+  tests sin correr.
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -508,9 +516,10 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
   Galerías; quedan recorrer las galerías, los capítulos 3+, el tick directo y las
   colisiones.
-- Ampliar la corrida de `ps2autotests` (resto del subconjunto `dma-*`, `cpu-ee_fpu-*`,
-  resto de `cpu-ee_*`, `vu-lower-*`, `kernel-ee-interrupt-*`) y registrar la tabla
-  completa; actualmente 14 de 55 PASS (`alu`, `muldiv`, `fpu-arithmetic`, `cpcond`,
-  `tagintr`, `memory-ee-default` y los 8 `kernel-ee-thread-*`).
+- Ampliar la corrida de `ps2autotests` (resto de `cpu-ee_*`, `cpu-ee_simd-*`,
+  `dma-spr-*`/`dma-vif-*`, `gs-*`, `kernel-ee-interrupt-*`, `cpu-vu0_macro-*`) y
+  registrar la tabla completa; actualmente **21 de 55** con resultado: 20 PASS, 1 DIFF
+  conocido (`vu/lower/efu`), 0 HANG/FAIL. Revisar si el DIFF de EFU (bits basura
+  13/223 líneas) merece corrección del emulador VU.
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
 - Revisar en CI el workflow `runtime.yml` una vez subido.

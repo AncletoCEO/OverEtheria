@@ -28,6 +28,12 @@
       `stat`, `suspend`, `terminate`, `wakeup`): todas **PASS** (4–23 líneas, 0 frames,
       22,5–24,9 s; 187,8 s acumulados); en total 14 de 55 tests PASS, 0 DIFF/HANG/FAIL
       (397 s); quedan 41 suites pendientes.
+- [x] Correr las 7 suites `vu-*`: **6 PASS** (`vu/games/triace` 5/5, `vu/lower/branch`
+      4/4, `vu/lower/fdivdelay` 350/350, `vu/lower/integer` 167/167, `vu/lower/random`
+      53/53, `vu/upper/clip` 32/32) y **1 DIFF conocido** (`vu/lower/efu`, 13/223
+      líneas por bits basura de EFU; está en `KNOWN_DIFF` del harness). Acumulado:
+      **21 de 55** con resultado, 20 PASS, 1 DIFF, 0 HANG/FAIL (615 s); quedan 34 suites
+      y queda pendiente revisar si el DIFF de EFU se corrige.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅
