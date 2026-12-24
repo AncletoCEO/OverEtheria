@@ -91,8 +91,11 @@ desde el save 100 %), con evidencia automatizada/determinista.
       Story Mode con `新しく始める` seleccionado (frames 5000–7200, `work\oz-story\`,
       corrida PASS 7200 frames, 59,14 fps, sin `missing code`).
 - [ ] Verificar que la primera misión japonesa carga y responde a input (registrar los
-      overlays que necesite si falta código). Avance: falta un `circle` más para entrar
-      a la partida JP desde `新しく始める`; en headless single-thread falta la entrada
+      overlays que necesite si falta código). Avance: `circle` en 5200 sobre
+      `新しく始める` entra al **prólogo JP** (frame 5600 carga; frames 6000/7000,
+      `work\oz-startgame\`: retrato, `???` / `凄いな…`, `△ 早送り` / `START スキップ`),
+      sin `missing code`; timeout de 200 s agotado tras el frame 7000. Falta avanzar o
+      `START`-skip hasta la misión; en headless single-thread falta la entrada
       `0x7F2DD8` (con ventana `ee-live` ya la resuelve).
 - [ ] Documentar diferencias (texto, audio, nombres, guardado) respecto a PAL.
 

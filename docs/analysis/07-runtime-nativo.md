@@ -180,7 +180,12 @@ Notas de la versión japonesa:
     opciones bloqueadas `??????????`.
   - `circle` en 4500 → submenú de Story Mode (frames 5000–7200, `work\oz-story\`):
     `ストーリーモード` → `新しく始める` (seleccionado). Corrida **PASS** 7200 frames en
-    121,74 s (59,14 fps). Falta un `circle` más para entrar a la partida/misión JP.
+    121,74 s (59,14 fps).
+  - `circle` en 5200 → pantalla de carga (frame 5600, casi negra) y **prólogo JP**
+    (frames 6000/7000, `work\oz-startgame\`): retrato, texto `???` / `凄いな…` y
+    prompts `△ 早送り` / `START スキップ`; sin `missing code`. La corrida de 9000
+    frames agotó el timeout de 200 s tras el frame 7000 (meseta lenta o falta de
+    tiempo); falta avanzar/saltar para llegar a la primera misión JP.
 - El registro del menú se automatiza con `scripts/register-overlay.py`, que saca
   `menu.bin` de `OL.BIN`, escribe la imagen completa y una imagen por cada dirección de
   `_static_init`, y emite las entradas del rango de texto. `_static_init` es una **tabla
