@@ -13,13 +13,16 @@
 - [ ] Importar el save 100 % a `work/memcard-100.ps2` y crear savestates para una escena
       con objetos circulares, HUD visible y un FMV reproducible (ver
       `runtime-validation` Fase 1).
-- [ ] Medir el estado actual con capturas deterministas 4:3 y 16:9 (estirado) de la misma
+- [x] Medir el estado actual con capturas deterministas 4:3 y 16:9 (estirado) de la misma
       escena/savestate: fps, resolución de ventana y métricas (proporción de círculos,
-      HUD, píxeles no vacíos) en JSON. Avance: capturas de ventana 4:3 (976×759) y 16:9
-      (1296×759) desde `state-play.state` con `work/video-win/win43.png` y `win169.png`;
-      fps 39,3/38,8 en la barra de título; icono circular del HUD 27×18 (ratio 1,50) vs
-      35×18 (ratio 1,94) medido con `scripts/video-metrics.py`; faltan FMV `.PSS` y
-      objetos circulares geométricos.
+      HUD, píxeles no vacíos) en JSON. Evidencia: gameplay con ventana 4:3 (976×759,
+      39,3 fps) y 16:9 (1296×759, 38,8 fps) con HUD; icono circular de la moneda
+      27×18 (ratio 1,50) vs 35×18 (ratio 1,94) (+29,6 % ancho, misma altura);
+      FMV de la Galería de videos 4:3 (976×759, 61,9 fps) vs 16:9 (1296×759, 58,8 fps),
+      SSIM 0,89727/RMSE 29,02, orbe circular → elipse; frames headless 4:3 vs 16:9
+      idénticos (SSIM 1,00000/RMSE 0). Herramientas: `scripts/video-metrics.py` y
+      `07-runtime-nativo.md` §Línea base de video. Quedan objetos circulares geométricos
+      y el par exacto en el mismo frame del FMV.
 - [x] Confirmar en código y log cómo aplica hoy el launcher `--widescreen` y `PS2_SCALE`
       en el runtime: launcher pasa `--widescreen` y `PS2_SCALE` (1–3); ventana 960×720 vs
       1280×720; `PS2_SCALE` hasta 3×; los frames headless son idénticos con/sin

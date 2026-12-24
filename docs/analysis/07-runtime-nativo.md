@@ -313,17 +313,35 @@ de 64 bits, SSIM global sobre grilla de 128×128 y RMSE):
 Los frames headless de la misma escena son **idénticos píxel a píxel** con/sin
 `--widescreen`; la diferencia visible está sólo en la ventana presentada.
 
+**FMV `.PSS` (Galería de videos)**
+
+Desde `state-modes` → Galerías → `Galería de videos` (frame 7700: lista `Películas` con
+miniaturas), `cross` en 7900 reproduce la primera película (`work\gallery-movie.json`
+**PASS**, 11500 frames, 56,96 fps con ventana; frame 9000 con subtítulos, PPM 512×447).
+Capturas de ventana a los 72 s (`scripts/capture-window.ps1`; `work\movie-win/`):
+
+| | 4:3 (`movie43.png`) | 16:9 (`movie169.png`) |
+|---|---|---|
+| Captura / cliente | 976×759 / 960×720 | 1296×759 / 1280×720 |
+| Fps / CPU / GPU / RAM | 61,9 / 100 % / 0 % / 577 MB | 58,8 / 107 % / 0 % / 577 MB |
+| Audio | 90 ms | 56 ms |
+| Métricas vs la otra | SSIM 0,89727, RMSE 29,02, dHash/aHash dist 4 | — |
+
+El orbe circular del FMV se ve como elipse y la figura se ensancha en 16:9 (mismo
+fichero que el panel de gameplay: el estiramiento se aplica a toda la presentación).
+
 `scripts/video-metrics.py` reproduce las medidas:
 
 ```powershell
 tools\python\python.exe scripts\video-metrics.py work\video-win\win43.png work\video-win\win169.png `
   --yellow-bbox 30,140,220,240 --compare --json work\video-win\metrics.json
 tools\python\python.exe scripts\video-metrics.py work\video-43\frame_20100.ppm work\video-169\frame_20100.ppm --compare
+tools\python\python.exe scripts\video-metrics.py work\movie-win\movie43.png work\movie-win\movie169.png --compare
 ```
 
-Pendiente de la línea base: captura de un FMV `.PSS` y de una escena con objetos
-circulares geométricos (la moneda del HUD ya cuantifica el estiramiento); guardar JSON de
-fps por escena junto a las capturas.
+Pendiente de la línea base: escena con objetos circulares geométricos y par 4:3/16:9 en
+el mismo frame exacto del FMV (las capturas de ventana son del mismo tramo a los ~72 s);
+guardar JSON de fps por escena junto a las capturas.
 
 ## Pendiente
 

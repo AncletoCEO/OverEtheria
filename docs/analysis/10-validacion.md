@@ -290,7 +290,11 @@ Desde `state-modes.state` (5350) en headless:
 - **Galerías**: `down` ×4 (5450/5560/5670/5780) y `cross` en 6000 abre el menú de
   galerías (`Gráficos de personajes`, `Galería de capítulos`, `Galería de videos`,
   `Galería de sonidos`; frame 6500, `work\mode-gallery.json` **PASS**, con vistas
-  previas de personajes).
+  previas de personajes). `down` ×2 (6350/6500) y `cross` en 6800 abre **Galería de
+  videos** (frame 7700: lista `Películas` con miniaturas); `cross` en 7900 reproduce la
+  primera película (`work\gallery-movie.json` **PASS**, 11500 frames, 56,96 fps con
+  ventana; frame 9000 con subtítulos; capturas 4:3/16:9 del FMV en
+  `07-runtime-nativo.md`).
 
 Pendiente: recorrer las opciones de Galerías, los otros capítulos, el tick directo y las
 colisiones; los módulos `MWo` no registrados siguen el mismo método (dump `MWo3` →
