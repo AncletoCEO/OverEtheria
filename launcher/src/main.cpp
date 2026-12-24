@@ -27,7 +27,10 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr const char *kTitle = "OverEtheria";
-constexpr const char *kVersion = "0.1.0";
+#ifndef OE_VERSION
+#define OE_VERSION "0.1.10"
+#endif
+constexpr const char *kVersion = OE_VERSION;
 
 std::string clean(const std::string &text) {
     // The log can hold a UTF-16 line from an older run: keep printable UTF-8, drop the rest.

@@ -22,9 +22,10 @@
       "Sword of Etheria.iso"` → `ok Sword of Etheria (PAL) recognized.`; fixed bug: en el
       build GUI `AttachConsole` pisaba stdout/stderr redirigidos (ahora respeta
       FILE_TYPE_DISK/PIPE y los CLI imprimen en scripts/CI). Ver `10-validacion.md`.
-- [ ] Corregir `kVersion` del launcher: hoy está fijo en `0.1.0` aunque la release sea
-      `0.1.10`/tag nuevo; pasar la versión al CMake (p. ej. `-DOE_VERSION`) desde
-      `release.yml` y mantener el default con dígitos para el smoke de `launcher.yml`.
+- [x] Corregir `kVersion` del launcher: ahora viene de `OE_VERSION` en CMake (default
+      `0.1.10`) y `release.yml` lo fija desde el tag (`dev` fuera de tags), conservando
+      dígitos por defecto para el smoke de `launcher.yml`; verificado con
+      `-DOE_VERSION=0.1.11-test` → `OverEtheria launcher 0.1.11-test`.
 - [ ] Verificar el AppImage en Linux limpio (FUSE o `--appimage-extract-and-run`), con
       `--version` y `--print-paths`; comprobar que los datos van a una carpeta escribible
       y no al montaje de solo lectura.

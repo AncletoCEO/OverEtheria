@@ -333,9 +333,11 @@ llamaba a `AttachConsole` + `freopen("CONOUT$")` aunque stdout/stderr ya estuvie
 redirigidos, así que `--version`/`--data-dir`/`--print-paths` salían vacíos en scripts y
 CI; ahora sólo se reengancha si `GetFileType(stdout) == FILE_TYPE_UNKNOWN`.
 
-Hallazgo pendiente: `kVersion` está fijo en `0.1.0` (reportado por el paquete
-`0.1.11-test`); debe venir del tag/release vía CMake y conservar dígitos por defecto para
-el smoke de `launcher.yml`.
+Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, default
+`0.1.10`) que `release.yml` fija desde el tag (`v*` → versión sin la `v`; otros →
+`dev`). Verificado: `-DOE_VERSION=0.1.11-test` imprime
+`OverEtheria launcher 0.1.11-test`. El default con dígitos mantiene el regex del smoke de
+`launcher.yml`.
 
 ## Pendiente
 

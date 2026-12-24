@@ -23,7 +23,10 @@ jobs:
           "C:\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Configure
-        run: cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { 'dev' }
+          cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DOE_VERSION=$version"
 
       - name: Build
         run: cmake --build build/launcher
@@ -65,7 +68,10 @@ jobs:
           sudo apt-get install -y libsdl2-dev ninja-build pkg-config file wget desktop-file-utils
 
       - name: Configure
-        run: cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then version=dev; fi
+          cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release "-DOE_VERSION=$version"
 
       - name: Build
         run: cmake --build build/launcher
