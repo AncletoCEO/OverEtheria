@@ -412,8 +412,32 @@ tools\python\python.exe scripts\run-scenario.py --game sword `
   0x0015B090` (9787 frames); la validación anterior es con ventana. Fps de una sola
   corrida: 22,75 vs 31,98 (no controlado; no concluir regresión, Fase 2).
 - El build normal se restauró al terminar (hash de `ps2run.exe` igual al respaldo;
-  `unit_0015.cpp` normal de vuelta). `SLPM_660.33` (JP) queda pendiente: no hay ELF JP
-  en el repo local.
+  `unit_0015.cpp` normal de vuelta).
+
+**Versión japonesa (`SLPM_660.33`) y UNDUB**
+
+ISOs locales añadidos en la raíz del repo (ignorados por git, nunca versionados):
+
+| ISO local | `SYSTEM.CNF` | ELF | Tamaño / CRC |
+|---|---|---|---|
+| `Oz (Japan).iso` (3.670.179.840 B) | `SLPM_660.33`, `VER=1.02`, `VMODE=NTSC` | `work/extra/jp/SLPM_660.33` | 5.203.948 B / `22031DAA` |
+| `The Sword of Etheria (E) UNDUB v1.0.iso` (4.091.645.952 B) | `SLES_537.68`, `VER=1.01`, `VMODE=PAL` | `work/extra/undub/SLES_537.68` | 6.457.864 B / `88E95888` |
+
+- El ELF del **UNDUB es idéntico byte a byte** al PAL original (SHA-256
+  `9db4b7bd49e87c0c…`); le aplican las mismas direcciones/parche PAL, cambia sólo el
+  contenido de audio/voces del disco.
+- `pnach.py fetch work\extra\jp\SLPM_660.33` obtiene
+  `SLPM-66033_22031DAA.pnach` (`Oz [NTSC-J]`, sección `[Widescreen 16:9]`, autor
+  `nemesis2000`, 4 líneas, `gsaspectratio=16:9`). Direcciones verificadas en el ELF JP:
+  - gameplay `0x4F6F20` (nop → `46010082` `mul.s f2,f0,f1`) y `0x4F6F24`
+    (`E7A00058` `swc1 f0,0x58(sp)` → `E7A20058` `swc1 f2,0x58(sp)`).
+  - cutscenes `0x4F72F0` (nop → `46010082`) y `0x4F72F4` (`E7A00068` →
+    `E7A20068`).
+  - Contexto idéntico al PAL: en `0x4F6F10`/`0x4F72E0` carga `0x3FAA` + `0xAAAB`
+    (`0x3FAAAAAB` = 4/3) → `mtc1 f1`, `addiu r5,sp,0x58/0x68`; `div.s` original en
+    `0x4F6F28`/`0x4F72F8`, stores `+0x5C`/`+0x6C`.
+- Pendiente: construir/ejecutar JP y UNDUB (sin probar aún en runtime); el ELF JP
+  también necesita el window-patch y sus overlays al portarlo.
 
 ## Pendiente
 
