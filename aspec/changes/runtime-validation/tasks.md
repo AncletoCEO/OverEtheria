@@ -55,7 +55,8 @@ unitarios y autotests documentada. ✅
 - [x] Guardar savestate de gameplay (`state-play.state`, 19900, con ventana): el
       combate del Prólogo se retoma directo sin repetir menús ni cutscene; documentado
       en `10-validacion.md`. (Un estado en la transición 5750 quedó inservible y se
-      descartó: guardar lejos de los pulsos. El modo headless se cuelga en la cutscene.)
+      descartó: guardar lejos de los pulsos. El modo headless tiene una meseta lenta
+      (~9 fps, ~7450–8100) que con timeout corto parecía cuelgue; usar timeout ≥150 s.)
 
 **Gate**: save real importado y validado por ECC/FS; `Load Game` lista, carga, lleva al
 menú de modos y al Prólogo, y `state-play.state` retoma gameplay directamente. ✅
@@ -105,10 +106,15 @@ sin fix, en menos de 60 s y sin contenido del juego. ✅ (`ps2spu2test` 0 fallos
       `state-play.state` (cuadrado, movimiento y cámara, 19900→21200) y reproducida
       headless con `replay.py`: 87/87 checkpoints iguales, exit 0 (`RESULT: same to the
       end`, ver `10-validacion.md`).
-- [x] Diagnosticar el colgado headless de la cutscene: con `--env PS2_THREADS=1` (tres
-      hilos, como la ventana) el escenario `state-modes → 10000` frames da **PASS** (10000
-      frames, 319,23 s, 14,57 fps, sin `missing code`); el cuelgue es del camino
-      single-thread. Workaround documentado; causa raíz pendiente.
+- [x] Re-diagnosticar el supuesto cuelgue headless de la cutscene: **no es deadlock**.
+      Muestreo temporal de frames/PC en `preempt()` (revertido) sobre `state-modes →
+      8150` con pulsos: frames siempre avanzan; tras ~f7450 baja a ~9 fps con PC casi
+      siempre en `0x0050B8B0` (`sub_0050b7e0`, bucle de lista/espera en `unit_0012.cpp`)
+      y otras muestras en `0x6E4D98`/`0x7435BC`/`0x5AEAE4`; trace-threads/syscalls
+      normales (`WaitSema(7)` ~36/frame). Con timeout 140 s: **PASS** 8150 frames,
+      98,73 s, 28,36 fps (`work/hang-diag4.json`); con 75–90 s se cortaba antes. El
+      workaround `PS2_THREADS=1` (10000 frames en 319,23 s, 14,57 fps) sigue válido
+      pero no es necesario para avanzar; falta entender/optimizar `sub_0050b7e0`.
 - [ ] Dejar `scripts/play-sword.ps1` y `capture-window.ps1` como wrappers o utilidades
       manuales documentadas sobre el harness.
 

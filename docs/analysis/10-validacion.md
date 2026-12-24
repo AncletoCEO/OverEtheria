@@ -370,14 +370,15 @@ Métricas listas para el gate de `audio-spu2-sfx`: los scripts
 `spu2-envelope-check.py` (16/16→0/16) y `ps2spu2test` cubren el fix; `wavcheck.py`
 cubre el A/B espectral y de nivel (umbrales arriba).
 
-## Hallazgo: colgado en modo headless durante la cutscene
+## Hallazgo: meseta lenta en headless single-thread durante la cutscene (no es deadlock)
 
 La misma partida desde `state-modes.state`:
 
-- **sin ventana** (headless por defecto, **un solo hilo**): llegó al frame 8000
-  (diálogo `??? / ¡Se…`) y quedó girando en un core (CPU ~200 s, `work/playthrough.err`
-  sin líneas nuevas, sin capturas nuevas ni `clang++` hijo) sin `missing code` ni
-  `[ee] halted`.
+- **sin ventana** (headless por defecto, **un solo hilo**): observación inicial: parecía
+  quedarse en el frame 8000 (diálogo `??? / ¡Se…`), girando en un core (CPU acumulada,
+  `work/playthrough.err` sin líneas nuevas, sin capturas nuevas ni `clang++` hijo) sin
+  `missing code` ni `[ee] halted`; los tiempos de espera cortos (75/90 s) cortaban la
+  corrida.
 - **con `--window`** (D3D12 + audio): siguió avanzando por los mismos frames
   (8000, 9000, 10000, 11000, 11900) hasta el tope de 12000, con avisos normales de audio
   `the sound ran dry at frame …` porque la corrida va más lenta que tiempo real.
@@ -393,10 +394,32 @@ La misma partida desde `state-modes.state`:
     --log work\headless-threads.log --out work\headless-threads.json
   ```
 
-Conclusión: el cuelgue es del camino **headless de un solo hilo** (`emulate()` directo);
-usar `PS2_THREADS=1` (mismos hilos que la ventana) o `--window` en escenarios largos.
-Queda pendiente encontrar la causa raíz en el camino single-thread (sigue como defecto a
-investigar, no bloquea ya los escenarios largos).
+**Re-diagnóstico (2026-12-24): no hay deadlock** — la meseta es de rendimiento y el
+timeout corto la hacía parecer un cuelgue:
+
+- Con instrumentación temporal en `preempt()` (muestreo de frame/PC/hilo cada 3 s;
+  revertida y runtime normal reconstruido) sobre el mismo escenario y pulsos:
+  los frames **nunca se congelan**: f5989 → 6551 → 7055 → 7315 → 7424 → 7438 → 7465 →
+  7526 → … → 8038 → 8098 → 8126; el ritmo pasa de ~235 fps (f5350–6771) a **~9 fps
+  estables** desde ~f7450 (27 frames por muestra de 3 s).
+- El PC muestreado cae casi siempre en `0x0050B8B0` (`ra=0x0050B8B0`, hilo 1), dentro
+  del bucle de `sub_0050b7e0` (`0x50B7E0–0x50B8F4` en `generated/sword/unit_0012.cpp`):
+  itera una lista `[r18+4]`, llama funciones virtuales `[vtable+88]`/`[vtable+256]` y
+  compara punteros `[sp+80]`/`[sp+92]`; también aparecen muestras en `0x6E4D98`,
+  `0x7435BC`, `0x5AEAE4` y `0x7432FC`.
+- Con **timeout 140 s** el escenario a 8150 frames da **PASS** (98,73 s, 28,36 fps
+  promedio, sin halt ni `missing code`; `work/hang-diag4.json`). Con timeout 75–90 s se
+  cortaba antes de llegar a 8150 (a 90 s iba por ~8038): de ahí la apariencia de cuelgue.
+- `--trace-threads` muestra cambios normales entre los hilos 1/3
+  (`SleepThread`/`WakeupThread`); `--trace-syscalls` filtrado (`32,33,44`) muestra
+  `WaitSema(7)` ~36 veces/frame, sin bucle anómalo de syscalls. El bucle pesado es código
+  de juego (`sub_0050b7e0`), no un deadlock del scheduler.
+
+Conclusión: single-thread es funcional; el workaround `PS2_THREADS=1`/`--window` no es
+necesario para avanzar, y para escenarios largos hay que dar timeout suficiente
+(≥150 s para 8150 frames) en vez de interpretar la falta de log como cuelgue. Queda
+pendiente entender por qué `sub_0050b7e0` consume tanto en esa meseta (¿espera/lista
+demasiado grande o diferencia con consola?) y optimizarla si aplica.
 
 ## Escenarios deterministas y runner
 
@@ -476,8 +499,9 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 
 ## Pendiente
 
-- Investigar la causa raíz del cuelgue del headless single-thread (el workaround
-  `PS2_THREADS=1`/`--window` ya está medido).
+- Investigar por qué `sub_0050b7e0` (`0x50B8B0`) domina la meseta de ~9 fps en headless
+  single-thread (~f7450–8100): el supuesto cuelgue era timeout corto, no deadlock
+  (8150 frames en PASS con timeout 140 s; ver §Hallazgo).
 - Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
   probado Capítulos 1 y 2 hasta la misión (`state-chapter1.state`,
   `state-chapter2.state`), Aventura de secuaces tras registrar `mission12`
