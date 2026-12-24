@@ -198,6 +198,21 @@ Notas de la versión japonesa:
     ataque púrpura en 10800); corrida **PASS** 10800 frames en 87,21 s (34,40 fps),
     sin `missing code`, y savestate `work\oz-gameplay.state` (frame 10400). Falta
     confirmar la etiqueta/HUD de misión y las diferencias PAL/JA.
+- **Hor+ JP validado (2026-12-24)**: `pnach.py fetch` obtuvo
+  `SLPM-66033_22031DAA.pnach`; aplicado a una copia del ELF JP con ventana
+  (`work\wide-oz\patched\SLPM_660.33`, 4 palabras en `0x4F6F20/24` y `0x4F72F0/F4`),
+  `eerecomp` regeneró 276 unidades (incluye overlay `00100000_E0A97327`) y `ninja`
+  compiló 277 objetos. En `generated/oz/unit_0015.cpp`, `L_004F6F10`/`L_004F72E0`
+  quedaron con `mul.s f2,f0,f1` y store de f2 (`+0x58`/`+0x68`). Corrida desde
+  `oz-prologue.state` con ventana + `--ntsc` + `--widescreen`, pulsos `start`
+  7900/8150/8400/8650: **PASS** 10000 frames en 90,76 s (24,24 fps), sin
+  `missing code`. Frames 9200/10000 (misma escena estática con tutorial) normal vs
+  parcheado: SSIM **0,54709**, RMSE **27,86**, dHash 16, aHash 11, luma 49,1 vs 49,5;
+  HUD/tutorial idénticos, geometría 3D con FOV ampliado y compresión X interna. Con
+  presentación 16:9 simulada (795×447): SSIM 0,54235/RMSE 28,00; la figura recupera
+  proporciones y entra más campo lateral, mientras HUD/tutorial siguen estirados
+  (Fase 3). El runner JP parcheado quedó en `work\wide-oz\ps2run-oz-wide.exe`; se
+  restauró el `ps2run.exe` JP normal (hash igual al respaldo) y `generated/oz` normal.
 - El registro del menú se automatiza con `scripts/register-overlay.py`, que saca
   `menu.bin` de `OL.BIN`, escribe la imagen completa y una imagen por cada dirección de
   `_static_init`, y emite las entradas del rango de texto. `_static_init` es una **tabla

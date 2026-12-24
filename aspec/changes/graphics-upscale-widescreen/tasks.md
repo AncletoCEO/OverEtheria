@@ -49,24 +49,24 @@ métricas JSON archibadas fuera de git.
       eerecomp y `--patches` del runtime; `port.sh` enciende `--widescreen` con secciones
       16:9. Probado incremental: de 379 archivos sólo cambia `unit_0015.cpp`; ninja
       recompila ese .obj y enlaza `ps2run`.
-- [ ] Dejar las direcciones en un archivo de parches por versión (EU/JP) y probar que el
+- [x] Dejar las direcciones en un archivo de parches por versión (EU/JP) y probar que el
       parche aplica con `--pnach`/toggles del runtime (test del parser si aplica).
-      Avance: direcciones EU y JP verificadas y documentadas en `07-runtime-nativo.md`;
+      Direcciones EU y JP verificadas y documentadas en `07-runtime-nativo.md`;
       `pnach.py fetch` obtiene `SLES-53768_88E95888.pnach` y
       `SLPM-66033_22031DAA.pnach` (no se versionan: repo de PCSX2 sin licencia
       propia/GPLv3). Probado `pnach.py apply` + `--patches` en runtime para EU (A/B
-      frame 11000: SSIM 0,87110/RMSE 13,11, HUD idéntico, geometría 3D con Hor+);
-      JP `Oz` ahora arranca con `Oz (Japan).iso` + `--ntsc` + memory card vacía y llega
-      al attract/escena jugable (ventana, `ee-live`), pero aún sin aplicar el parche ni
-      build/run JP; UNDUB arranca con el build PAL hasta el menú de formato de video
-      (PASS 3600 frames, 48,24 fps) pero falta misión/audio; falta flujo de
-      preparación/UI.
+      frame 11000: SSIM 0,87110/RMSE 13,11) y JP (frames 9200/10000 desde
+      `oz-prologue.state`, ventana+`--ntsc`+`--widescreen`: SSIM 0,54709/RMSE 27,86,
+      HUD/tutorial idéntico, geometría 3D Hor+, PASS 10000 frames en 90,76 s). JP
+      corrió con ventana/`ee-live`; falta entrada `0x7F2DD8` para JP headless y el flujo
+      de preparación/UI; UNDUB arranca con build PAL hasta el menú de formato de video
+      (falta misión/audio).
 
-**Gate (avance)**: en PAL el parche cambia el FOV de la escena con la captura
-determinista y la corrida pasa (`work\wide\chapter1-43.json`, 13500 frames); el frame
-11000 tiene el mismo HUD y la geometría cambia a Hor+ con la presentación 16:9
-simulada. Direcciones JP verificadas en el ELF; faltan build/run JP, captura real en
-ventana 16:9 y fps controlado.
+**Gate (avance)**: en PAL y JP el parche cambia el FOV de la escena con la captura
+determinista y las corridas pasan (`work\wide\chapter1-43.json`, 13500 frames;
+`work\wide-oz\out.json`, 10000 frames); en los frames comparados el HUD queda igual y
+la geometría 3D cambia a Hor+ con la presentación 16:9 simulada. Faltan la captura
+real en ventana 16:9 y fps controlados.
 
 ## Fase 2 — Hor+ y frustum (#21)
 
