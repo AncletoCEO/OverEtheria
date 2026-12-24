@@ -66,14 +66,17 @@ menú de modos y al Prólogo, y `state-play.state` retoma gameplay directamente.
       (lectura multi-sector a través de archivos y estado sin limpiar en
       `close_folder()`). Pool LRU de 8 descriptores: pendiente con vita/handheld.
 - [x] Tests Python con `unittest` y fixtures sintéticos para `patch-elf-window.py`,
-      `register-overlay.py`, `make-overlay-entries.py` y `mc-import-psu.py` (14 tests).
+      `register-overlay.py`, `make-overlay-entries.py`, `mc-import-psu.py` y
+      `extract-disc.py` (18 tests).
 - [x] Documentar el comando de compilación de targets y verificar que los tests nuevos
       fallan sin el fix y pasan con él (en docs 10).
-- [ ] Agregar test Python para `extract-disc.py` con un ISO 9660 sintético.
+- [x] Agregar test Python para `extract-disc.py` con un ISO 9660 sintético (PVD,
+      `SYSTEM.CNF`, `OL.BIN` en dos sectores, subdirectorio y `INNER.TXT` en dos
+      sectores; extracción, marcador/serial, skip/`--force`, `--pick`, no-ISO).
 
 **Gate**: tests unitarios nuevos en verde con el código actual, fallando contra el código
 sin fix, en menos de 60 s y sin contenido del juego. ✅ (`ps2spu2test` 0 fallos,
-`ps2disctest` 0 fallos, 14 tests Python en 2,1 s).
+`ps2disctest` 0 fallos, 18 tests Python en 2,3 s).
 
 ## Fase 3 — Escenarios deterministas del juego
 

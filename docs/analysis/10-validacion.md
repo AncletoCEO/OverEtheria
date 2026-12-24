@@ -88,7 +88,7 @@ Dos defectos del modo carpeta quedaron corregidos por estos tests:
 tools\python\python.exe -m unittest discover -s tests\python -v
 ```
 
-**14/14 en ~2,1 s**:
+**18/18 en ~2,3 s**:
 
 - `tests/python/test_mc_import_psu.py` (6): roundtrip sintético verificado con
   `mcformat.py check`, determinismo con `--date`, archivos de 0/1/1024/1025/5000 B,
@@ -99,6 +99,10 @@ tools\python\python.exe -m unittest discover -s tests\python -v
   fallo sin tocar el archivo, no-ELF); `register-overlay.py` sobre un `OL.BIN` sintético
   (imagen completa, tabla `_static_init`, entradas del rango de texto); y
   `make-overlay-entries.py` (cabecera válida y rechazos).
+- `tests/python/test_extract_disc.py` (4): ISO 9660 mínimo (PVD, `SYSTEM.CNF`, `OL.BIN`
+  en dos sectores, raíz + subdirectorio, `INNER.TXT` en dos sectores): extracción y
+  `.extracted` (serial/bytes/archivos), `--progress-base/--progress-end`, skip por
+  tamaño + `--force`, `--pick` (case-insensitive) y rechazo de ISO inválido.
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -252,6 +256,5 @@ escenarios con ISO/save quedan como opt-in local documentados acá.
   cuadrado/cámara/colisiones en la misión inicial y medir el tick.
 - Correr un subconjunto de `ps2autotests` (p. ej. `cpu-ee-alu`, `dma-*`) y registrar
   PASS/DIFF/HANG/FAIL.
-- Tests para `extract-disc.py` (fixture ISO 9660 sintético).
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
 - Revisar en CI el workflow `runtime.yml` una vez subido.
