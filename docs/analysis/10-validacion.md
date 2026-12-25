@@ -420,6 +420,13 @@ Desde `state-modes.state` (5350) en headless:
   `Capítulo 9 / Un paseo por el Purgatorio`, y 13400/15000 en la misión con HUD
   `TIEMPO 00:00:02 → 00:00:45`, `x 0`, etiqueta `Buscar y dest…` y minimapa
   (`work\chapter9\`, 6 capturas).
+- **Capítulo 10 (`Experimentos`, save 100 %)**: seis `down` más que Cap. 1
+  (7500/7600/7700/7800/7900/8000/8100/8200/8300) seleccionan Cap. 10 y `cross` en
+  8500/8800/9600/10400/11200/11500 atraviesan Normal y personajes
+  (`work\chapter10.json` **PASS**, 15100 frames, 157,66 s, 49,47 fps, loaded 7300):
+  frame 8600 con Capítulo 10 + `Normal`, 8900/9800 Fiel/Galumn, 12500 tarjeta
+  `Capítulo 10 / Experimentos`, y 13500/15100 en la misión con HUD `TIEMPO 00:00:13 →
+  00:00:40`, `x 0` y minimapa (`work\chapter10\`, 6 capturas).
 - `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**.
   Antes fallaba con `missing code at 0x001546C0 (ra 0x0050F7BC)` (frame 6001); un
   `PS2_DUMP=work/ram-aventura.bin` en el halt mostró que en `0x154000` estaba
@@ -772,13 +779,14 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 - Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
   probado Capítulos 1, 2, 3 (`Tierra sagrada`), 4 (`El líder de los Enviados`),
   5 (`Oraciones olvidadas`), 6 (`El nuevo OZ`), 7 (`Theologia`), 8
-  (`Manifestación`) y 9 (`Un paseo por el Purgatorio`) hasta la misión
-  (`state-chapter1.state`, `state-chapter2.state`, `work\chapter3d.json`,
+  (`Manifestación`), 9 (`Un paseo por el Purgatorio`) y 10 (`Experimentos`) hasta la
+  misión (`state-chapter1.state`, `state-chapter2.state`, `work\chapter3d.json`,
   `work\chapter4.json`, `work\chapter5.json`, `work\chapter6.json`,
-  `work\chapter7.json`, `work\chapter8.json`, `work\chapter9.json`), Aventura de
+  `work\chapter7.json`, `work\chapter8.json`, `work\chapter9.json`,
+  `work\chapter10.json`), Aventura de
   secuaces tras registrar `mission12`
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
-  Galerías; quedan recorrer las galerías restantes, los capítulos 10+ y las colisiones.
+  Galerías; quedan recorrer las galerías restantes, los capítulos 11+ y las colisiones.
 - EFU (`vu/lower/efu`, 13/223 líneas): **aceptado como DIFF conocido** en
   `KNOWN_DIFF`; son bits bajos de aproximaciones ERCPR/ERLENG/ERSQRT/ESIN y no se
   persiguen (ver §Autotests); el resto completo (**55/55** ejecutados: 54 PASS,

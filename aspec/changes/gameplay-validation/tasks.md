@@ -107,6 +107,12 @@ para Fase 1–3.)
       Cap. 9 + Normal, 8800/9700 Fiel/Galumn, 12400 tarjeta `Capítulo 9 / Un paseo por
       el Purgatorio`, frames 13400/15000 en misión con HUD `TIEMPO 00:00:02→00:00:45`,
       `x 0`, etiqueta `Buscar y dest…` y minimapa (`work\chapter9\`, 6 capturas).
+      También **Capítulo 10 (`Experimentos`)**: `down`
+      7500/7600/7700/7800/7900/8000/8100/8200/8300 + `cross`
+      8500/8800/9600/10400/11200/11500 → `work\chapter10.json` **PASS** 15100 frames
+      (157,66 s, 49,47 fps); frame 8600 Cap. 10 + Normal, 8900/9800 Fiel/Galumn, 12500
+      tarjeta `Capítulo 10 / Experimentos`, frames 13500/15100 en misión con HUD
+      `TIEMPO 00:00:13→00:00:40`, `x 0` y minimapa (`work\chapter10\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
