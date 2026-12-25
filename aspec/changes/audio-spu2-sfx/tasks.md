@@ -14,10 +14,20 @@
       registrarlos y re-traducir el build (368 unidades); la corrida llega al tope sin
       `missing code` (ver `docs/analysis/09-audio-spu2.md`).
 - [x] Usar `PS2_TRACE_ADMA=1` como control: el stream de música sigue durante el fallo.
-- [ ] Repetir con `PS2_TRACE_SPU2=1` (dump final de voces) y, como control,
-      `PS2_SPU2_REVERB=0`, guardando el `game.log` de la corrida.
+- [x] Repetir con `PS2_TRACE_SPU2=1` (dump final de voces) y, como control,
+      `PS2_SPU2_REVERB=0`, guardando el `game.log` de la corrida. Usado el escenario
+      `scripts/scenarios/audio-prologue.json` (5350→10000):
+      `work\audio-trace.json` **PASS** 10000 frames, 285,30 s (16,30 fps),
+      `work\audio-trace.log` 2124 líneas con 16 volcados `voices at` (último 75 s) y
+      dump final (todas `env 0`/`end 1`);
+      `work\audio-noreverb.json` **PASS** 10000 frames, 285,56 s (16,28 fps),
+      `work\audio-noreverb.log` 946 líneas. Un primer trace con timeout 180 s se cortó
+      a los 61,6 s; el completo ronda 285 s. Detalle en `09-audio-spu2.md`.
 - [ ] Guardar el reporte F9 del launcher y el `game.log` de la corrida; registrar en
-      `docs/analysis/09-audio-spu2.md` las rutas de los WAV.
+      `docs/analysis/09-audio-spu2.md` las rutas de los WAV. Hecho: rutas WAV y logs
+      (`work\audio-trace.wav` 14.880.044 B, SHA-256 `18251475…`;
+      `work\audio-noreverb.wav` 14.880.044 B, SHA-256 `307c3455…`, ambos 77,50 s) y
+      logs de escenario; falta el reporte F9 del launcher.
 - [ ] Registrar la diferencia audible (escucha humana) entre el antes y el después del
       corte (F9/reportante del issue #16).
 
@@ -38,7 +48,10 @@ voces, y comando de reproducción documentado; la escucha humana queda para la F
       mientras queden slots; el agotamiento lo explica la fuga de H1.
 - [ ] Probar **H4**: con `PS2_SPU2_REVERB=0` y todas las voces en `kOff`, comprobar si el
       WAV del chip sigue teniendo ruido. La evidencia actual lo explica por las voces
-      atascadas a 4095; falta la escucha con el fix.
+      atascadas a 4095; falta la escucha con el fix. Ya hay WAV de control
+      `work\audio-noreverb.wav` (PASS 10000 frames; difiere del trace
+      `work\audio-trace.wav`) y dump final con todas las voces `env 0`/`end 1`; falta
+      escucha/análisis de ruido.
 - [x] Escribir en `docs/analysis/09-audio-spu2.md` la confirmación o falsación de cada
       hipótesis con su evidencia.
 

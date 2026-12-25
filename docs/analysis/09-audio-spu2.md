@@ -123,6 +123,32 @@ El WAV de música se mantiene en el mismo rango (RMS por ventanas de 5 s muy par
 90 y 180 s); las diferencias grandes aparecen después de 185 s, donde antes había 23 voces
 atascadas y ahora el chip vuelve a tener slots.
 
+## Trace `PS2_TRACE_SPU2=1` y control `PS2_SPU2_REVERB=0` (2026-12-25)
+
+Ambas corridas usan `scripts/scenarios/audio-prologue.json` (`state-modes.state` 5350 →
+10000 frames, sin `--ntsc`/`--pal` explícitos; `PS2_SPU2_VOICES=5`, `PS2_DUMP_AUDIO`,
+`PS2_THREADS=1`, timeout 600 s) sobrescribiendo el entorno desde la línea de comandos:
+
+```powershell
+tools\python\python.exe scripts\run-scenario.py `
+  --scenario scripts\scenarios\audio-prologue.json `
+  --env PS2_SPU2_VOICES=5 --env PS2_DUMP_AUDIO=../../work/audio-trace.wav `
+  --env PS2_THREADS=1 --env PS2_TRACE_SPU2=1 `
+  --log work\audio-trace.log --out work\audio-trace.json --timeout 600
+# control: cambiar el nombre del WAV y --env PS2_SPU2_REVERB=0 (sin PS2_TRACE_SPU2)
+```
+
+| Corrida | Resultado | Tiempo | WAV / log |
+|---|---|---:|---|
+| `PS2_TRACE_SPU2=1` (`work\audio-trace.json`) | **PASS** 10000 frames | 285,30 s (16,30 fps) | `work\audio-trace.wav` 14.880.044 B (3.720.000 muestras = 77,50 s, 48 kHz/16-bit/2ch, SHA-256 `18251475…`); `work\audio-trace.log` 2124 líneas, 16 volcados `voices at` (último 75,000 s) y dump final de voces |
+| `PS2_SPU2_REVERB=0` (`work\audio-noreverb.json`) | **PASS** 10000 frames | 285,56 s (16,28 fps) | `work\audio-noreverb.wav` 14.880.044 B (3.720.000 muestras = 77,50 s, SHA-256 `307c3455…`, difiere del trace: el reverb está apagado); `work\audio-noreverb.log` 946 líneas, 16 volcados `voices at` |
+
+El dump final del trace muestra todas las voces en `env 0`, `end 1` (p. ej. core 1
+voces 21/22 con `flags 2` y el resto `flags 7`/`kOff`, `env 0`, `end 1`); el log también
+guarda el `[spu2] core X master volume ...` y las escrituras de registros. Un primer
+intento de trace con timeout 180 s se cortó a los 61,6 s emulados: con trace y
+`PS2_THREADS=1` el recorrido completo ronda los 285 s.
+
 ## Estado de las hipótesis
 
 | Hipótesis | Estado |
