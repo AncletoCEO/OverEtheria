@@ -83,5 +83,7 @@ El progreso de preparación se refresca por frame y los errores muestran la últ
 útil del registro. `launcher.ini` persiste rutas, escala, filtro, video y controles
 (`config_test` 26 PASS; `i18n_test` 110 claves; ctest 2/2 en Windows y WSL). El guardado
 real y la recarga desde el save 100 % están verificados en el runtime; faltan el guardado
-desde partida nueva/tutorial y el de `Oz`, las pruebas visuales manuales del modal/fallo
-y el flujo completo de instalación limpia.
+desde partida nueva/tutorial y el de `Oz`, y las pruebas visuales manuales del modal/fallo.
+El flujo de instalación limpia (validar ISO → preparar → lanzar) está verificado por CLI
+con el paquete limpio, el clon pineado y el toolchain, y con el smoke del harness
+(`docs/analysis/10-validacion.md`).

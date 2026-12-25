@@ -39,8 +39,16 @@
       `port.sh` que emite `== [N/6]` con pausas, `prepare-game.ps1` emitió `[progress]
       2→100` (pasos 1–6/6) entre 0,56–2,63 s y `prepare-game.sh` en WSL entre
       0,07–1,66 s, ambos exit 0; ver `10-validacion.md`.
-- [ ] Verificar el flujo completo de una instalación limpia: validar ISO → preparar →
-      lanzar (con el smoke de `runtime-validation` cuando exista el harness).
+- [x] Verificar el flujo completo de una instalación limpia: validar ISO → preparar →
+      lanzar (con el smoke de `runtime-validation` cuando exista el harness). Hecho
+      (2026-12-25) desde `work\clean-install` (zip `0.1.11-test` extraído, 0 archivos de
+      juego) con el clon pineado local (`--game`) y toolchain de `tools\`: `--check-iso`
+      → `ok Sword of Etheria (PAL) reconocido.`; `--prepare` → `[progress]` 2→**100 ready
+      to play**, 377 unidades y 87 archivos/4,5 GB en `data\game\disc`; `--play` →
+      `juego iniciado` con arranque en `data\game.log` (`SetGsCrt mode 0x3`, IRX/OL.BIN);
+      smoke `work\clean-install-smoke.json` **PASS** 1200 frames (8,29 s, 144,75 fps).
+      Nota: no se repitió la descarga inicial de GitHub; la prueba visual de la GUI
+      queda aparte.
 
 **Gate**: un usuario con el paquete y el toolchain prepara el juego desde la UI en una
 máquina limpia; los smoke tests de CLI pasan.

@@ -838,6 +838,32 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 `OverEtheria launcher 0.1.11-test`. El default con dígitos mantiene el regex del smoke de
 `launcher.yml`.
 
+**Flujo de instalación limpia (`launcher-polish` Fase 2, 2026-12-25)**
+
+Zip `work/dist/OverEtheria-0.1.11-test-windows-x86_64.zip` extraído a
+`work\clean-install` (**0** archivos de contenido del juego) y ejecutado con el clon
+pineado local (`--game C:\repos\etheria\tools\ps2-native-recomp`) y el toolchain de
+`tools\` en `PATH`:
+
+- `--check-iso "C:\repos\etheria\Sword of Etheria.iso"` → `ok Sword of Etheria (PAL)
+  reconocido.` (exit 0).
+- `--prepare "…iso" --game …` → `work\clean-install\data\prepare.log` con
+  `[progress]` de 2 a **100 ready to play**: pin del runtime (`26350831…`), parche,
+  `377 units written`, build nativo, exploración (`[5/6]`–`[6/6]`) y extracción de
+  **87 archivos / 4,5 GB** en `data\game\disc` (`.extracted` presente); cierra con
+  `[prepare] done: …build\native-sword\ps2run.exe`.
+- `--play` → `juego iniciado`; `work\clean-install\data\game.log` registra el arranque
+  real (`SetGsCrt interlace 1 mode 0x3`, carga de IRX `SDRDRV`/`LIBSMF2`/`SDSTR3`/
+  `SD_CALL`, búsqueda de `OL.BIN`/`CHARA.BIN`/`BG.BIN`…) y `ps2run` se detuvo tras 8 s.
+- Smoke del harness (`runtime-validation`) con el DISC extraído y el memcard de la copia
+  limpia: `work\clean-install-smoke.json` **PASS** 1200 frames, 8,29 s, 144,75 fps;
+  `work\clean-install\smoke.log` muestra `[disc] folder …: 88 files`, `SetGsCrt` y sin
+  `missing code`.
+- Alcance: se reutilizó el clon pineado local (`--game`) y el toolchain existente; no se
+  repitió la descarga inicial de GitHub. El paquete, `prepare-game.ps1`, la extracción y
+  el lanzamiento quedan cubiertos de punta a punta; la interacción visual de la GUI se
+  mantiene como prueba manual aparte.
+
 **AppImage en Linux limpio (WSL Ubuntu 24.04)**
 
 - Bug corregido en `launcher/CMakeLists.txt`: el SDL2 de
