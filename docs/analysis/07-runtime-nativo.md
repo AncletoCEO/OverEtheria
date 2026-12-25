@@ -440,7 +440,14 @@ Los seis **PASS** sin `missing code`; capturas en `work\scale-N\frame_13200.ppm`
 Windows y WSL Linux tras recompilar launcher. En la Intel UHD 620 de esta máquina 3× ya
 cae a 9,33 fps: la guía práctica es 1×/2× en iGPU, 3× como objetivo en GPU dedicada a
 1080p, y 4×–6× quedan soportados pero solo tienen sentido en GPUs potentes (a 6× son
-~144 MB de VRAM escalada por buffer y ~3 fps acá).
+~144 MB de VRAM escalada por buffer y ~3 fps acá). Alineación medida con box-downsample
+de las capturas 2×/3×/6× contra la referencia 1× (`work\scale-down-*.json`): SSIM
+0,98719/0,98708/0,98188 y RMSE 3,98/3,99/4,73 (dHash 1). **Prueba half-pixel
+(revertida)**: centrar los subpíxeles (`(sub+0.5)/SCALE-0.5`, 1× intacto) dio 3× SSIM
+0,99009/RMSE 3,57 pero 2× peor 0,98536/4,36; redondear además el muestreo nearest a
+`floor(u+0.5)` empeoró ambos (2× 0,97630/5,47; 3× 0,97930/5,07); se revirtió
+`gs.wgsl` al baseline para no introducir regresión. Falta una escena de rejilla con
+referencia para corregir costuras con confianza (`work\scale-center*.json`).
 
 **Filtro de presentación (Fase 4)**: el runtime ya traía el filtro de blit en
 `runtime/src/gs/gpu/blit.wgsl` (`PS2_LOOK`/`look` en `keys.ini`): **0 = crisp** (entero,

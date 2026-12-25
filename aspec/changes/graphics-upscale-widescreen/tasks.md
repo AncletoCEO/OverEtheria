@@ -108,7 +108,13 @@ y área segura documentadas.
       `git apply --check` OK. Runtime/host compilados en `native-sword`; capturas
       verificadas de 512×447 a 3072×2682 (`work\scale-1..6\frame_13200.ppm`).
 - [ ] Corregir *half-pixel offset* y costuras de textura (escena de rejilla + escena
-      real desde savestate).
+      real desde savestate). Avance: alineación actual con box-downsample 2×/3×/6× vs
+      1× desde `state-chapter1` (frame 13200): SSIM 0,98719/0,98708/0,98188, RMSE
+      3,98/3,99/4,73 (`work\scale-down-*.json`). Probado centrar subpíxeles
+      `(sub+0.5)/SCALE-0.5` → 3× mejor 0,99009/3,57 pero 2× peor 0,98536/4,36; con
+      nearest `floor(u+0.5)` peor ambos (0,97630/5,47 y 0,97930/5,07); revertido
+      `gs.wgsl` al baseline (`work\scale-center*.json`). Falta escena de rejilla con
+      referencia para decidir el arreglo correcto.
 - [x] Añadir filtro de presentación: entero, bilineal y nitidez (CAS). El runtime ya
       tenía el filtro de blit (`PS2_LOOK`: 0 crisp/entero, 2 soft/bilineal, 5
       sharp_edges = Catmull-Rom + contraste adaptativo + edge AA); se expuso en el

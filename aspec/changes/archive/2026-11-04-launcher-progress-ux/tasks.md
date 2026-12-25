@@ -32,4 +32,7 @@
 
 - [x] Probar preparación completa y una fallida (ISO inválido, sin espacio).
 - [x] Capturas de la UI con progreso y con error.
-- [ ] Sincronizar el spec y archivar el change.
+- [x] Sincronizar el spec y archivar el change. Change ya en
+      `aspec/changes/archive/2026-11-04-launcher-progress-ux/`; `aspec/specs/launcher-ux/spec.md`
+      contiene los requisitos (`ADDED Requirements`, mismo contenido; sólo difiere el
+      encabezado de capacidad). Verificado con `Compare-Object`.
