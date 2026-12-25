@@ -53,6 +53,8 @@ std::string game_log(const Config &c);  // newest runtime log (games/<id>/logs)
 
 bool load_config(Config &c);
 bool save_config(const Config &c);
+bool load_config_file(Config &c, const std::string &path);
+bool save_config_file(const Config &c, const std::string &path);
 void apply_environment(const Config &c);
 IsoCheck check_iso(const std::string &path);
 std::string pick_file();

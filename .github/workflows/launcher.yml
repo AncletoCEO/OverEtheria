@@ -45,9 +45,21 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           ./build/launcher/bin/overetheria-launcher --version
-          ./build/launcher/bin/overetheria-launcher --data-dir
+          data=$(./build/launcher/bin/overetheria-launcher --data-dir)
           ./build/launcher/bin/overetheria-launcher --print-paths | tee /tmp/oe-paths.txt
           grep -qE '^exe=.*/ps2run$' /tmp/oe-paths.txt
+          mkdir -p "$data"
+          printf 'game = /tmp/oe-game\nassets = /tmp/oe-assets\nmemcard = /tmp/oe-card.ps2\n' > "$data/launcher.ini"
+          ./build/launcher/bin/overetheria-launcher --print-paths | tee /tmp/oe-paths-ini.txt
+          grep -q '^game=/tmp/oe-game$' /tmp/oe-paths-ini.txt
+          grep -q '^assets=/tmp/oe-assets$' /tmp/oe-paths-ini.txt
+          grep -q '^memcard=/tmp/oe-card.ps2$' /tmp/oe-paths-ini.txt
+          rm -f "$data/launcher.ini"
+          printf '[progress] 10 preparing\n[progress] 100 ready to play\n' > /tmp/oe-progress.log
+          ./build/launcher/bin/overetheria-launcher --last-progress /tmp/oe-progress.log | tee /tmp/oe-progress.txt
+          grep -q '^100 ready to play$' /tmp/oe-progress.txt
+          if ./build/launcher/bin/overetheria-launcher --last-progress /tmp/oe-missing.log; then exit 1; fi
+          if ./build/launcher/bin/overetheria-launcher --check-iso /tmp/oe-missing.iso; then exit 1; fi
 
       - name: Smoke test (Windows)
         if: runner.os == 'Windows'
@@ -69,6 +81,33 @@ jobs:
           $paths = & $exe --print-paths 2>&1
           Write-Output $paths
           if ("$paths" -notmatch 'exe=.*ps2run\.exe') { throw "the executable path does not end in ps2run.exe" }
+
+          $data = (& $exe --data-dir 2>&1 | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "launcher --data-dir returned $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          $ini = Join-Path $data 'launcher.ini'
+          $hadIni = Test-Path $ini
+          if ($hadIni) { Copy-Item $ini "$ini.bak" -Force }
+          try {
+            Set-Content -Path $ini -Encoding ASCII -Value @('game = C:\oe-game', 'assets = C:\oe-assets', 'memcard = C:\oe-card.ps2')
+            $iniPaths = & $exe --print-paths 2>&1
+            Write-Output $iniPaths
+            if ("$iniPaths" -notmatch 'game=C:\\oe-game') { throw "launcher.ini game was not loaded" }
+            if ("$iniPaths" -notmatch 'assets=C:\\oe-assets') { throw "launcher.ini assets were not loaded" }
+            if ("$iniPaths" -notmatch 'memcard=C:\\oe-card\.ps2') { throw "launcher.ini memcard was not loaded" }
+          } finally {
+            if ($hadIni) { Move-Item "$ini.bak" $ini -Force } else { Remove-Item $ini -ErrorAction SilentlyContinue }
+          }
+
+          $progressLog = Join-Path $env:TEMP 'oe-progress.log'
+          Set-Content -Path $progressLog -Encoding ASCII -Value @('[progress] 10 preparing', '[progress] 100 ready to play')
+          $progress = & $exe --last-progress $progressLog 2>&1
+          Write-Output "progress=$progress"
+          if ($LASTEXITCODE -ne 0 -or "$progress" -notmatch '^100 ready to play') { throw "launcher --last-progress failed: $progress" }
+          & $exe --last-progress (Join-Path $env:TEMP 'oe-missing.log') 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw "missing progress log returned 0" }
+          & $exe --check-iso (Join-Path $env:TEMP 'oe-missing.iso') 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw "missing ISO returned 0" }
 
   no-game-content:
     name: no game content tracked

@@ -65,8 +65,15 @@ máquina limpia; los smoke tests de CLI pasan.
 - [ ] Añadir strings nuevos al catálogo i18n (ES/EN) conforme los agregan los otros
       changes (p. ej. pestaña Video de `graphics-upscale-widescreen`) y mantener el test de
       completitud (`ctest` en `launcher.yml`).
-- [ ] Pruebas de UI/CLI sin interacción: persistencia de `launcher.ini`, `--check-iso`,
-      `--print-paths`, `--last-progress <log>`.
+- [x] Pruebas de UI/CLI sin interacción: persistencia de `launcher.ini`, `--check-iso`,
+      `--print-paths`, `--last-progress <log>`. `config_test` (`load_config_file`/
+      `save_config_file`, roundtrip de rutas/bindings/INI manual y fallos) → 26 PASS;
+      `ctest` 2/2 en Windows (PATH con `tools\llvm-mingw\bin`) y WSL Linux. Bug corregido
+      en `split()`: conservaba mal las teclas con espacio (`Left Shift`, `Keypad Enter`).
+      `.github/workflows/launcher.yml` suma smoke tests de `launcher.ini`+`--print-paths`,
+      `--last-progress` (válido/inválido) y `--check-iso` ausente; verificados localmente
+      en Windows (`0.1.11-test`) y Linux/WSL (`LINUX_SMOKE_OK`). Falta verlos en GitHub
+      (requiere push).
 
 **Gate**: la UI muestra progreso y errores legibles, el selector funciona sin `zenity` y
 el catálogo i18n está completo en ambos idiomas.

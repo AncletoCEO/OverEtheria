@@ -17,26 +17,28 @@ std::string join(const std::vector<std::string> &keys) {
     return out;
 }
 
-std::vector<std::string> split(const std::string &text) {
-    std::vector<std::string> out;
-    std::string item;
-    for (char c : text) {
-        if (c == ',') {
-            if (!item.empty()) out.push_back(item);
-            item.clear();
-        } else if (!std::isspace(static_cast<unsigned char>(c))) {
-            item += c;
-        }
-    }
-    if (!item.empty()) out.push_back(item);
-    return out;
-}
-
 std::string trim(const std::string &s) {
     std::size_t a = 0, b = s.size();
     while (a < b && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
     while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
     return s.substr(a, b - a);
+}
+
+std::vector<std::string> split(const std::string &text) {
+    std::vector<std::string> out;
+    std::string item;
+    for (char c : text) {
+        if (c == ',') {
+            const std::string key = trim(item);
+            if (!key.empty()) out.push_back(key);
+            item.clear();
+        } else {
+            item += c;
+        }
+    }
+    const std::string key = trim(item);
+    if (!key.empty()) out.push_back(key);
+    return out;
 }
 
 std::string lower(std::string s) {
@@ -81,11 +83,15 @@ Bindings default_bindings() {
 }
 
 bool load_config(Config &c) {
+    return load_config_file(c, config_path());
+}
+
+bool load_config_file(Config &c, const std::string &path) {
     c = Config{};
     c.memcard = default_memcard();
     c.assets = default_assets();
     c.serial = "SLES_537.68";
-    std::ifstream in(config_path());
+    std::ifstream in(path);
     if (!in) return false;
     std::string line;
     bool first = true;
@@ -120,9 +126,14 @@ bool load_config(Config &c) {
 }
 
 bool save_config(const Config &c) {
+    return save_config_file(c, config_path());
+}
+
+bool save_config_file(const Config &c, const std::string &path) {
     std::error_code ec;
-    fs::create_directories(data_dir(), ec);
-    std::ofstream out(config_path(), std::ios::binary);
+    const fs::path parent = fs::path(path).parent_path();
+    if (!parent.empty()) fs::create_directories(parent, ec);
+    std::ofstream out(path, std::ios::binary);
     if (!out) return false;
     out << "# OverEtheria launcher: local settings. Contains no game content.\n";
     out << "iso = " << c.iso << "\n";

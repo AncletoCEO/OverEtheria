@@ -1,0 +1,119 @@
+#include "app.hpp"
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <system_error>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char *what) {
+    std::printf("  %s  %s\n", ok ? "PASS" : "FAIL", what);
+    if (!ok) ++failures;
+}
+
+}  // namespace
+
+int main() {
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path dir = fs::temp_directory_path() / ("oe-config-test-" + std::to_string(stamp));
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (ec) {
+        std::printf("cannot create temp dir: %s\n", ec.message().c_str());
+        return 1;
+    }
+    const std::string path = (dir / "launcher.ini").string();
+
+    std::printf("missing file\n");
+    oe::Config defaults;
+    defaults.iso = "/stale.iso";
+    check(!oe::load_config_file(defaults, path), "missing launcher.ini reports not found");
+    check(defaults.iso.empty(), "missing launcher.ini resets the config");
+    check(defaults.serial == "SLES_537.68", "default serial is PAL");
+    check(defaults.scale == 1, "default scale is 1");
+    check(defaults.bindings[0].name == std::string("dpad_up"), "default bindings start with dpad_up");
+    check(defaults.bindings[16].keys == std::vector<std::string>({"Left Shift", "Mouse X2"}),
+          "default binding keeps keys with spaces");
+
+    std::printf("roundtrip\n");
+    oe::Config out;
+    out.iso = "/games/Sword of Etheria (PAL).iso";
+    out.game = "/tools/ps2-native-recomp checkout";
+    out.memcard = "/cards/my memory card.ps2";
+    out.assets = "/assets/game disc";
+    out.serial = "SLPM_660.33";
+    out.language = "es";
+    out.scale = 3;
+    out.fullscreen = true;
+    out.widescreen = true;
+    out.ntsc = true;
+    out.bindings[0].keys = {"Up", "Keypad 8"};
+    out.bindings[12].keys = {"Space", "Return", "Keypad Enter"};
+    out.bindings[16].keys = {"Left Shift", "Mouse X2"};
+    check(oe::save_config_file(out, path), "save_config_file writes the ini");
+    check(fs::exists(path), "launcher.ini exists after save");
+
+    oe::Config in;
+    check(oe::load_config_file(in, path), "load_config_file reads the ini");
+    check(in.iso == out.iso && in.game == out.game && in.memcard == out.memcard && in.assets == out.assets,
+          "paths roundtrip with spaces");
+    check(in.serial == out.serial && in.language == out.language, "serial and language roundtrip");
+    check(in.scale == 3 && in.fullscreen && in.widescreen && in.ntsc, "scale/fullscreen/widescreen/ntsc roundtrip");
+    check(in.bindings[0].keys == out.bindings[0].keys, "binding with a space roundtrips");
+    check(in.bindings[12].keys == out.bindings[12].keys, "multi-word binding roundtrips");
+    check(in.bindings[16].keys == out.bindings[16].keys, "Left Shift roundtrips");
+    bool names = true;
+    for (int i = 0; i < oe::kActionCount; ++i) names = names && in.bindings[i].name == out.bindings[i].name;
+    check(names, "all binding names roundtrip");
+
+    std::printf("default bindings roundtrip\n");
+    oe::Config saved_default;
+    check(oe::save_config_file(saved_default, path), "save defaults");
+    oe::Config loaded_default;
+    check(oe::load_config_file(loaded_default, path), "load defaults");
+    bool same = true;
+    for (int i = 0; i < oe::kActionCount; ++i) same = same && loaded_default.bindings[i].keys == saved_default.bindings[i].keys;
+    check(same, "every default binding key (including spaces) roundtrips");
+
+    std::printf("manual ini\n");
+    {
+        std::ofstream f(path, std::ios::binary);
+        f << "\xEF\xBB\xBF# comment\n; another\n"
+             "ISO = /tmp/a.iso\nSCALE = 9\nFullscreen = TRUE\nwidescreen = 0\nvideo = NTSC\n"
+             "bind.dpad_up = W, Up Arrow\nbind.cross = Space,  Return , Keypad Enter\n"
+             "unknown = ignored\nno equals here\n";
+    }
+    oe::Config parsed;
+    check(oe::load_config_file(parsed, path), "manual ini with BOM/comments parses");
+    check(parsed.iso == "/tmp/a.iso", "keys are case-insensitive");
+    check(parsed.scale == 3, "scale is clamped to 3");
+    check(parsed.fullscreen && !parsed.widescreen && parsed.ntsc, "booleans and video parse");
+    check(parsed.bindings[0].keys == std::vector<std::string>({"W", "Up Arrow"}), "bind keys split on commas and keep spaces");
+    check(parsed.bindings[12].keys == std::vector<std::string>({"Space", "Return", "Keypad Enter"}),
+          "bind keys trim around commas");
+    check(parsed.serial == "SLES_537.68", "absent serial keeps default");
+
+    std::printf("failures\n");
+    const fs::path blocker = dir / "blocker";
+    {
+        std::ofstream f(blocker);
+        f << "x";
+    }
+    check(!oe::save_config_file(out, (blocker / "launcher.ini").string()), "save into non-directory fails cleanly");
+    check(!oe::load_config_file(parsed, (dir / "missing" / "launcher.ini").string()), "missing path returns false");
+
+    fs::remove_all(dir, ec);
+    if (failures) {
+        std::printf("config_test: %d failed\n", failures);
+        return 1;
+    }
+    std::printf("config_test ok\n");
+    return 0;
+}

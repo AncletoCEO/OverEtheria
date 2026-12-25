@@ -701,6 +701,28 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   `OverEtheria launcher 0.1.11-test`, `i18n_test` → `i18n catalog ok (105 keys)`.
   La interacción visual del modal queda pendiente de prueba manual.
 
+- **Persistencia y smoke tests de CLI (Fase 3)**: `launcher/src/config.cpp` ahora expone
+  `load_config_file`/`save_config_file` (usados por `load_config`/`save_config`) y
+  `launcher/tests/config_test.cpp` prueba archivo ausente, roundtrip completo (rutas con
+  espacios, serial, idioma, escala, fullscreen/widescreen/NTSC y todas las bindings),
+  bindings default con espacios (`Left Shift`, `Keypad Enter`), INI manual con BOM,
+  comentarios, claves mayúsculas, `scale=9` clamp a 3, `video=NTSC`, `bind.*` con
+  comas/espacios, y fallos de escritura/lectura. Resultado: `config_test ok` (26 PASS);
+  `ctest` **2/2** (`i18n_catalog`, `config_roundtrip`) en Windows (con
+  `tools\llvm-mingw\bin` en `PATH`) y Linux/WSL (`/home/linux/oe-build2`, 0,02 s).
+  - **Bug corregido**: `split()` descartaba todo espacio, así que al recargar
+    `launcher.ini`/`keys.ini` `Left Shift` se volvía `LeftShift` y `Keypad Enter` →
+    `KeypadEnter`; ahora separa sólo por comas y hace `trim` de cada tecla conservando
+    los espacios internos.
+  - `.github/workflows/launcher.yml` suma a los smoke tests sin interacción:
+    carga de `launcher.ini` vía `--print-paths`, `--last-progress` con log válido
+    (`100 ready to play`, exit 0) e inválido/ausente (exit 1), y `--check-iso` con ISO
+    ausente (exit 1). Verificado localmente con `Start-Process`/redirección en Windows
+    (`work\launcher-build`, `0.1.11-test`, todos exit 0/1 esperados) y en WSL contra
+    `/home/linux/oe-build2/bin/overetheria-launcher` (`LINUX_SMOKE_OK`, incluye
+    `--print-paths` con `exe=.../ps2run`). El workflow de GitHub queda por ver cuando
+    se haga push (no se hizo).
+
 ## Pendiente
 
 - Investigar por qué `sub_0050b7e0` (`0x50B8B0`) domina la meseta de ~9 fps en headless

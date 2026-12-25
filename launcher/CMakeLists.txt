@@ -90,6 +90,18 @@ if(BUILD_TESTING)
     add_executable(i18n_test tests/i18n_test.cpp)
     target_link_libraries(i18n_test PRIVATE oe_i18n)
     add_test(NAME i18n_catalog COMMAND i18n_test)
+
+    add_executable(config_test tests/config_test.cpp src/config.cpp src/platform.cpp)
+    target_link_libraries(config_test PRIVATE oe_i18n)
+    if(WIN32)
+        target_link_libraries(config_test PRIVATE comdlg32 shell32)
+    endif()
+    if(MSVC)
+        target_compile_options(config_test PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(config_test PRIVATE -Wall -Wextra)
+    endif()
+    add_test(NAME config_roundtrip COMMAND config_test)
 endif()
 
 # SDL2 as a shared library must sit next to the launcher (also when it comes from FetchContent).
