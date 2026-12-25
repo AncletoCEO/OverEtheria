@@ -255,8 +255,8 @@
               "name": "Inicio de misión",
               "status": "partial",
               "evidence": "commits 31364a9, 8666919, df214af, c3233a1",
-              "measured": "Prólogo, Aventura de secuaces, Capítulos 1–20 (Cap. 19 con 3 entradas) y Etapa extra Soldados de OZ! desde save 100% con HUD, combate y cámara; tick 50/60 Hz medido",
-              "note": "faltan la etapa extra Caín, HUD 4:3 y fin de misión"
+              "measured": "Prólogo, Aventura de secuaces, Capítulos 1–20 (Cap. 19 con 3 entradas) y Etapas extra Soldados de OZ!/Caín desde save 100% con HUD, combate y cámara; tick 50/60 Hz medido",
+              "note": "faltan HUD 4:3 y fin de misión"
             },
             {
               "name": "Combate completo",

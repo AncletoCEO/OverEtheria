@@ -196,6 +196,13 @@ para Fase 1–3.)
       asesino!`, frames 14800/16500 en misión con HUD `TIEMPO 00:00:14→00:00:42`,
       `x 0→20`, prompt `¡AHORA!`, estrellas, enemigos y minimapa
       (`work\extra-soldados\`, 6 capturas). Queda la etapa extra `Caín`.
+      También **Etapa extra (`Caín`)**: `down` 7500…9700 (23 presses) + `cross`
+      9900/10200/11000/11800/12600/12900 → `work\extra-cain.json` **PASS** 16600 frames
+      (197,42 s, 47,11 fps); frame 10000 `Etapa extra / Caín` + Normal, 10300/11200
+      Fiel/Galumn, 13900 tarjeta `Etapa extra / Caín`, frames 14900/16600 en misión con
+      HUD `TIEMPO 00:00:13→00:00:41`, `x 0`, combate activo, estrellas y minimapa
+      (`work\extra-cain\`, 6 capturas). Las 24 entradas de la lista quedan validadas
+      (Capítulos 1–20, con tres en Cap. 19, y las dos etapas extra).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.

@@ -11,9 +11,9 @@
 
 **El juego arranca y corre en nativo** sobre `ps2-native-recomp`: menú de vídeo, diálogo de
 memory card, menú principal, cutscene, entrada al gameplay, Capítulos 1–20 (Capítulo 19
-con tres entradas) y la etapa extra `Soldados de OZ!` desde el save 100 %, japonés `Oz`
-(ventana y headless), música y efectos de sonido, más guardado/carga real en memory
-card. Todavía no es jugable de punta a punta: faltan los overlays de las
+con tres entradas) y las etapas extra (`Soldados de OZ!`, `Caín`) desde el save 100 %,
+japonés `Oz` (ventana y headless), música y efectos de sonido, más guardado/carga real en
+memory card. Todavía no es jugable de punta a punta: faltan los overlays de las
 misiones restantes, HUD 4:3/pillarbox del FMV, culling lateral y el cierre de misión.
 
 | Métrica | Valor | Evidencia |
@@ -86,8 +86,9 @@ bytes descubiertos sobre `.text` del ELF).
 ## Huecos y problemas conocidos
 
 - **Misiones**: Prólogo, Aventura de secuaces, Capítulos 1–20 (Capítulo 19 con tres
-  entradas) y la etapa extra `Soldados de OZ!` tienen gameplay medido; faltan la etapa
-  extra `Caín` y los overlays de las demás misiones.
+  entradas) y las dos etapas extra (`Soldados de OZ!`, `Caín`) tienen gameplay medido;
+  las 24 entradas de `Selecc. etapa` quedan validadas. Faltan los overlays de las demás
+  misiones.
 - **Cámara y fin de misión**: cámara (stick derecho), combate, tick 50/60 Hz y
   pausa/reanudación medidos en Prólogo y Capítulos 1/3/4; falta el fin de misión y el
   HUD/etiqueta/finalización JP.
