@@ -512,8 +512,24 @@ ISOs locales añadidos en la raíz del repo (ignorados por git, nunca versionado
   - Contexto idéntico al PAL: en `0x4F6F10`/`0x4F72E0` carga `0x3FAA` + `0xAAAB`
     (`0x3FAAAAAB` = 4/3) → `mtc1 f1`, `addiu r5,sp,0x58/0x68`; `div.s` original en
     `0x4F6F28`/`0x4F72F8`, stores `+0x5C`/`+0x6C`.
-- Pendiente: construir/ejecutar JP y UNDUB (sin probar aún en runtime); el ELF JP
-  también necesita el window-patch y sus overlays al portarlo.
+- JP y UNDUB ya se ejecutaron con ventana (`ee-live`) según lo documentado arriba;
+  el ELF JP todavía necesita la entrada `0x7F2DD8` para headless/portable sin `ee-live`.
+
+**Diferencias PAL vs JP (observado)**
+
+| Aspecto | PAL (`SLES_537.68`) | JP (`SLPM_660.33`, `Oz`) |
+|---|---|---|
+| Título / copyright | `THE SWORD OF ETHERIA`, ©2006 KONAMI, boots con selector NTSC/PAL y menú de 5 idiomas (English, Français, Deutsch, Italiano, Español) | `OZ Over Zenith` / logo `OZ`, ©2005 KONAMI, arranca directo a `PRESS START BUTTON`; sin selector de idioma |
+| Texto de menús | Menú principal `Nueva part` / `Cargar part`; modos `Salir / Guardar / Modo Historia / Modo Bonific. / Aventura de secuaces`; Story `Modo Historia / Nueva` (capturas `state-menu`, frame 5450) | Menú principal en inglés `New Game` / `Load Game` (frame 4000, `oz-menu/`); modos `ストーリーモード`, `セーブ`, `ゲーム終了` y dos filas `??????????` con card vacía (frame 4200, `oz-newgame3/`); Story `ストーリーモード` / `新しく始める` (frame 5000, `oz-story/`) |
+| Texto en juego | UI PAL en español/inglés: HUD `ALMIRA`, `TIEMPO`, `x 0`, `Misión`; nombres de selección `Fiel` / `Galumn` / `Almira` | Tutorial `□ 連打で連続攻撃` (frame 10000, `oz-mission/`); diálogo `???` / `凄いな…`; pausa `ゲームに戻る / ステージ最初からリトライ / タイトル画面へ`; avance `△ 早送り / START スキップ` (frames `oz-advance/`, `oz-input/`) |
+| Confirmación / entrada | `cross` confirma (y avanza diálogos/escenas); `start` pausa/salta | `circle` confirma; `cross` cancela (vuelve al attract); `start` pausa/salta; requiere ventana (`ee-live`), `--ntsc` y `--memcard` (sin card, pantalla negra) |
+| Frecuencia / audio | `VMODE=PAL`, 50 Hz por defecto | `VMODE=NTSC`, 60 Hz (`--ntsc`); JP usa texto japonés en el diálogo y es ISO NTSC-J; UNDUB tiene ELF PAL idéntico y reemplaza el contenido de audio/voces del disco por el japonés (escucha A/B formal de audio JP/UNDUB todavía pendiente) |
+| Guardado | `BESLES-53768OZSAV` (strings del ELF); card importada con 14 archivos y 157 clusters | `BISLPM-66033OZSAV` (strings `work/oz-jp.elf`, p. ej. `/BISLPM-66033OZSAV` y `BISLPM-66033OZSAV`); ambos ELF comparten `savedata%02d.bin`/`save00`. Con card vacía JP muestra `Load Game` atenuado; `mcformat.py check work\memcard-oz.ps2`: 1 dir, 0 files (no se probó guardado JP en card todavía) |
+
+Evidencia de guardado: búsqueda de strings en `work/oz-jp.elf` (JP:
+`/BISLPM-66033OZSAV`, `BISLPM-66033OZSAV`) y `work/sword-undub.elf` (PAL:
+`/BESLES-53768OZSAV`, `BESLES-53768OZSAV`); capturas/JSON citadas arriba y en
+`10-validacion.md`.
 
 ## Pendiente
 

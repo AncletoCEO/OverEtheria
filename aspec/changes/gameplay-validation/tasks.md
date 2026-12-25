@@ -140,7 +140,17 @@ desde el save 100 %), con evidencia automatizada/determinista.
       `work\oz-input\`), corrida PASS 10800 frames (87,21 s, 34,40 fps) sin
       `missing code`, y savestate `work\oz-gameplay.state` (frame 10400). En headless
       single-thread falta la entrada `0x7F2DD8` (con ventana `ee-live` la resuelve).
-- [ ] Documentar diferencias (texto, audio, nombres, guardado) respecto a PAL.
+- [x] Documentar diferencias (texto, audio, nombres, guardado) respecto a PAL.
+      Tabla comparativa en `docs/analysis/07-runtime-nativo.md` §Diferencias PAL vs JP:
+      título/copyright y selector de 5 idiomas PAL vs arranque directo `OZ Over Zenith`;
+      menús JP (`New Game`/`Load Game`, `ストーリーモード`, `セーブ`, `ゲーム終了`, dos
+      filas `??????????` con card vacía) vs PAL (`Nueva part`, `Salir/Guardar/Modo
+      Historia/Modo Bonific./Aventura de secuaces`); tutorial/diálogo/pausa JP
+      (`□ 連打で連続攻撃`, `凄いな…`, `ゲームに戻る`, `△ 早送り`); `circle` confirma y
+      `cross` cancela en JP vs `cross` confirma en PAL; PAL 50 Hz vs JP 60 Hz (`--ntsc`);
+      carpeta de guardado `BISLPM-66033OZSAV` (JP ELF) vs `BESLES-53768OZSAV` (PAL),
+      ambos `savedata%02d.bin`/`save00`; card JP sigue vacía (1 dir/0 files), guardado
+      JP en card pendiente; escucha A/B de audio UNDUB pendiente.
 
 **Gate (avance)**: con ventana + `ee-live` + `--ntsc` + memory card, `Oz` llega a una
 escena jugable con tutorial y responde a input (`square` → combos; evidencia en
