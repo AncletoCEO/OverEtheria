@@ -113,6 +113,13 @@ para Fase 1–3.)
       (157,66 s, 49,47 fps); frame 8600 Cap. 10 + Normal, 8900/9800 Fiel/Galumn, 12500
       tarjeta `Capítulo 10 / Experimentos`, frames 13500/15100 en misión con HUD
       `TIEMPO 00:00:13→00:00:40`, `x 0` y minimapa (`work\chapter10\`, 6 capturas).
+      También **Capítulo 11 (`Objetivo confirmado`)**: `down`
+      7500/7600/7700/7800/7900/8000/8100/8200/8300/8400 + `cross`
+      8600/8900/9700/10500/11300/11600 → `work\chapter11.json` **PASS** 15200 frames
+      (172,53 s, 45,79 fps); frame 8700 Cap. 11 + Normal, 9000/9900 Fiel/Galumn, 12600
+      tarjeta `Capítulo 11 / Objetivo confirmado`, frames 13600/15200 en misión con HUD
+      `TIEMPO 00:00:14→00:00:40`, `x 0`, objetivo `31 unid. Vidas` y minimapa
+      (`work\chapter11\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
