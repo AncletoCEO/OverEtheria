@@ -49,27 +49,21 @@ para Fase 1–3.)
       13060/13120/13180, `lx 255` 13300, `lx 0` 13440, `rx 255` 13600): **PASS** 13800
       frames, 22,42 s, 35,68 fps; frames 13200/13380/13700 (`work\chapter1-input\`)
       con SSIM 0,45045/0,35167/0,10365 frente al frame previo.
-- [ ] Verificar colisiones y pausa (start), y el cambio de estado observable en el log.
-      Avance: pausa y reanudación verificadas en `state-play.state` (start en 20050 →
-      menú PAUSA; cross en 20200 → vuelve al combate; HUD 1:52→1:57 en 450 frames con
-      ~150 en pausa, coherente con 50 Hz; `work/pause-test.json`,
-      `work/pause-resume.json`). **Estado de pausa en el log verificado** con
-      `PS2_TRACK=00A27CF4,4`: `work/pause-state.json` **PASS** 20400 frames (38,53 s)
-      registra `[track] frame 20052 00A27CF4 00000001` y `frame 20230 00A27CF4
-      00000000` (`--require`, `work\pause-state.log`). **Colisiones (abierto)**:
-      Capítulo 1 desde `state-chapter1.state` con `ly=255` 500/900/1450 frames
-      (`work\collision-test*.json` PASS 13500/14000/14500, 31,19/38,38/40,47 fps) y
-      con `lx=0` 2400 frames (`work\collision-ch1-left.json` PASS 15500, 68,75 s,
-      36,36 fps, SSIM 0,54–0,69) cruzan/rotan sin choque inequívoco; la corrida larga
-      headless falla por `missing code at 0x0015A400` (`work\collision-long.json` FAIL,
-      ese savestate necesita `--window`); arena de `state-aventura.state` con `ly=255`
-      1200/4000 frames (`work\collision-arena.json` PASS 8100, 48,9 s, 24,54 fps;
-      `work\collision-arena2.json` PASS 11000, 189,48 s, 21,64 fps; SSIM 0,46–0,58) y
-      Prólogo desde `state-play.state` con `ly=255`/`ly=0` (`work\collision-play.json`
-      PASS 23400, 106,5 s, 32,86 fps; `work\collision-play-back.json` PASS 22400,
-      69,58 s, 35,93 fps) llegan a un disparador de diálogo con León (~21900), no a un
-      muro. Falta una medición de colisión contra un límite inequívoco
-      (`10-validacion.md` §Colisiones).
+- [x] Verificar colisiones y pausa (start), y el cambio de estado observable en el log.
+      Pausa/reanudación verificadas en `state-play.state` (start 20050 → PAUSA; cross
+      20200 → combate; HUD 1:52→1:57 en 450 frames con ~150 en pausa, `work/pause-test.json`,
+      `work/pause-resume.json`) y **estado de pausa en el log** con
+      `PS2_TRACK=00A27CF4,4` (`work/pause-state.json` PASS 20400 frames: `0→1` en 20052,
+      `1→0` en 20230). **Colisiones verificadas** en Capítulo 2 desde
+      `state-chapter2.state` (13000, ventana): `ly=255` 2900 frames recorre el puente y
+      el campo (`work\collision-ch2.json` PASS 16000 frames, 68,59 s, 43,74 fps);
+      `lx=255` 1900 frames deja al personaje contra el talud del límite sin atravesarlo
+      durante 13200→14000 (animación de caminar/dust en el lugar; SSIM 0,893/0,919/0,841/
+      0,870 entre capturas 200–400 frames aparte; `work\collision-ch2-rail.json` PASS
+      14000 frames, 23,91 s, 41,82 fps). Intentos previos sin muro claro (plaza Cap. 1,
+      arena de Aventura, Prólogo con diálogo de León, `collision-test*`, `collision-arena*`,
+      `collision-play*`, `collision-long` con `missing code` headless) quedan documentados
+      en `10-validacion.md` §Colisiones.
 - [x] Medir el tick del juego (frames/segundo emulados y fps reales) y compararlo con
       50/60 Hz; documentar el método. Desde `state-chapter1.state` (13000), 600 frames
       con `--window` + `--pal` vs `--ntsc` y capturas 13050/13600: HUD `00:00:38` →
@@ -327,7 +321,9 @@ de audio JP/UNDUB.
       estado con guardado/carga real en la card 100 %, JP ventana/headless, Capítulos
       1–20 (Cap. 19 con tres entradas) y etapas extra; `generate-status.py --check` y
       `check-docs.mjs` verdes.
-- [ ] Sincronizar el spec y archivar el change.
+- [x] Sincronizar el spec y archivar el change. Hecho: delta `gameplay` sincronizado con
+      `ancleto specs merge` (`aspec/specs/gameplay/spec.md` con 3 requisitos) y change
+      archivado en `aspec/changes/archive/2026-12-25-gameplay-validation/`.
 
 **Gate**: documentación con comandos, estado regenerado con `--check` verde y `git
 status` sin contenido del juego.

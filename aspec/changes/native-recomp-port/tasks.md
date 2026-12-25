@@ -64,10 +64,11 @@
 - [x] Entrar al gameplay: la corrida atraviesa la cutscene y llega a la escena 3D de
       combate con el tutorial `Tap ⬜ for combo attack` (~48 fps).
 - [x] Guardar estados con `--save-state` para retomar sin repetir la cutscene.
-- [ ] Verificar input de combate (cuadrado), cámara y colisiones → `gameplay-validation`
-      Fase 1. Avance (2026-12-25): combate, cámara y movimiento validados en el Prólogo y
-      el Capítulo 1 (`work\chapter1-input.json`, `10-validacion.md`); quedan las
-      colisiones (abiertas en `gameplay-validation`).
+- [x] Verificar input de combate (cuadrado), cámara y colisiones → `gameplay-validation`
+      Fase 1. Validados combate, cámara y movimiento en el Prólogo y el Capítulo 1
+      (`work\chapter1-input.json`, `10-validacion.md`) y colisiones en el Capítulo 2
+      contra el talud del campo (`work\collision-ch2-rail.json`, PASS 14000 frames;
+      `work\collision-ch2.json` PASS 16000).
 - [ ] Confirmar que la misión se completa y termina → `gameplay-validation` Fases 0–2
       (con save 100 % y guardado real). Avance: save 100 % importado y validado, guardado
       real en Modo Bonific. + recarga desde `Load Game` verificados, y las 24 entradas de

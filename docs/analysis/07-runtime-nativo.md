@@ -622,6 +622,7 @@ Evidencia de guardado: búsqueda de strings en `work/oz-jp.elf` (JP:
 - Las 24 entradas de `Selecc. etapa` (Capítulos 1–20, con tres entradas en Capítulo 19,
   y dos `Etapa extra`) están validadas hasta la misión desde el save 100 %
   (`docs/analysis/10-validacion.md`); quedan las opciones restantes de las Galerías,
-  colisiones y el fin de misión (el estado de pausa ya se observa en el log con
-  `PS2_TRACK=00A27CF4,4`, flip 0→1/1→0 en 20052/20230).
+  el fin de misión y el estado de pausa se observa en el log con
+  `PS2_TRACK=00A27CF4,4`, flip 0→1/1→0 en 20052/20230 (colisiones verificadas en
+  Capítulo 2).
 - Persistencia: `play.py`/savestates para no repetir el arranque en cada corrida.

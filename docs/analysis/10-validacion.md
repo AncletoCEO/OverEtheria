@@ -592,7 +592,7 @@ Desde `state-modes.state` (5350) en headless:
   ventana; frame 9000 con subtítulos; capturas 4:3/16:9 del FMV en
   `07-runtime-nativo.md`).
 
-Pendiente: recorrer las opciones restantes de Galerías y las colisiones; los módulos
+Pendiente: recorrer las opciones restantes de Galerías; los módulos
 `MWo` no registrados siguen el mismo método (dump `MWo3` → `register-overlay.py` →
 `eerecomp` → ninja).
 
@@ -623,28 +623,32 @@ tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memc
   `[track] frame 20230 00A27CF4 00000000`: la bandera se invierte con el menú PAUSA y
   vuelve a 0 al reanudar (`work\pause-state.log`; las regex se verifican con `--require`).
 
-### Colisiones (en curso)
+### Colisiones
 
-Intentos deterministas desde savestates de misión con movimiento sostenido:
-
-- `state-aventura.state` (6900) con `ly=255`: 1200 frames (`work\collision-arena.json`
-  PASS 8100 frames, 48,9 s, 24,54 fps) y 4000 frames (`work\collision-arena2.json`
-  PASS 11000 frames, 189,48 s, 21,64 fps); capturas consecutivas con SSIM 0,46–0,58 y
-  0,52–0,58: sigue moviéndose/combatiendo en la arena, sin detención inequívoca.
-- `state-play.state` (19900): 3400 frames con `ly=255` (`work\collision-play.json`
-  PASS 23400 frames, 106,5 s, 32,86 fps) y 2400 con `ly=0`
-  (`work\collision-play-back.json` PASS 22400, 69,58 s, 35,93 fps) llegan al disparador
-  de diálogo con León (~frame 21900; capturas 21900/22900/23400 con SSIM 0,999 por la
-  escena detenida en el diálogo), no a un muro.
-- `state-chapter1.state` (13000) con `lx=0` 2400 frames (`work\collision-ch1-left.json`
-  PASS 15500 frames, 68,75 s, 36,36 fps): sigue en combate por la plaza (SSIM
-  0,54–0,69), sin choque contra muro.
-- La corrida larga headless desde `state-chapter1.state` falla en el frame 13001 por
-  `missing code at 0x0015A400` (`work\collision-long.json` FAIL): ese savestate depende
-  de la ventana/caché en vivo, así que las pruebas con él usan `--window`.
-
-Queda pendiente una medición de colisión contra un límite inequívoco (p. ej. una pista
-con pared cercana o seguir la posición del jugador por RAM).
+- **Verificadas en Capítulo 2** desde `state-chapter2.state` (13000, ventana) en el
+  campo/puente. `ly=255` 2900 frames recorre el puente y el campo
+  (`work\collision-ch2.json` **PASS** 16000 frames, 68,59 s, 43,74 fps). Con `lx=255`
+  1900 frames (`work\collision-ch2-rail.json` **PASS** 14000 frames, 23,91 s, 41,82 fps)
+  el personaje queda contra el talud del límite del campo y no lo atraviesa durante
+  13200→14000: animación de caminar con polvo en el lugar y SSIM 0,89321/0,91921/
+  0,84093/0,86956 entre capturas 200–400 frames aparte
+  (`work\collision-ch2-rail\frame_13200..14000.png`); el enemigo aparece en 13800 y la
+  posición contra el talud se mantiene en 14000.
+- Intentos previos sin muro inequívoco (se conservan como medición):
+  `state-aventura.state` (6900) con `ly=255` 1200/4000 frames (`work\collision-arena.json`
+  PASS 8100 frames, 48,9 s, 24,54 fps; `work\collision-arena2.json` PASS 11000 frames,
+  189,48 s, 21,64 fps; SSIM 0,46–0,58, movimiento/combate en arena);
+  `state-play.state` (19900) con `ly=255` 3400 frames (`work\collision-play.json` PASS
+  23400, 106,5 s, 32,86 fps) y `ly=0` 2400 frames (`work\collision-play-back.json` PASS
+  22400, 69,58 s, 35,93 fps) llegan al disparador de diálogo con León (~21900; capturas
+  21900/22900/23400 con SSIM 0,999 por la escena detenida en el diálogo), no a un muro;
+  `state-chapter1.state` (13000) con `ly=255` 500/900/1450 frames (`work\collision-test*.json`
+  PASS 13500/14000/14500, 31,19/38,38/40,47 fps) y `lx=0` 2400 frames
+  (`work\collision-ch1-left.json` PASS 15500 frames, 68,75 s, 36,36 fps, SSIM 0,54–0,69)
+  cruzan/rotan sin choque inequívoco; la corrida larga headless desde
+  `state-chapter1.state` falla en el frame 13001 por `missing code at 0x0015A400`
+  (`work\collision-long.json` FAIL): ese savestate depende de la ventana/caché en vivo,
+  así que las pruebas con él usan `--window`.
 
 ### Métricas de audio (`wavcheck.py`)
 
@@ -974,7 +978,7 @@ pineado local (`--game C:\repos\etheria\tools\ps2-native-recomp`) y el toolchain
   `work\extra-cain.json`), las 24 entradas de `Selecc. etapa` validadas, Aventura de
   secuaces tras registrar `mission12` (`state-aventura.state`), Aventura de Dorothy
   (traducción en vivo de `0x15B090`) y Galerías; quedan recorrer las galerías
-  restantes y las colisiones.
+  restantes.
 - EFU (`vu/lower/efu`, 13/223 líneas): **aceptado como DIFF conocido** en
   `KNOWN_DIFF`; son bits bajos de aproximaciones ERCPR/ERLENG/ERSQRT/ESIN y no se
   persiguen (ver §Autotests); el resto completo (**55/55** ejecutados: 54 PASS,
