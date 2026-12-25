@@ -391,6 +391,13 @@ Desde `state-modes.state` (5350) en headless:
   Fiel/Galumn, frame 12000 tarjeta `Capítulo 5 / Oraciones olvidadas` y frames
   13000/14600 en la misión con HUD `TIEMPO 00:00:13 → 00:00:40`, `x 0`, objetivo
   `8 Niño(s)` y minimapa (`work\chapter5\`, 6 capturas).
+- **Capítulo 6 (`El nuevo OZ`, save 100 %)**: dos `down` más que Cap. 1
+  (7500/7600/7700/7800/7900) seleccionan Cap. 6 y `cross` en
+  8100/8400/9200/10000/10800/11100 atraviesan Normal y personajes
+  (`work\chapter6.json` **PASS**, 14700 frames, 162,37 s, 45,57 fps, loaded 7300):
+  frame 8200 con Capítulo 6 + `Normal`, 8500/9400 Fiel/Galumn, 12100 tarjeta
+  `Capítulo 6 / El nuevo OZ`, y 13100/14700 en la misión con HUD `TIEMPO 00:00:13 →
+  00:00:40`, `x 0`, enemigos y minimapa (`work\chapter6\`, 6 capturas).
 - `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**.
   Antes fallaba con `missing code at 0x001546C0 (ra 0x0050F7BC)` (frame 6001); un
   `PS2_DUMP=work/ram-aventura.bin` en el halt mostró que en `0x154000` estaba
@@ -741,12 +748,13 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   single-thread (~f7450–8100): el supuesto cuelgue era timeout corto, no deadlock
   (8150 frames en PASS con timeout 140 s; ver §Hallazgo).
 - Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
-  probado Capítulos 1, 2, 3 (`Tierra sagrada`), 4 (`El líder de los Enviados`) y 5
-  (`Oraciones olvidadas`) hasta la misión (`state-chapter1.state`,
-  `state-chapter2.state`, `work\chapter3d.json`, `work\chapter4.json`,
-  `work\chapter5.json`), Aventura de secuaces tras registrar `mission12`
+  probado Capítulos 1, 2, 3 (`Tierra sagrada`), 4 (`El líder de los Enviados`),
+  5 (`Oraciones olvidadas`) y 6 (`El nuevo OZ`) hasta la misión
+  (`state-chapter1.state`, `state-chapter2.state`, `work\chapter3d.json`,
+  `work\chapter4.json`, `work\chapter5.json`, `work\chapter6.json`), Aventura de
+  secuaces tras registrar `mission12`
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
-  Galerías; quedan recorrer las galerías restantes, los capítulos 6+ y las colisiones.
+  Galerías; quedan recorrer las galerías restantes, los capítulos 7+ y las colisiones.
 - EFU (`vu/lower/efu`, 13/223 líneas): **aceptado como DIFF conocido** en
   `KNOWN_DIFF`; son bits bajos de aproximaciones ERCPR/ERLENG/ERSQRT/ESIN y no se
   persiguen (ver §Autotests); el resto completo (**55/55** ejecutados: 54 PASS,

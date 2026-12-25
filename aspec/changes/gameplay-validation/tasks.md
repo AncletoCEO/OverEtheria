@@ -84,7 +84,13 @@ para Fase 1–3.)
       `work\chapter5.json` **PASS** 14600 frames (157,14 s, 46,46 fps); frame 8100
       Cap. 5 + Normal, 8400/9300 Fiel/Galumn, 12000 tarjeta `Capítulo 5 / Oraciones
       olvidadas`, frames 13000/14600 en misión con HUD `TIEMPO 00:00:13→00:00:40`,
-      `x 0`, objetivo `8 Niño(s)` y minimapa (`work\chapter5\`, 6 capturas).
+      `x 0`, objetivo `8 Niño(s)` y minimapa (`work\chapter5\`, 6 capturas). También
+      **Capítulo 6 (`El nuevo OZ`)**: `down` 7500/7600/7700/7800/7900 + `cross`
+      8100/8400/9200/10000/10800/11100 → `work\chapter6.json` **PASS** 14700 frames
+      (162,37 s, 45,57 fps); frame 8200 Cap. 6 + Normal, 8500/9400 Fiel/Galumn, 12100
+      tarjeta `Capítulo 6 / El nuevo OZ`, frames 13100/14700 en misión con HUD
+      `TIEMPO 00:00:13→00:00:40`, `x 0`, enemigos y minimapa (`work\chapter6\`, 6
+      capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
