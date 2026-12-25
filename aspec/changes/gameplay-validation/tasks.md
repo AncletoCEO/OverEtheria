@@ -183,6 +183,12 @@ para Fase 1–3.)
       Fiel/Galumn, 13600 tarjeta `Capítulo 19 / Dorothy`, frames 14600/16300 en misión
       con HUD `PRAESTIGIATORES`, `TIEMPO 00:00:13→00:00:41`, `x 0`, combate activo y
       minimapa (`work\chapter19c\`, 6 capturas). Quedan Capítulo 20 y las etapas extra.
+      También **Capítulo 20 (`Viento de luz`)**: `down` 7500…9500 (21 presses) + `cross`
+      9700/10000/10800/11600/12400/12700 → `work\chapter20.json` **PASS** 16400 frames
+      (220,57 s, 41,26 fps); frame 9800 Cap. 20 + Normal, 10100/11000 Fiel/Galumn, 13700
+      tarjeta `Capítulo 20 / Viento de luz`, frames 14700/16400 en misión con HUD
+      `ATHEUS`, `TIEMPO 00:00:13→00:00:41`, `x 0`, prompt `¡AHORA!` y minimapa
+      (`work\chapter20\`, 6 capturas). Quedan las dos etapas extra.
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
