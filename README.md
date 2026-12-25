@@ -28,7 +28,7 @@ You need the toolchain from [Requirements](#requirements).
 ## Status
 
 **The game starts and runs natively.** The video menu, memory card dialog, main menu,
-opening cutscene, Prologue, Chapters 1–6 from the 100% save and Japanese `Oz`
+opening cutscene, Prologue, Chapters 1–7 from the 100% save and Japanese `Oz`
 (windowed and headless) work and respond to input; music/effects, a real memory-card
 save/reload, internal 1×–6× scaling and presentation filters are measured. It is not yet
 playable end to end: the remaining mission overlays, 4:3 HUD/FMV pillarbox, lateral
@@ -53,7 +53,7 @@ culling and the end-of-mission flow are still pending.
 | Memory card dialog | ✅ game text, Yes/No options |
 | Main menu | ✅ `Story Mode / Start New` |
 | Opening cutscene | ✅ 3D scene, portrait and dialogue, ~33 fps |
-| Gameplay (Prologue, Chapters 1–6, Aventura de secuaces) | ✅ HUD, combat, movement, camera, 50/60 Hz tick and pause/resume measured |
+| Gameplay (Prologue, Chapters 1–7, Aventura de secuaces) | ✅ HUD, combat, movement, camera, 50/60 Hz tick and pause/resume measured |
 | Internal scaling / filters | ✅ 1×–6× (512×447→3072×2682 captures, fps table) and integer/bilinear/CAS filters |
 | Presented as 16:9 | ✅ selectable; Hor+ patch validated in PAL and JP, HUD 4:3 safe area pending |
 | Audio (SPU2) | ✅ music (ADMA) and effects; release leak fixed (#16); `PS2_TRACE_SPU2` + `REVERB=0` control PASS 10000 frames |

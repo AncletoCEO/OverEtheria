@@ -90,7 +90,12 @@ para Fase 1–3.)
       (162,37 s, 45,57 fps); frame 8200 Cap. 6 + Normal, 8500/9400 Fiel/Galumn, 12100
       tarjeta `Capítulo 6 / El nuevo OZ`, frames 13100/14700 en misión con HUD
       `TIEMPO 00:00:13→00:00:40`, `x 0`, enemigos y minimapa (`work\chapter6\`, 6
-      capturas).
+      capturas). También **Capítulo 7 (`Theologia`)**: `down`
+      7500/7600/7700/7800/7900/8000 + `cross` 8200/8500/9300/10100/10900/11200 →
+      `work\chapter7.json` **PASS** 14800 frames (159,14 s, 47,13 fps); frame 8300
+      Cap. 7 + Normal, 8600/9500 Fiel/Galumn, 12200 tarjeta `Capítulo 7 / Theologia`,
+      frames 13200/14800 en misión con HUD `TIEMPO 00:00:13→00:00:40`, `x 0`, contador
+      24 y minimapa (`work\chapter7\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
