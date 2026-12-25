@@ -149,7 +149,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\capture-window.ps1 -
 | Disco | Serial | Estado medido |
 |---|---|---|
 | PAL (`Sword of Etheria, The (Europe)`) | `SLES_537.68` | completo: menú, memory card, menú principal, cutscene y gameplay |
-| PAL *undub* v1.0 | `SLES_537.68` | mismo ELF que PAL (SHA-256 idéntico): usa el mismo build; re-verificado 2026-12-24 con `The Sword of Etheria (E) UNDUB v1.0.iso` (ventana + `--pal` + `work\memcard-undub.ps2` vacía): **PASS** 3600 frames (74,63 s, 48,24 fps, sin `missing code`), frame 3600 (`work\undub-boot\`) en `Select video format… PAL (50Hz)`; voces/audio aún sin escuchar |
+| PAL *undub* v1.0 | `SLES_537.68` | mismo ELF que PAL (SHA-256 idéntico): usa el mismo build; re-verificado 2026-12-24 con `The Sword of Etheria (E) UNDUB v1.0.iso` (ventana + `--pal` + `work\memcard-undub.ps2` vacía): **PASS** 3600 frames (74,63 s, 48,24 fps, sin `missing code`), frame 3600 (`work\undub-boot\`) en `Select video format… PAL (50Hz)`; `cross` en 1300 avanza al **menú de idioma** (`Choose the language for audio and text…`, English seleccionado, Français/Deutsch/Italiano/Español; frames 1500–5000, `work\undub-menu\`, **PASS** 5000 frames en 101,38 s, 49,32 fps); voces/audio y misión aún sin probar |
 | Japón (`Oz`) | `SLPM_660.33` | arranque/attract re-verificado 2026-12-24 con `Oz (Japan).iso`: compila (223 unidades), ventana + `--ntsc` + `work\memcard-oz.ps2` vacía → **PASS** 2400 frames (42,17 s, 56,91 fps, 0 `missing code`), frames 1200/2400 con «PRESS START BUTTON / OZ Over Zenith»; `[ee-live]` carga 16 ventanas de código |
 
 Notas de la versión japonesa:

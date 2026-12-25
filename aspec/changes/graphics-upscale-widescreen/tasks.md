@@ -59,8 +59,8 @@ métricas JSON archibadas fuera de git.
       `oz-prologue.state`, ventana+`--ntsc`+`--widescreen`: SSIM 0,54709/RMSE 27,86,
       HUD/tutorial idéntico, geometría 3D Hor+, PASS 10000 frames en 90,76 s). JP
       corrió con ventana/`ee-live`; falta entrada `0x7F2DD8` para JP headless y el flujo
-      de preparación/UI; UNDUB arranca con build PAL hasta el menú de formato de video
-      (falta misión/audio).
+      de preparación/UI; UNDUB arranca con build PAL y avanza del formato de video al
+      menú de idioma (PASS 3600/5000 frames) pero falta menú/misión/audio.
 
 **Gate**: ✅ en PAL y JP el parche cambia el FOV sin tocar el HUD con capturas
 deterministas y log (`work\wide\chapter1-43.json`, 13500 frames; `work\wide-oz\out.json`,
