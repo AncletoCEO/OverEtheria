@@ -95,7 +95,13 @@ para Fase 1–3.)
       `work\chapter7.json` **PASS** 14800 frames (159,14 s, 47,13 fps); frame 8300
       Cap. 7 + Normal, 8600/9500 Fiel/Galumn, 12200 tarjeta `Capítulo 7 / Theologia`,
       frames 13200/14800 en misión con HUD `TIEMPO 00:00:13→00:00:40`, `x 0`, contador
-      24 y minimapa (`work\chapter7\`, 6 capturas).
+      24 y minimapa (`work\chapter7\`, 6 capturas). También **Capítulo 8
+      (`Manifestación`)**: `down` 7500/7600/7700/7800/7900/8000/8100 + `cross`
+      8300/8600/9400/10200/11000/11300 → `work\chapter8.json` **PASS** 14900 frames
+      (168,51 s, 45,10 fps); frame 8400 Cap. 8 + Normal, 8700/9600 Fiel/Galumn, 12300
+      tarjeta `Capítulo 8 / Manifestación`, frames 13300/14900 en misión con HUD
+      `TIEMPO 00:00:13→00:00:40`, `x 0`, enemigos y minimapa (`work\chapter8\`, 6
+      capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
