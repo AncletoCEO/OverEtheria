@@ -285,9 +285,14 @@ Una tarjeta ya formateada se puede crear con el propio tool:
 python scripts/mcformat.py games/sword/memcard.ps2   # 8 MB formateada
 ```
 
-El juego **no permite guardar hasta terminar el tutorial**, que es largo; por eso la
-primera versión da el guardado por funcionando cuando la tarjeta se detecta y `Load
-Game` aparece. Falta el gate manual de guardar y recargar después del tutorial.
+El juego **no permite guardar hasta terminar el tutorial**, que es largo. Medido desde
+el save 100 % (`gameplay-validation` Fases 1–2): en **Modo Bonific. → Guardar** sobre una
+copia de la tarjeta, el guardado real escribió **99 páginas** y borró **9 bloques**
+(`mcformat.py check` → `RESULT: fine`, misma longitud, SHA-256 y mtime nuevos); al
+reiniciar y cargar desde `Load Game`, `NO.01 — Desde el principio` pasó a tiempo
+**36:03** y cargó hasta el menú de modos (`work\save-confirm.json`,
+`work\save-load.json`, detalles en `docs\analysis\10-validacion.md`). Siguen pendientes
+la partida nueva/tutorial y el guardado JP en tarjeta.
 
 ## Launcher
 
@@ -599,7 +604,7 @@ ISOs locales añadidos en la raíz del repo (ignorados por git, nunca versionado
 | Título / copyright | `THE SWORD OF ETHERIA`, ©2006 KONAMI, boots con selector NTSC/PAL y menú de 5 idiomas (English, Français, Deutsch, Italiano, Español) | `OZ Over Zenith` / logo `OZ`, ©2005 KONAMI, arranca directo a `PRESS START BUTTON`; sin selector de idioma |
 | Texto de menús | Menú principal `Nueva part` / `Cargar part`; modos `Salir / Guardar / Modo Historia / Modo Bonific. / Aventura de secuaces`; Story `Modo Historia / Nueva` (capturas `state-menu`, frame 5450) | Menú principal en inglés `New Game` / `Load Game` (frame 4000, `oz-menu/`); modos `ストーリーモード`, `セーブ`, `ゲーム終了` y dos filas `??????????` con card vacía (frame 4200, `oz-newgame3/`); Story `ストーリーモード` / `新しく始める` (frame 5000, `oz-story/`) |
 | Texto en juego | UI PAL en español/inglés: HUD `ALMIRA`, `TIEMPO`, `x 0`, `Misión`; nombres de selección `Fiel` / `Galumn` / `Almira` | Tutorial `□ 連打で連続攻撃` (frame 10000, `oz-mission/`); diálogo `???` / `凄いな…`; pausa `ゲームに戻る / ステージ最初からリトライ / タイトル画面へ`; avance `△ 早送り / START スキップ` (frames `oz-advance/`, `oz-input/`) |
-| Confirmación / entrada | `cross` confirma (y avanza diálogos/escenas); `start` pausa/salta | `circle` confirma; `cross` cancela (vuelve al attract); `start` pausa/salta; requiere ventana (`ee-live`), `--ntsc` y `--memcard` (sin card, pantalla negra) |
+| Confirmación / entrada | `cross` confirma (y avanza diálogos/escenas); `start` pausa/salta | `circle` confirma; `cross` cancela (vuelve al attract); `start` pausa/salta; `--ntsc` y `--memcard`; ventana y headless (sin `ee-live` tras registrar `mission01`/`prg_player_0`) |
 | Frecuencia / audio | `VMODE=PAL`, 50 Hz por defecto | `VMODE=NTSC`, 60 Hz (`--ntsc`); JP usa texto japonés en el diálogo y es ISO NTSC-J; UNDUB tiene ELF PAL idéntico y reemplaza el contenido de audio/voces del disco por el japonés (escucha A/B formal de audio JP/UNDUB todavía pendiente) |
 | Guardado | `BESLES-53768OZSAV` (strings del ELF); card importada con 14 archivos y 157 clusters | `BISLPM-66033OZSAV` (strings `work/oz-jp.elf`, p. ej. `/BISLPM-66033OZSAV` y `BISLPM-66033OZSAV`); ambos ELF comparten `savedata%02d.bin`/`save00`. Con card vacía JP muestra `Load Game` atenuado; `mcformat.py check work\memcard-oz.ps2`: 1 dir, 0 files (no se probó guardado JP en card todavía) |
 
@@ -614,6 +619,9 @@ Evidencia de guardado: búsqueda de strings en `work/oz-jp.elf` (JP:
   cabecera `MWo3`, prólogos) y el límite de 16 KiB de `windows.py list`.
 - El `trim` de `scripts/windows.py` asume ventanas de 16 KiB; con la ventana de
   `0xA1B40` conviene revisarlo antes de dejarlo activo.
-- Las 25 misiones y el resto de overlays siguen sin explorar: el mismo método
-  (ventana + entradas) se repite por módulo.
+- Las 24 entradas de `Selecc. etapa` (Capítulos 1–20, con tres entradas en Capítulo 19,
+  y dos `Etapa extra`) están validadas hasta la misión desde el save 100 %
+  (`docs/analysis/10-validacion.md`); quedan las opciones restantes de las Galerías,
+  colisiones y el fin de misión (el estado de pausa ya se observa en el log con
+  `PS2_TRACK=00A27CF4,4`, flip 0→1/1→0 en 20052/20230).
 - Persistencia: `play.py`/savestates para no repetir el arranque en cada corrida.

@@ -52,14 +52,24 @@ para Fase 1–3.)
 - [ ] Verificar colisiones y pausa (start), y el cambio de estado observable en el log.
       Avance: pausa y reanudación verificadas en `state-play.state` (start en 20050 →
       menú PAUSA; cross en 20200 → vuelve al combate; HUD 1:52→1:57 en 450 frames con
-      ~150 en pausa, coherente con 50 Hz); faltan colisiones y el estado en el log
-      (`work/pause-test.json`, `work/pause-resume.json`, `10-validacion.md`). Intentos
-      de colisión en Capítulo 1 desde `state-chapter1.state` manteniendo `ly=255`:
-      500/900/1450 frames (`work\collision-test.json` PASS 13500 frames 31,19 fps;
-      `collision-test2.json` PASS 14000 38,38 fps; `collision-test3.json` PASS 14500
-      40,47 fps, capturas 14000–14500 en `work\collision-test3\`) — el personaje cruza
-      la plaza y rota la cámara sin un choque inequívoco contra muro; la tarea sigue
-      abierta.
+      ~150 en pausa, coherente con 50 Hz; `work/pause-test.json`,
+      `work/pause-resume.json`). **Estado de pausa en el log verificado** con
+      `PS2_TRACK=00A27CF4,4`: `work/pause-state.json` **PASS** 20400 frames (38,53 s)
+      registra `[track] frame 20052 00A27CF4 00000001` y `frame 20230 00A27CF4
+      00000000` (`--require`, `work\pause-state.log`). **Colisiones (abierto)**:
+      Capítulo 1 desde `state-chapter1.state` con `ly=255` 500/900/1450 frames
+      (`work\collision-test*.json` PASS 13500/14000/14500, 31,19/38,38/40,47 fps) y
+      con `lx=0` 2400 frames (`work\collision-ch1-left.json` PASS 15500, 68,75 s,
+      36,36 fps, SSIM 0,54–0,69) cruzan/rotan sin choque inequívoco; la corrida larga
+      headless falla por `missing code at 0x0015A400` (`work\collision-long.json` FAIL,
+      ese savestate necesita `--window`); arena de `state-aventura.state` con `ly=255`
+      1200/4000 frames (`work\collision-arena.json` PASS 8100, 48,9 s, 24,54 fps;
+      `work\collision-arena2.json` PASS 11000, 189,48 s, 21,64 fps; SSIM 0,46–0,58) y
+      Prólogo desde `state-play.state` con `ly=255`/`ly=0` (`work\collision-play.json`
+      PASS 23400, 106,5 s, 32,86 fps; `work\collision-play-back.json` PASS 22400,
+      69,58 s, 35,93 fps) llegan a un disparador de diálogo con León (~21900), no a un
+      muro. Falta una medición de colisión contra un límite inequívoco
+      (`10-validacion.md` §Colisiones).
 - [x] Medir el tick del juego (frames/segundo emulados y fps reales) y compararlo con
       50/60 Hz; documentar el método. Desde `state-chapter1.state` (13000), 600 frames
       con `--window` + `--pal` vs `--ntsc` y capturas 13050/13600: HUD `00:00:38` →
@@ -306,10 +316,17 @@ de audio JP/UNDUB.
 
 ## Fase 4 — Cierre
 
-- [ ] Registrar las mediciones en `docs/analysis/07-runtime-nativo.md` y
-      `docs/analysis/10-validacion.md`.
-- [ ] Actualizar `docs/STATUS.md`/`docs/es/STATUS.md`, `README.md`/`README.es.md` y
-      `docs/status/port_status.json` (guardado real, misiones, versión JP).
+- [x] Registrar las mediciones en `docs/analysis/07-runtime-nativo.md` y
+      `docs/analysis/10-validacion.md`. Hecho: `07-runtime-nativo.md` actualiza card
+      (guardado real: 99 páginas/9 borrados, `Load Game` 36:03), JP (ventana/headless,
+      sin `ee-live`) y pendientes (24 entradas de `Selecc. etapa` validadas);
+      `10-validacion.md` registra guardado/carga, JP, tick 50/60 Hz, pausa y las 24
+      entradas (`chapter1`…`chapter20`, `chapter19b`/`19c`, `extra-soldados`/`extra-cain`).
+- [x] Actualizar `docs/STATUS.md`/`docs/es/STATUS.md`, `README.md`/`README.es.md` y
+      `docs/status/port_status.json` (guardado real, misiones, versión JP). Hecho:
+      estado con guardado/carga real en la card 100 %, JP ventana/headless, Capítulos
+      1–20 (Cap. 19 con tres entradas) y etapas extra; `generate-status.py --check` y
+      `check-docs.mjs` verdes.
 - [ ] Sincronizar el spec y archivar el change.
 
 **Gate**: documentación con comandos, estado regenerado con `--check` verde y `git

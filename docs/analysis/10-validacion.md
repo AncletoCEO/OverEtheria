@@ -592,9 +592,9 @@ Desde `state-modes.state` (5350) en headless:
   ventana; frame 9000 con subtítulos; capturas 4:3/16:9 del FMV en
   `07-runtime-nativo.md`).
 
-Pendiente: recorrer las opciones de Galerías, los otros capítulos, el tick directo y las
-colisiones; los módulos `MWo` no registrados siguen el mismo método (dump `MWo3` →
-`register-overlay.py` → `eerecomp` → ninja).
+Pendiente: recorrer las opciones restantes de Galerías y las colisiones; los módulos
+`MWo` no registrados siguen el mismo método (dump `MWo3` → `register-overlay.py` →
+`eerecomp` → ninja).
 
 ### Pausa y reanudación
 
@@ -615,7 +615,36 @@ tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memc
   = 9 s emulados, de los cuales ~150 frames estuvieron en pausa (~3 s); el avance de 5 s
   es coherente con el tick de 50 Hz y el reloj congelado durante la pausa. La medición
   directa del tick está en `docs/analysis/07-runtime-nativo.md` (50/60 Hz, 981.402 vs
-  983.040 ciclos); colisiones y estado de pausa en el log siguen pendientes.
+  983.040 ciclos).
+- Estado de pausa en el log: con `PS2_TRACK=00A27CF4,4` (variable de estado que pasa a
+  1 al pausar), la misma secuencia `start` 20050 / `cross` 20200
+  (`work\pause-state.json`, **PASS** 20400 frames, 38,53 s) registra
+  `[track] frame 20052 00A27CF4 00000001` y
+  `[track] frame 20230 00A27CF4 00000000`: la bandera se invierte con el menú PAUSA y
+  vuelve a 0 al reanudar (`work\pause-state.log`; las regex se verifican con `--require`).
+
+### Colisiones (en curso)
+
+Intentos deterministas desde savestates de misión con movimiento sostenido:
+
+- `state-aventura.state` (6900) con `ly=255`: 1200 frames (`work\collision-arena.json`
+  PASS 8100 frames, 48,9 s, 24,54 fps) y 4000 frames (`work\collision-arena2.json`
+  PASS 11000 frames, 189,48 s, 21,64 fps); capturas consecutivas con SSIM 0,46–0,58 y
+  0,52–0,58: sigue moviéndose/combatiendo en la arena, sin detención inequívoca.
+- `state-play.state` (19900): 3400 frames con `ly=255` (`work\collision-play.json`
+  PASS 23400 frames, 106,5 s, 32,86 fps) y 2400 con `ly=0`
+  (`work\collision-play-back.json` PASS 22400, 69,58 s, 35,93 fps) llegan al disparador
+  de diálogo con León (~frame 21900; capturas 21900/22900/23400 con SSIM 0,999 por la
+  escena detenida en el diálogo), no a un muro.
+- `state-chapter1.state` (13000) con `lx=0` 2400 frames (`work\collision-ch1-left.json`
+  PASS 15500 frames, 68,75 s, 36,36 fps): sigue en combate por la plaza (SSIM
+  0,54–0,69), sin choque contra muro.
+- La corrida larga headless desde `state-chapter1.state` falla en el frame 13001 por
+  `missing code at 0x0015A400` (`work\collision-long.json` FAIL): ese savestate depende
+  de la ventana/caché en vivo, así que las pruebas con él usan `--window`.
+
+Queda pendiente una medición de colisión contra un límite inequívoco (p. ej. una pista
+con pared cercana o seguir la posición del jugador por RAM).
 
 ### Métricas de audio (`wavcheck.py`)
 
