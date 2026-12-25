@@ -89,8 +89,13 @@ desde el save 100 %), con evidencia automatizada/determinista.
       **PASS** 8800 frames (25,72 s, 134,15 fps); `card_use` 1715 reads, **99 page writes,
       9 block erases**; archivo mismo tamaño 8.650.752 B, SHA-256 cambió
       `694afd4a…`→`dd3c11a9…` y mtime nuevo.
-- [ ] Reiniciar el juego y cargar la partida nueva desde `Load Game`, verificando el
-      estado guardado.
+- [x] Reiniciar el juego y cargar la partida nueva desde `Load Game`, verificando el
+      estado guardado. Nuevo proceso con `work\memcard-save-test.ps2` y
+      `state-menu.state` (4900): `cross` 4950 abre la lista y `cross` 5150 carga;
+      frame 5100 muestra `NO.01 — Desde el principio` actualizado a fecha
+      `2026.12.25 13:49` y tiempo **36:03** (antes 36:02) y frame 5450 el menú de modos;
+      `work\save-load.json` **PASS** 5800 frames (6,12 s, 147,18 fps), 1035 reads / 0
+      writes / 0 erases (`work\save-load\`).
 - [x] Verificar además el guardado desde la tarjeta importada del save 100 % sin
       corromper las entradas existentes (`mcformat.py check` antes/después). Antes y
       después del guardado sobre la copia: `RESULT: fine`, 2 directorios, 14 archivos,

@@ -224,6 +224,13 @@ Savestates de referencia en `work/` (46 MB cada uno; no versionar):
 - Después: `mcformat.py check` → `RESULT: fine` (2 dirs, 14 files, 157 clusters);
   archivo de 8.650.752 B con SHA-256 `694afd4a026bf94d…` → `dd3c11a97e467b43…` y mtime
   nuevo: la card cambió sin corromper las entradas existentes.
+- **Recarga desde el título** (`work\save-load.json`): nuevo proceso con
+  `work\memcard-save-test.ps2` y `state-menu.state` (4900) → `cross` 4950 abre la lista
+  y `cross` 5150 carga: frame 5100 muestra `NO.01 — Desde el principio` con fecha
+  `2026.12.25 13:49` y tiempo **36:03** (antes 36:02), frame 5450 el menú de modos
+  (`Salir / Guardar / Modo Historia / Modo Bonific. / Aventura de secuaces`).
+  **PASS** 5800 frames en 6,12 s (147,18 fps); `card_use`: 1035 page reads, 0 writes,
+  0 erases; capturas en `work\save-load\`.
 
 ### Gameplay desde el save 100 %
 
