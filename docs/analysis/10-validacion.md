@@ -278,6 +278,24 @@ work\memcard-100.ps2`: `square` en 13060/13120/13180, `lx 255` en 13300 (60 fram
 - `frame_13700.ppm`: cámara girada y ataque con efecto púrpura
   (13550→13700: SSIM 0,10365, RMSE 37,29, dHash 26, aHash 32).
 
+### Medición del tick del juego (PAL 50 Hz vs NTSC 60 Hz)
+
+Método: desde `state-chapter1.state` (frame 13000), corrida de 600 frames (hasta
+13600) con `--window` y `--memcard work\memcard-100.ps2`, una vez con `--pal` y otra
+con `--ntsc`; capturas en 13050 y 13600 (550 frames de intervalo) y lectura de ciclos
+en el log. En el runtime, `frame_cycles() = kEeClock / (pal ? 50 : 60)` con
+`kEeClock = 294.912.000` (`runtime/src/system.cpp:142`).
+
+| Corrida | HUD 13050 → 13600 | Tick emulado | Δ ciclos totales / 600 | fps reales |
+|---|---|---:|---:|---:|
+| `--pal` (`work\tick-pal.json`) | `00:00:38` → `00:00:49` (+11 s) | **50 Hz** (550/50 = 11,0 s) | Δ(PAL−NTSC)/600 = 981.402 vs 983.040 teórico (99,83 %) | 34,95 (17,17 s) |
+| `--ntsc` (`work\tick-ntsc.json`) | `00:00:38` → `00:00:47` (+9 s) | **60 Hz** (550/60 = 9,17 s) | — | 34,48 (17,40 s) |
+
+Conclusión: el tick lógico emulado sigue exactamente el modo de video (50 Hz PAL /
+60 Hz NTSC) y el reloj del HUD lo confirma. El throughput real en ventana rondó
+**~35 fps** en ambos (≈70 % de tiempo real a 50 Hz y ≈58 % a 60 Hz). Logs y capturas
+en `work\tick-pal.*` y `work\tick-ntsc.*` (imágenes PPM/PNG).
+
 ### Menú de modos y selección de etapa (save 100 %)
 
 Desde `state-modes.state` (5350) en headless:

@@ -54,8 +54,14 @@ para Fase 1–3.)
       menú PAUSA; cross en 20200 → vuelve al combate; HUD 1:52→1:57 en 450 frames con
       ~150 en pausa, coherente con 50 Hz); faltan colisiones y el estado en el log
       (`work/pause-test.json`, `work/pause-resume.json`, `10-validacion.md`).
-- [ ] Medir el tick del juego (frames/segundo emulados y fps reales) y compararlo con
-      50/60 Hz; documentar el método.
+- [x] Medir el tick del juego (frames/segundo emulados y fps reales) y compararlo con
+      50/60 Hz; documentar el método. Desde `state-chapter1.state` (13000), 600 frames
+      con `--window` + `--pal` vs `--ntsc` y capturas 13050/13600: HUD `00:00:38` →
+      `00:00:49` (+11 s = 50,0 Hz PAL) vs `00:00:47` (+9 s = 60 Hz NTSC); diferencia de
+      ciclos PAL−NTSC 588.841.260 / 600 = 981.402 vs 983.040 teórico (99,83 %); fps
+      reales 34,95 (PAL, 17,17 s) y 34,48 (NTSC, 17,40 s). Fórmula
+      `frame_cycles()=kEeClock/(pal?50:60)`; evidencia `work\tick-pal.*`/`tick-ntsc.*`
+      y `10-validacion.md`.
 - [ ] Repetir el recorrido con el savestate de misión y con el save 100 % en al menos una
       misión tardía.
 
