@@ -525,6 +525,15 @@ Desde `state-modes.state` (5350) en headless:
   Fiel/Galumn, 13700 tarjeta `Capítulo 20 / Viento de luz`, y 14700/16400 en la
   misión con HUD `ATHEUS`, `TIEMPO 00:00:13 → 00:00:41`, `x 0`, prompt `¡AHORA!` y
   minimapa (`work\chapter20\`, 6 capturas).
+- **Etapa extra (`Soldados de OZ!`, save 100 %)**: un `down` más que Cap. 20
+  (7500…9600, 22 presses) selecciona la primera `Etapa extra` (sondeo headless
+  `work\extra-soldados-probe.json` PASS 10000 frames) y `cross` en
+  9800/10100/10900/11700/12500/12800 atraviesan Normal y personajes
+  (`work\extra-soldados.json` **PASS**, 16500 frames, 188,3 s, 48,86 fps, loaded
+  7300): frame 9900 con `Etapa extra / Soldados de OZ!` + `Normal`, 10200/11100
+  Fiel/Galumn, 13800 tarjeta `¡Soldados de OZ, el escuadrón asesino!`, y
+  14800/16500 en la misión con HUD `TIEMPO 00:00:14 → 00:00:42`, `x 0 → 20`, prompt
+  `¡AHORA!`, estrellas, enemigos y minimapa (`work\extra-soldados\`, 6 capturas).
 - **Final de la lista de etapas**: tras los Capítulos 1–18 hay **tres entradas
   `Capítulo 19`** (`Canción de destrucción`, `El último deseo`, `Dorothy`),
   `Capítulo 20 / Viento de luz` y dos `Etapa extra` (`Soldados de OZ!`, `Caín`):
@@ -532,7 +541,7 @@ Desde `state-modes.state` (5350) en headless:
   `work\stage-tail-probe.json` PASS 9800 frames (21 `down` → `Viento de luz`),
   `work\stage-wrap-probe.json` PASS 10100 frames (24 `down` → `Capítulo 1`) y
   `work\stage-total-probe.json` PASS 11000 frames (30 `down` → `Capítulo 7`). Quedan
-  por validar las dos etapas extra.
+  por validar la última etapa extra (`Caín`).
 - `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**.
   Antes fallaba con `missing code at 0x001546C0 (ra 0x0050F7BC)` (frame 6001); un
   `PS2_DUMP=work/ram-aventura.bin` en el halt mostró que en `0x154000` estaba
@@ -897,10 +906,10 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   `work\chapter12.json`, `work\chapter13.json`, `work\chapter14.json`,
   `work\chapter15.json`, `work\chapter16.json`, `work\chapter17.json`,
   `work\chapter18.json`, `work\chapter19.json`, `work\chapter19b.json`,
-  `work\chapter19c.json`, `work\chapter20.json`), Aventura de secuaces tras registrar
-  `mission12` (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de
-  `0x15B090`) y Galerías; quedan recorrer las galerías restantes, las etapas extra
-  (`Soldados de OZ!`, `Caín`) y las colisiones.
+  `work\chapter19c.json`, `work\chapter20.json`, `work\extra-soldados.json`),
+  Aventura de secuaces tras registrar `mission12` (`state-aventura.state`), Aventura
+  de Dorothy (traducción en vivo de `0x15B090`) y Galerías; quedan recorrer las
+  galerías restantes, la etapa extra `Caín` y las colisiones.
 - EFU (`vu/lower/efu`, 13/223 líneas): **aceptado como DIFF conocido** en
   `KNOWN_DIFF`; son bits bajos de aproximaciones ERCPR/ERLENG/ERSQRT/ESIN y no se
   persiguen (ver §Autotests); el resto completo (**55/55** ejecutados: 54 PASS,

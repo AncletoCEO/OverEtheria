@@ -11,8 +11,9 @@
 
 **The game boots and runs natively** on `ps2-native-recomp`: video menu, memory card
 dialog, main menu, cutscene, gameplay entry, Chapters 1–20 (Chapter 19 with three
-entries) from the 100% save, Japanese `Oz` (windowed and headless), music and sound
-effects, plus a real memory-card save and reload. It is not yet playable end to end: the remaining mission overlays, 4:3 HUD/FMV
+entries) and the extra stage `Soldados de OZ!` from the 100% save, Japanese `Oz`
+(windowed and headless), music and sound effects, plus a real memory-card save and
+reload. It is not yet playable end to end: the remaining mission overlays, 4:3 HUD/FMV
 pillarbox, lateral culling and the end-of-mission flow are still pending.
 
 | Metric | Value | Evidence |
@@ -84,9 +85,9 @@ bytes discovered over the ELF `.text`).
 
 ## Gaps and known issues
 
-- **Missions**: Prologue, Aventura de secuaces and Chapters 1–20 (Chapter 19 with three
-  entries) have measured gameplay; the extra stages (`Soldados de OZ!`, `Caín`) and the
-  remaining mission overlays are pending.
+- **Missions**: Prologue, Aventura de secuaces, Chapters 1–20 (Chapter 19 with three
+  entries) and the extra stage `Soldados de OZ!` have measured gameplay; the extra
+  stage `Caín` and the remaining mission overlays are pending.
 - **End of mission and camera**: camera (right stick), combat, tick 50/60 Hz and
   pause/resume are measured in Prologue and Chapters 1/3/4; end-of-mission and JP
   HUD/mission label/completion are pending.

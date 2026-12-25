@@ -189,6 +189,13 @@ para Fase 1–3.)
       tarjeta `Capítulo 20 / Viento de luz`, frames 14700/16400 en misión con HUD
       `ATHEUS`, `TIEMPO 00:00:13→00:00:41`, `x 0`, prompt `¡AHORA!` y minimapa
       (`work\chapter20\`, 6 capturas). Quedan las dos etapas extra.
+      También **Etapa extra (`Soldados de OZ!`)**: `down` 7500…9600 (22 presses) +
+      `cross` 9800/10100/10900/11700/12500/12800 → `work\extra-soldados.json` **PASS**
+      16500 frames (188,3 s, 48,86 fps); frame 9900 `Etapa extra / Soldados de OZ!` +
+      Normal, 10200/11100 Fiel/Galumn, 13800 tarjeta `¡Soldados de OZ, el escuadrón
+      asesino!`, frames 14800/16500 en misión con HUD `TIEMPO 00:00:14→00:00:42`,
+      `x 0→20`, prompt `¡AHORA!`, estrellas, enemigos y minimapa
+      (`work\extra-soldados\`, 6 capturas). Queda la etapa extra `Caín`.
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
