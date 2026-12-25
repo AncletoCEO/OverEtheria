@@ -83,8 +83,12 @@ el catálogo i18n está completo en ambos idiomas.
 
 ## Fase 4 — Cierre
 
-- [ ] Actualizar `launcher/README.md`, `README.md`/`README.es.md` y
+- [x] Actualizar `launcher/README.md`, `README.md`/`README.es.md` y
       `docs/STATUS.md`/`docs/es/STATUS.md` (versión, plataformas, limitaciones).
+      Actualizados `launcher/README.md` (versiones, CLI, estado real, filtro/1x–6x),
+      `README.md`/`README.es.md` (resumen, tabla de estado, 377/291 unidades) y
+      `docs/STATUS.md`/`docs/es/STATUS.md` + `port_status.json`/SVG (`e17f1f7` y este
+      commit), con pendientes explícitos (instalación limpia, pruebas visuales, JP).
 - [ ] Sincronizar el spec `launcher`/`launcher-ux` y archivar el change.
 - [ ] Revisar `git status` sin contenido del juego ni binarios de build.
 

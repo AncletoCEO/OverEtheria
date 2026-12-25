@@ -30,7 +30,7 @@ cae al ISO.
 |---|---|---|
 | PAL (`Sword of Etheria, The (Europe)`) | `SLES_537.68` | completo |
 | PAL *undub* v1.0 | `SLES_537.68` | completo (mismo ejecutable) |
-| Japón (`Oz`) | `SLPM_660.33` | compila y muestra el attract «OZ» a 60 fps; menú y misiones por verificar |
+| Japón (`Oz`) | `SLPM_660.33` | ventana y headless hasta menú/prólogo/gameplay (291 unidades, 3 overlays); quedan HUD/etiqueta y fin de misión |
 - **Jugar/Detener**: lanza `ps2run` con el ISO, la tarjeta, la resolución y el formato
   elegidos. El juego escribe su salida en `data/game.log` y en `games/<id>/logs`; el
   botón «Registro del juego» abre el más reciente, y si el juego se cierra al empezar el
@@ -55,7 +55,11 @@ Variante de consola (CI y pruebas sin ventana): `-DOE_CONSOLE=ON`.
 ```bash
 overetheria-launcher --version
 overetheria-launcher --data-dir
+overetheria-launcher --print-paths
+overetheria-launcher --last-progress data/prepare.log
 overetheria-launcher --check-iso "/ruta/Sword of Etheria.iso"   # 0 = reconocido
+overetheria-launcher --prepare "/ruta/Sword of Etheria.iso" [--game <clon>]
+overetheria-launcher --play
 ```
 
 ## Dónde guarda
@@ -72,8 +76,12 @@ data/prepare.log      salida de la preparación
 
 ## Estado
 
-Primera versión: ISO + preparación + video + controles + tarjeta + lanzar. El
-guardado del juego está en verificación; el idioma se elige en el primer arranque del
-juego (el launcher no lo fuerza). El selector de ISO en Linux es propio (ImGui, sin
-`zenity`) y el progreso de preparación se refresca por frame; faltan pruebas de UI y
-del flujo de instalación limpia.
+ISO + preparación + video + controles + tarjeta + lanzar funcionando. Video soporta
+resolución interna 1×–6×, filtro de presentación (entero, bilineal o CAS), pantalla
+completa, 16:9 y PAL/NTSC; el selector de ISO en Linux es propio (ImGui, sin `zenity`).
+El progreso de preparación se refresca por frame y los errores muestran la última línea
+útil del registro. `launcher.ini` persiste rutas, escala, filtro, video y controles
+(`config_test` 26 PASS; `i18n_test` 110 claves; ctest 2/2 en Windows y WSL). El guardado
+real y la recarga desde el save 100 % están verificados en el runtime; faltan el guardado
+desde partida nueva/tutorial y el de `Oz`, las pruebas visuales manuales del modal/fallo
+y el flujo completo de instalación limpia.

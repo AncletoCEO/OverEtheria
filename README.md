@@ -27,9 +27,12 @@ You need the toolchain from [Requirements](#requirements).
 
 ## Status
 
-**The game starts and runs natively.** The video menu, the memory card dialog, the main
-menu and the opening cutscene are visible and respond to input. It is not yet playable
-end to end: exploring the 25 missions and polishing the runtime are still pending.
+**The game starts and runs natively.** The video menu, memory card dialog, main menu,
+opening cutscene, Prologue, Chapters 1–4 from the 100% save and Japanese `Oz`
+(windowed and headless) work and respond to input; music/effects, a real memory-card
+save/reload, internal 1×–6× scaling and presentation filters are measured. It is not yet
+playable end to end: the remaining mission overlays, 4:3 HUD/FMV pillarbox, lateral
+culling and the end-of-mission flow are still pending.
 
 - **[Interactive dashboard](https://ancletoceo.github.io/OverEtheria/)** (GitHub Pages).
 - **[Technical report](docs/STATUS.md)**: by platform, subsystem and module.
@@ -44,20 +47,22 @@ end to end: exploring the 25 missions and polishing the runtime are still pendin
 | Annotated decompilation (metadata) | ✅ 25 overlays, 4,925 functions, 98.81% coverage |
 | Portable toolchain (`clang 23`, Ninja, CMake, Python) | ✅ in `tools/`, no admin |
 | Recompiler + runtime (`eerecomp`/`vurecomp`) | ✅ `ps2-native-recomp` |
-| Game C++ generation | ✅ 337 units, ~100k instructions |
-| Overlays loaded at runtime (`MWo3`) | ✅ `0x100000` window + menu image |
+| Game C++ generation | ✅ 377 units / 5,708 functions (PAL rebuild), 291 units / 3 overlays (JP) |
+| Overlays loaded at runtime (`MWo3`) | ✅ `0x100000` window + `menu`/`mission01`/`prg_player_0` (JP) + `mission12` (PAL) |
 | Video selection menu | ✅ ~50 fps |
 | Memory card dialog | ✅ game text, Yes/No options |
 | Main menu | ✅ `Story Mode / Start New` |
 | Opening cutscene | ✅ 3D scene, portrait and dialogue, ~33 fps |
-| Gameplay (mission start) | ✅ 3D combat with `Tap ⬜ for combo attack` tutorial, ~48 fps |
-| Audio (SPU2) | ✅ music (ADMA) and effects; release leak fixed (#16) |
+| Gameplay (Prologue, Chapters 1–4, Aventura de secuaces) | ✅ HUD, combat, movement, camera, 50/60 Hz tick and pause/resume measured |
+| Internal scaling / filters | ✅ 1×–6× (512×447→3072×2682 captures, fps table) and integer/bilinear/CAS filters |
+| Presented as 16:9 | ✅ selectable; Hor+ patch validated in PAL and JP, HUD 4:3 safe area pending |
+| Audio (SPU2) | ✅ music (ADMA) and effects; release leak fixed (#16); `PS2_TRACE_SPU2` + `REVERB=0` control PASS 10000 frames |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` and 60.0 fps |
 | Languages | ✅ all 5 (EN/FR/DE/IT/ES) with accents |
-| Japanese version (`Oz`, `SLPM_660.33`) | ✅ builds and shows the «OZ» attract at 60 fps |
-| Memory card | ✅ detected; `Load Game` available (real save: after the tutorial) |
-| Launcher (ISO + video + controls + launch) | ✅ `launcher/` |
-| Full mission | ⏳ pending (input, camera and end of mission) |
+| Japanese version (`Oz`, `SLPM_660.33`) | ✅ 291 units/3 overlays; window + headless menu/prologue/gameplay; PAL/JA differences documented |
+| Memory card | ✅ detected; real save/reload on the 100% card (99 page writes, ECC fine, Load Game 36:03); new-game/tutorial + JP saves pending |
+| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter, live progress, exact errors, CLI/config/i18n tests |
+| Full mission | ⏳ pending (collisions, pause-log state, end of mission, Chapters 5+) |
 | Port to other consoles | ⏳ pending (runtime backends) |
 
 > The status above is **declarative and generated**: the editable source is
