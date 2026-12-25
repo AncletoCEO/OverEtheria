@@ -176,9 +176,10 @@ class RunScenarioTest(unittest.TestCase):
             patches = Path(work) / "patches.txt"
             toggles = Path(work) / "toggles.txt"
             cmd = self.mod.build_command(
-                {"program_arg": "prog", "patches": str(patches), "toggles": str(toggles), "widescreen": True},
+                {"program_arg": "prog", "patches": str(patches), "toggles": str(toggles), "widescreen": True, "hud_wide": True},
                 Path("ps2run.exe"), ROOT, Path("prog"), Path("disc"))
             self.assertIn("--widescreen", cmd)
+            self.assertIn("--hud-wide", cmd)
             self.assertEqual(cmd[cmd.index("--patches") + 1], str(patches.resolve()))
             self.assertEqual(cmd[cmd.index("--toggles") + 1], str(toggles.resolve()))
 

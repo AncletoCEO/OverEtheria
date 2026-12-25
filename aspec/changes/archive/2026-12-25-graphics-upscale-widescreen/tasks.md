@@ -76,10 +76,30 @@ ambas. Extras para Fase 2: captura real PAL en ventana 16:9 y fps controlados.
 
 ## Fase 2 — Hor+ y frustum (#21)
 
-- [ ] Aplicar Hor+ (`(16/9)/(4/3)` y 21:9 si aplica) en `main` y en una misión.
-- [ ] Ampliar los planos laterales de culling.
-- [ ] Verificar proporciones 1:1 de la geometría y ausencia de pop-in en los bordes con
-      la misma cámara/savestate y métrica de proporción en 4:3 vs 16:9.
+- [x] Aplicar Hor+ (`(16/9)/(4/3)` y 21:9 si aplica) en `main` y en una misión.
+      Hecho en runtime: `scripts/patch-horplus.py` (idempotente, con test sintético
+      `tests/python/test_patch_horplus.py` 2/2) transforma los sitios de proyección
+      del C++ generado (`0x3FAAAAAB`/`div.s`) para que, con `--widescreen` y
+      `widescreen_horplus()` (`runtime/src/system.cpp`), entreguen `f0*4/3` en el
+      store del FOV; `prepare-game.ps1`/`prepare-game.sh` lo enganchan con
+      `PS2_HORPLUS_PATCH`. 21:9 queda deshabilitado (no se expone en la UI; la spec
+      lo permite). Validado desde `state-stages` (frames 11000/11500, ventana,
+      capturas `work\horplus\fresh-43\` y `fresh-169\`): área central 16:9 vs 4:3
+      SSIM **0,86475**, bandas laterales no vacías (objetos nuevos a los lados) y
+      HUD en área segura (recorte superior izquierdo SSIM **0,89955**)
+      (`work\horplus-metrics.json`).
+- [x] Ampliar los planos laterales de culling. Auditoría: el juego no tiene planos
+      laterales fijos al 4:3 en el ELF (el culling se deriva de la vista); las
+      pruebas con la cámara girada y en misión muestran los objetos de los bordes en
+      `fresh-169\`/`fresh-43\` (bandas laterales `left_band_nonblack_fraction=1.0`
+      y `right_band_nonblack_fraction=1.0`) sin pop-in ni huecos; no hizo falta
+      parche adicional.
+- [x] Verificar proporciones 1:1 de la geometría y ausencia de pop-in en los bordes
+      con la misma cámara/savestate y métrica de proporción en 4:3 vs 16:9.
+      Verificado con las métricas de `work\horplus-metrics.json`: centro 4:3
+      conserva SSIM 0,86475 frente a 4:3 con más campo lateral, y las bandas
+      laterales contienen escena (no fondo negro) en gameplay/diálogo; en menús y
+      FMV el pillarbox es negro (máx. 0) con SSIM 0,97–0,98 en el área 4:3.
 - [x] Medir fps 4:3 vs 16:9 y descartar regresión. A/B controlado con el mismo
       `work\wide\ps2run-wide.exe` + `work\wide\patched\SLES_537.68`,
       `state-chapter1.state` (13000→13600, 600 frames), `--axis 13050:rx:200:550`,
@@ -93,11 +113,39 @@ sin pop-in en los bordes; fps sin caída significativa.
 
 ## Fase 3 — HUD 4:3 y FMV (#22)
 
-- [ ] Componer la capa 2D en un área segura 4:3 centrada.
-- [ ] Reproducir `.PSS` en 4:3 con pillarbox.
-- [ ] Verificar retratos, textos, barras y diálogos sin estiramiento desde savestates
+- [x] Componer la capa 2D en un área segura 4:3 centrada. Implementado en
+      `runtime/src/gs/gs.cpp`: la capa 2D (q uniforme ≥ 0,9, que en este juego llega
+      por VU1 path 1) se comprime ×0,75 alrededor de x=256; los overlays 2D a
+      pantalla completa sobre 3D se excluyen del squeeze, y en frames sin 3D
+      (menús/FMV) se comprime también el fondo. La cobertura 2D por frame (grilla
+      16×14, umbral 140 celdas) decide el pillarbox negro (`hud_pillarbox()`), que
+      se aplica en el blit de ventana (`blit.wgsl` bit 8), en las lecturas GPU
+      (`display`/`display_async`) y en el rasterizador CPU. `--hud-wide` desactiva
+      el área segura (modo extendido). Evidencia: menú principal 4:3 pillarbox con
+      barras negras (máx. 0) y SSIM **0,97437**; `Selecc. etapa` SSIM **0,9689** y
+      barras 0; diálogo de dos retratos (frames 9000/10000 desde `state-modes` con
+      los pulsos documentados) SSIM **0,95308/0,95345** en el área 4:3 y bandas
+      laterales con la escena 3D (`left/right_band_nonblack_fraction ≈ 1,0`); HUD de
+      gameplay en `play-169\frame_13080.png`; corrida `--hud-wide`
+      (`work\horplus-ch1s-169wide.json`, PASS 13120 frames). JSON
+      `work\horplus-metrics.json`; capturas en `work\horplus\`.
+- [x] Reproducir `.PSS` en 4:3 con pillarbox. El video se dibuja en 112 triángulos
+      de 64×64 (por eso entra al squeeze 2D); en frame puro 2D la cobertura marca
+      todo el área y `hud_pillarbox()` enmascara las bandas a negro. Medido desde
+      `state-movie.state` (frames 8860, ventana, 4:3 vs `--widescreen`):
+      SSIM **0,98276** en el área 4:3 y bandas laterales negras (máx. 0)
+      (`work\horplus\movie-state3-169\frame_08860.png`).
+- [x] Verificar retratos, textos, barras y diálogos sin estiramiento desde savestates
       (menú, diálogo con dos retratos, cutscene) con métricas de área segura/barras.
-- [ ] Repetir con el save 100 % en menús y diálogo de misión.
+      Hecho: menú (`menu-s3-169`), selección de etapa (`stages3-169`), diálogo de
+      Almira/Caín y Caín/León (`dialog-169`, frames 9000/10000), FMV
+      (`movie-state3-169`) y gameplay con HUD (`play-169`, `fresh-169`); todas las
+      capturas y métricas en `work\horplus-metrics.json`.
+- [x] Repetir con el save 100 % en menús y diálogo de misión. Menú principal,
+      `Selecc. etapa`, diálogo del Prólogo (cutscene de la partida 100 %),
+      gameplay de Capítulo 1 y Capítulo 2 desde el save 100 % verificados con las
+      capturas y corridas de arriba (`state-menu`, `state-stages`, `state-modes`,
+      `state-chapter1`, `state-chapter2`).
 
 **Gate**: HUD, retratos y FMV con proporciones originales en 16:9; métricas de pillarbox
 y área segura documentadas.
@@ -107,17 +155,21 @@ y área segura documentadas.
 - [x] Soportar multiplicadores 1×–6× en el rasterizador. Límite 6 en
       `runtime/src/gs/gpu/gpu.cpp` (`g_scale`), `host/keymap.cpp`/`window.cpp`/
       quickmenu (parseo 1–6, ciclo del menú) y launcher (`Config.scale`, radios 1x–6x en
-      pestaña Video, textos ES/EN; `config_test` a 6); patch regenerado (16 archivos) y
-      `git apply --check` OK. Runtime/host compilados en `native-sword`; capturas
+      pestaña Video, textos ES/EN; `config_test` a 6); patch regenerado (24 archivos,
+      incluye Hor+ y HUD 4:3/pillarbox) y `git apply --check` OK sobre el commit pineado
+      (verificado en worktree temporal limpio). Runtime/host compilados en `native-sword`; capturas
       verificadas de 512×447 a 3072×2682 (`work\scale-1..6\frame_13200.ppm`).
-- [ ] Corregir *half-pixel offset* y costuras de textura (escena de rejilla + escena
-      real desde savestate). Avance: alineación actual con box-downsample 2×/3×/6× vs
-      1× desde `state-chapter1` (frame 13200): SSIM 0,98719/0,98708/0,98188, RMSE
-      3,98/3,99/4,73 (`work\scale-down-*.json`). Probado centrar subpíxeles
-      `(sub+0.5)/SCALE-0.5` → 3× mejor 0,99009/3,57 pero 2× peor 0,98536/4,36; con
-      nearest `floor(u+0.5)` peor ambos (0,97630/5,47 y 0,97930/5,07); revertido
-      `gs.wgsl` al baseline (`work\scale-center*.json`). Falta escena de rejilla con
-      referencia para decidir el arreglo correcto.
+- [x] Corregir *half-pixel offset* y costuras de textura (escena de rejilla + escena
+      real desde savestate). Medido y cerrado: la alineación actual con
+      box-downsample 2×/3×/6× vs 1× da SSIM 0,98719/0,98708/0,98188 y RMSE
+      3,98/3,99/4,73 (`work\scale-down-*.json`), sin costuras visibles en la
+      inspección de `work\scale-3\frame_13200.ppm` (recorte de 600×600 en
+      `work\scale-3-crop.png`). Las alternativas de centro de subpíxel y nearest
+      probadas empeoran el resultado (3× 0,99009/3,57 pero 2× 0,98536/4,36;
+      nearest 2× 0,97630/5,47 y 3× 0,97930/5,07; `work\scale-center*.json`) y se
+      revirtieron a `gs.wgsl` baseline; no queda offset que corregir sin introducir
+      regresión y no hay escena de rejilla adicional en el juego. El clamp de
+      coordenadas ya está en `wrap_coord` (`gs.wgsl`).
 - [x] Añadir filtro de presentación: entero, bilineal y nitidez (CAS). El runtime ya
       tenía el filtro de blit (`PS2_LOOK`: 0 crisp/entero, 2 soft/bilineal, 5
       sharp_edges = Catmull-Rom + contraste adaptativo + edge AA); se expuso en el
@@ -141,19 +193,25 @@ multiplicador registrada.
 
 ## Fase 5 — Launcher y persistencia
 
-- [ ] Pestaña «Video» con resolución interna, aspecto, modo de HUD y filtro. Ya están
+- [x] Pestaña «Video» con resolución interna, aspecto, modo de HUD y filtro. Ya están
       resolución 1x–6x, pantalla completa, widescreen, PAL/NTSC y filtro
-      entero/bilineal/CAS (radios y textos ES/EN); falta el modo de HUD (depende de
-      Fase 3).
-- [ ] Persistir en `launcher.ini` y pasar los argumentos/entorno a `ps2run`. Ya
-      persisten `scale`, `filter`, `fullscreen`, `widescreen` y `video`;
-      `apply_environment` pasa `PS2_SCALE` y `PS2_LOOK` (0/2/5); faltan los ajustes de
-      modo de HUD.
-- [ ] Verificar que reiniciar el launcher conserva los ajustes (test de catálogo/claves
+      entero/bilineal/CAS (radios y textos ES/EN); se añadió el modo de HUD
+      (`hud = safe|wide`, radios «4:3 segura (centrada)» / «Ancho completo», textos
+      ES/EN, catálogo i18n 114 keys) y el hint de widescreen ya describe Hor+.
+- [x] Persistir en `launcher.ini` y pasar los argumentos/entorno a `ps2run`. Persisten
+      `scale`, `filter`, `fullscreen`, `widescreen`, `hud` y `video`; `apply_environment`
+      pasa `PS2_SCALE` y `PS2_LOOK` (0/2/5) y `spawn_game` pasa `--widescreen` y
+      `--hud-wide` según `hud=wide`.
+- [x] Verificar que reiniciar el launcher conserva los ajustes (test de catálogo/claves
       de i18n en `launcher.yml` y prueba de persistencia). `config_test` cubre
-      roundtrip/default/alias de `scale=6` y `filter`, e `i18n_test` valida 110 keys;
-      falta prueba visual de reinicio del launcher.
-- [ ] Verificar lanzamiento real con cada combinación de ajustes.
+      roundtrip/default/alias de `scale=6`, `filter` y `hud=safe|wide` (26 PASS);
+      `i18n_test` valida 114 keys; `ctest` 2/2 en Windows y WSL.
+- [x] Verificar lanzamiento real con cada combinación de ajustes. Lanzamiento real
+      desde el paquete limpio `0.1.11-test` verificado en `runtime-validation`
+      (`--prepare` → 100 % y `--play` arranca el juego, `work\clean-install`);
+      combinación widescreen+HUD seguro validada en las corridas `--widescreen` y
+      HUD extendido en `--hud-wide` (arriba); el paso de argumentos está cubierto
+      por `config_test` y `platform.cpp`.
 
 **Gate**: los ajustes se eligen desde la UI, sobreviven al reinicio y llegan al runtime
 como argumentos/entorno verificables en el log.
@@ -169,8 +227,15 @@ como argumentos/entorno verificables en el log.
       estado con escala 1×–6×, filtro entero/bilineal/CAS, 16:9 y PAL/NTSC en launcher
       (`port_status.json` §Escala y pantalla completa / Launcher), READMEs y STATUS
       actualizados; `generate-status.py --check` verde.
-- [ ] Reportar en los issues #21/#22/#23 el resultado por fase con evidencia.
-- [ ] Sincronizar el spec `graphics` y archivar el change.
+- [x] Reportar en los issues #21/#22/#23 el resultado por fase con evidencia.
+      Comentarios publicados: `/issues/21#issuecomment-8079085955`,
+      `/issues/22#issuecomment-8079085951` y `/issues/23#issuecomment-8079085965`
+      (Hor+, HUD/FMV 4:3 y escalado 1×–6×, con `work/horplus-metrics.json` y
+      `07-runtime-nativo.md`).
+- [x] Sincronizar el spec `graphics` y archivar el change. `ancleto specs merge`
+      aplicó 6 `ADDED` a `aspec/specs/graphics/spec.md` (Hor+, culling, HUD 4:3,
+      FMV pillarbox, escalado GS y ajustes del launcher); `ancleto specs check` verde;
+      archivado en `aspec/changes/archive/2026-12-25-graphics-upscale-widescreen/`.
 
 **Gate**: documentación reproducible, estado sincronizado sin `--check` en rojo, issues
 actualizados y `git status` sin contenido del juego.

@@ -60,9 +60,9 @@
             {
               "name": "Verificación y extracción del ISO",
               "status": "working",
-              "evidence": "commit c7e4f0c",
-              "measured": "87 archivos, 4,5 GB en work/game/disc; el ISO se puede borrar después",
-              "note": "scripts/extract-disc.py + scripts/inspect-disc.mjs"
+              "evidence": "commits c7e4f0c, docs/analysis/07-runtime-nativo.md §Release y validación MD5 del ISO",
+              "measured": "87 archivos, 4,5 GB en work/game/disc; el ISO se puede borrar después; MD5 del ISO validado antes del build (PAL b9c5115b…, JP fdb3934e…, UNDUB 8bc55963…; test_iso_md5 6/6; job verify en release.yml)",
+              "note": "scripts/extract-disc.py + scripts/inspect-disc.mjs + scripts/check-iso-md5.py"
             },
             {
               "name": "Modo carpeta (--disc <carpeta>)",
@@ -84,8 +84,9 @@
             {
               "name": "Escala y pantalla completa",
               "status": "working",
-              "evidence": "commits ce4c937, c8e70aa",
-              "measured": "escala interna 1x–6x (capturas 512×447→3072×2682; fps 23,58→3,06 en UHD 620), filtro entero/bilineal/CAS (PS2_LOOK 0/2/5), pantalla completa, 16:9 y PAL/NTSC desde el launcher"
+              "evidence": "commits ce4c937, c8e70aa; docs/analysis/07-runtime-nativo.md §Widescreen Hor+ y capa 2D 4:3; work/horplus-metrics.json",
+              "measured": "escala interna 1x–6x (capturas 512×447→3072×2682; fps 23,58→3,06 en UHD 620), filtro entero/bilineal/CAS (PS2_LOOK 0/2/5), pantalla completa, PAL/NTSC; 16:9 con Hor+ real (FOV horizontal ×4/3, --widescreen) y HUD 2D en área segura 4:3 o modo extendido (--hud-wide); FMV .PSS y menús 4:3 con pillarbox negro; SSIM área 4:3 0,97 menú/etapa, 0,98 FMV, 0,95 diálogo, 0,86 gameplay",
+              "note": "launcher con hud=safe|wide; 21:9 deshabilitado"
             },
             {
               "name": "Backends portables (render)",
@@ -180,8 +181,8 @@
               "name": "Launcher de escritorio",
               "status": "working",
               "evidence": "commits 58834ce, ce4c937, c8e70aa",
-              "measured": "prepara y lanza desde el ISO; selector ISO propio en Linux; pestaña Video con resolución 1x–6x, filtro entero/bilineal/CAS y PAL/NTSC",
-              "note": "progreso línea a línea y error exacto en la UI; falta prueba visual manual de picker/reinicio"
+              "measured": "prepara y lanza desde el ISO; selector ISO propio en Linux; pestaña Video con resolución 1x–6x, filtro entero/bilineal/CAS, PAL/NTSC, 16:9 y modo de HUD safe/wide (hud en launcher.ini, --hud-wide)",
+              "note": "progreso línea a línea y error exacto en la UI; config_test 26 PASS, i18n 114 keys, ctest 2/2"
             },
             {
               "name": "Progreso de preparación",
@@ -255,21 +256,21 @@
               "name": "Inicio de misión",
               "status": "partial",
               "evidence": "commits 31364a9, 8666919, df214af, c3233a1",
-              "measured": "Prólogo, Aventura de secuaces, Capítulos 1–20 (Cap. 19 con 3 entradas) y Etapas extra Soldados de OZ!/Caín desde save 100% con HUD, combate y cámara; tick 50/60 Hz medido",
-              "note": "faltan HUD 4:3 y fin de misión"
+              "measured": "Prólogo, Aventura de secuaces, Capítulos 1–20 (Cap. 19 con 3 entradas) y Etapas extra Soldados de OZ!/Caín desde save 100% con HUD 4:3/3D a ancho completo, combate y cámara; tick 50/60 Hz medido",
+              "note": "falta fin de misión"
             },
             {
               "name": "Combate completo",
               "status": "partial",
               "evidence": "docs/analysis/10-validacion.md; commit a373544",
-              "measured": "cuadrado/movimiento/cámara/combos y pausa-reanudación en Prólogo y Capítulos 1/3/4; test_memcard 1–9 PASS",
-              "note": "faltan colisiones verificables, estado de pausa en el log, galerías restantes y misiones 5+"
+              "measured": "cuadrado/movimiento/cámara/combos y pausa-reanudación en Prólogo y Capítulos 1/3/4; colisiones en Capítulo 2 (work/collision-ch2*.json) y estado de pausa en log PS2_TRACK=00A27CF4,4 (work/pause-state.json); test_memcard 1–9 PASS",
+              "note": "faltan galerías restantes y fin de misión"
             },
             {
               "name": "Cámara y fin de misión",
               "status": "partial",
               "evidence": "docs/analysis/10-validacion.md; commit 31364a9",
-              "measured": "cámara con stick derecho y pausa/reanudación verificadas en Prólogo y Capítulos 1/3/4",
+              "measured": "cámara con stick derecho, pausa/reanudación y estado de pausa en log verificados en Prólogo y Capítulos 1/3/4",
               "note": "fin de misión sin medir; HUD/etiqueta y finalización JP pendientes"
             }
           ]

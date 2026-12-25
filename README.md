@@ -30,10 +30,10 @@ You need the toolchain from [Requirements](#requirements).
 **The game starts and runs natively.** The video menu, memory card dialog, main menu,
 opening cutscene, Prologue, Chapters 1–20 (Chapter 19 with three entries) and both extra
 stages from the 100% save and Japanese `Oz` (windowed and headless) work and respond to
-input; music/effects, a real memory-card
-save/reload, internal 1×–6× scaling and presentation filters are measured. It is not yet
-playable end to end: the remaining mission overlays, 4:3 HUD/FMV pillarbox, lateral
-culling and the end-of-mission flow are still pending.
+input; music/effects, a real memory-card save/reload, internal 1×–6× scaling, presentation
+filters and widescreen (Hor+ FOV, 4:3 HUD/dialogue safe area or full-width HUD, FMV/menus
+pillarbox) are measured. It is not yet playable end to end: the end-of-mission flow, the
+remaining galleries and the remaining pre-registered mission overlays are still pending.
 
 - **[Interactive dashboard](https://ancletoceo.github.io/OverEtheria/)** (GitHub Pages).
 - **[Technical report](docs/STATUS.md)**: by platform, subsystem and module.
@@ -56,14 +56,14 @@ culling and the end-of-mission flow are still pending.
 | Opening cutscene | ✅ 3D scene, portrait and dialogue, ~33 fps |
 | Gameplay (Prologue, Chapters 1–20, extra stages, Aventura de secuaces) | ✅ HUD, combat, movement, camera, 50/60 Hz tick and pause/resume measured |
 | Internal scaling / filters | ✅ 1×–6× (512×447→3072×2682 captures, fps table) and integer/bilinear/CAS filters |
-| Presented as 16:9 | ✅ selectable; Hor+ patch validated in PAL and JP, HUD 4:3 safe area pending |
+| Presented as 16:9 | ✅ Hor+ FOV, HUD/dialogue in 4:3 safe area (or full-width HUD), FMV/menus pillarbox |
 | Audio (SPU2) | ✅ music (ADMA) and effects; release leak fixed (#16); `PS2_TRACE_SPU2` + `REVERB=0` control PASS 10000 frames |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` and 60.0 fps |
 | Languages | ✅ all 5 (EN/FR/DE/IT/ES) with accents |
 | Japanese version (`Oz`, `SLPM_660.33`) | ✅ 291 units/3 overlays; window + headless menu/prologue/gameplay; PAL/JA differences documented |
 | Memory card | ✅ detected; real save/reload on the 100% card (99 page writes, ECC fine, Load Game 36:03); new-game/tutorial + JP saves pending |
-| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter, live progress, exact errors, CLI/config/i18n tests |
-| Full mission | ⏳ pending (collisions, pause-log state, end of mission) |
+| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter + HUD mode, MD5 validation of the ISO, live progress, exact errors, CLI/config/i18n tests |
+| Full mission | ⏳ pending (end of mission) |
 | Port to other consoles | ⏳ pending (runtime backends) |
 
 > The status above is **declarative and generated**: the editable source is
@@ -87,6 +87,7 @@ Validation and test harness: [`docs/analysis/10-validacion.md`](docs/analysis/10
 ```bash
 # 1. verify the disc
 node scripts/inspect-disc.mjs "Sword of Etheria.iso" --md5
+python scripts/check-iso-md5.py "Sword of Etheria.iso"
 
 # 2. clone the tool and apply our patches
 git clone https://github.com/exoteric33/ps2-native-recomp tools/ps2-native-recomp

@@ -118,8 +118,12 @@ repartido.
 
 ## Fase 6 — Release y CI
 
-- [ ] Release reproducible por tag, con validación MD5 del ISO del usuario → `release.yml`
-      ya empaqueta v0.1.x; falta la validación MD5 registrada en el pipeline.
+- [x] Release reproducible por tag, con validación MD5 del ISO del usuario → `release.yml`
+      ya empaqueta v0.1.x; validación MD5 registrada (2026-12-25): `scripts/check-iso-md5.py`
+      con los tres discos (PAL `b9c5115b…`, JP `fdb3934e…`, UNDUB `8bc55963…`),
+      `prepare-game.ps1`/`.sh` lo validan antes de pin/compilar, `tests/python/test_iso_md5.py`
+      6/6, job `verify` en `release.yml` del que depende `publish` y tabla MD5 en las
+      notas del release (`07-runtime-nativo.md` §Release y validación MD5 del ISO).
 - [x] Sin contenido del juego en el repo ni en los artefactos → guard en `launcher.yml`
       (`no-game-content`) y revisión en cada change de port. Presente el job
       `no-game-content` (`.github/workflows/launcher.yml`, rechaza ISO/BIOS/ELF/overlays/

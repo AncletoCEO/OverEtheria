@@ -954,6 +954,40 @@ pineado local (`--game C:\repos\etheria\tools\ps2-native-recomp`) y el toolchain
     `--print-paths` con `exe=.../ps2run`). El workflow de GitHub queda por ver cuando
     se haga push (no se hizo).
 
+## Widescreen Hor+ / HUD 4:3 / FMV / MD5 (2026-12-25)
+
+Cierre de `graphics-upscale-widescreen` Fases 2–6 y de la validación MD5 de
+`native-recomp-port` Fase 6. Detalle de implementación y comandos completos en
+`07-runtime-nativo.md` §Widescreen Hor+ y capa 2D 4:3 y §Release y validación MD5
+del ISO; capturas en `work\horplus\` y métricas en `work\horplus-metrics.json`.
+
+- **Hor+**: `scripts/patch-horplus.py` (test `tests/python/test_patch_horplus.py`
+  2/2) + `widescreen_horplus()` (`--widescreen`); desde `state-stages` frames
+  11000/11500 (`work\horplus\fresh-43`, `fresh-169`): centro 4:3 SSIM **0,86475**,
+  más campo lateral y HUD en área segura (recorte HUD SSIM **0,89955**), sin
+  pop-in (bandas laterales al 100 % no negras). 21:9 no se expone.
+- **HUD 4:3 / pillarbox**: squeeze ×0,75 de la capa 2D por q uniforme; overlays
+  2D sobre 3D excluidos; cobertura por frame (16×14, ≥140 celdas) + sin 3D →
+  `hud_pillarbox()` en blit de ventana (`blit.wgsl` bit 8), GPU readback y raster
+  CPU. Medido 4:3 vs `--widescreen`:
+  - menú principal (`state-menu`, 4920): SSIM **0,97437**, bandas negras (máx. 0);
+  - `Selecc. etapa` (`state-stages`, 7340): SSIM **0,96890**, bandas negras;
+  - FMV `.PSS` (`state-movie`, 8860, ventana): SSIM **0,98276**, bandas negras;
+  - diálogo dos retratos (`state-modes`→9000/10000, ventana): SSIM
+    **0,95308/0,95345**, bandas laterales con la escena 3D;
+  - gameplay+HUD (`state-chapter1`, 13080, ventana): HUD en área segura, 3D a
+    ancho completo; `--hud-wide` (`horplus-ch1s-169wide.json`) **PASS** 13120.
+- **Launcher**: `hud = safe|wide` en pestaña Video, ES/EN, `launcher.ini`, y
+  `spawn_game` pasa `--hud-wide`; `i18n catalog ok (114 keys)`, `config_test` 26
+  PASS, `ctest` 2/2.
+- **Escalado 1×–6×**: `work\scale-N` (512×447→3072×2682) y tabla de fps; half-pixel
+  cerrado con las mediciones ya citadas en `07-runtime-nativo.md` §Multiplicadores
+  internos 1×–6× (baseline sin costuras a 3×; alternativas peores y revertidas).
+- **MD5 del ISO**: `scripts/check-iso-md5.py` (PAL `b9c5115b77b7f05fbf14a67df8d3f99d`,
+  JP `fdb3934e53d775eaacfcd7e0bff3629c`, UNDUB `8bc55963222fcddc01734ba00ce9fee1`);
+  `prepare-game.ps1`/`.sh` lo llaman antes de pin/compilar; `release.yml` job
+  `verify` + tabla en notas de release; `tests/python/test_iso_md5.py` 6/6.
+
 ## Pendiente
 
 - Investigar por qué `sub_0050b7e0` (`0x50B8B0`) domina la meseta de ~9 fps en headless

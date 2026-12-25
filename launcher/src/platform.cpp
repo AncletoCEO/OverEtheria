@@ -342,6 +342,7 @@ bool spawn_game(const Config &c, std::string &error) {
         c.ntsc ? "--ntsc" : "--pal",
     };
     if (c.widescreen) args.push_back("--widescreen");
+    if (c.hud == "wide") args.push_back("--hud-wide");
 #ifdef _WIN32
     std::wstring cmd;
     for (const auto &a : args) cmd += (cmd.empty() ? L"" : L" ") + quote(a);

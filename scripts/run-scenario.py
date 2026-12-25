@@ -89,6 +89,8 @@ def build_command(args, exe, clone, program, disc):
         cmd += ["--window"]
     if args.get("widescreen"):
         cmd += ["--widescreen"]
+    if args.get("hud_wide"):
+        cmd += ["--hud-wide"]
     if args.get("ntsc"):
         cmd += ["--ntsc"]
     elif args.get("pal"):
@@ -215,6 +217,7 @@ def main(argv=None):
     parser.add_argument("--frame-every", type=int, default=300, help="capture every N frames (default 300)")
     parser.add_argument("--window", action="store_true", help="run with the window (default headless)")
     parser.add_argument("--widescreen", action="store_true", help="pass --widescreen (16:9 mode)")
+    parser.add_argument("--hud-wide", action="store_true", help="pass --hud-wide (extend the 2D layer to the full width)")
     parser.add_argument("--ntsc", action="store_true", help="pass --ntsc (60 Hz)")
     parser.add_argument("--pal", action="store_true", help="pass --pal (50 Hz)")
     parser.add_argument("--patches", help="runtime patch list from pnach.py apply")
@@ -247,6 +250,8 @@ def main(argv=None):
         options["window"] = True
     if raw.widescreen:
         options["widescreen"] = True
+    if raw.hud_wide:
+        options["hud_wide"] = True
     if raw.ntsc:
         options["ntsc"] = True
     if raw.pal:

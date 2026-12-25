@@ -82,12 +82,23 @@ if (-not (Test-Path $python)) { $python = 'python' }
 # This repo creates the 0x100000 window: tell port.sh about it (the runtime clone can
 # live in any folder, so the relative path is not enough).
 $env:PS2_ELF_WINDOW_PATCH = Join-Path $repo 'scripts\patch-elf-window.py'
+$env:PS2_HORPLUS_PATCH = Join-Path $repo 'scripts\patch-horplus.py'
 
 $game_posix = $Game -replace '\\', '/'
 $iso_posix = $Iso -replace '\\', '/'
 $repo_posix = $repo -replace '\\', '/'
 $disc_dir = Join-Path $Data 'game\disc'
 $disc_posix = ($disc_dir -replace '\\', '/')
+
+# The build only supports the three discs registered in check-iso-md5.py: fail fast before compiling.
+Say 'validating the ISO MD5'
+EmitProgress 1 'validating the ISO'
+& $python (Join-Path $repo 'scripts\check-iso-md5.py') $Iso 2>&1 | ForEach-Object {
+    $text = [string]$_
+    Write-Output $text
+    Add-Content -Path $Log -Value $text -Encoding utf8
+}
+if ($LASTEXITCODE -ne 0) { Say 'unsupported ISO (MD5 not recognized); the launcher lists the supported discs'; exit 1 }
 
 EmitProgress 2 'setting up the environment'
 

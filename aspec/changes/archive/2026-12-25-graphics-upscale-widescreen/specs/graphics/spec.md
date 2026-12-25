@@ -1,8 +1,5 @@
 # Spec: graphics
 
-> Capacidad nueva: presentación panorámica sin distorsión, HUD y cinemáticas en su
-> relación original, y escalado interno del GS configurable.
-
 ## ADDED Requirements
 
 ### Requirement: Widescreen Hor+ sin distorsión

@@ -585,6 +585,18 @@ int main(int argc, char **argv) {
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Widescreen), &config.widescreen)) dirty = true;
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::WidescreenHint));
                 ImGui::Spacing();
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::HudMode));
+                if (ImGui::RadioButton(i18n::tr(i18n::Key::Hud43), config.hud == "safe")) {
+                    config.hud = "safe";
+                    dirty = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::RadioButton(i18n::tr(i18n::Key::HudWide), config.hud == "wide")) {
+                    config.hud = "wide";
+                    dirty = true;
+                }
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::HudHint));
+                ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::VideoFormat));
                 if (ImGui::RadioButton("PAL (50 Hz)", !config.ntsc)) {
                     config.ntsc = false;

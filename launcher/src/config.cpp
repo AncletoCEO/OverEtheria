@@ -121,6 +121,10 @@ bool load_config_file(Config &c, const std::string &path) {
         else if (key == "scale") c.scale = std::clamp(std::atoi(value.c_str()), 1, 6);
         else if (key == "fullscreen") c.fullscreen = value == "1" || lower(value) == "true";
         else if (key == "widescreen") c.widescreen = value == "1" || lower(value) == "true";
+        else if (key == "hud") {
+            const std::string v = lower(value);
+            c.hud = v == "wide" || v == "extended" || v == "1" || v == "true" ? "wide" : "safe";
+        }
         else if (key == "video") c.ntsc = lower(value) == "ntsc";
         else if (key.rfind("bind.", 0) == 0) {
             const std::string name = key.substr(5);
@@ -152,6 +156,7 @@ bool save_config_file(const Config &c, const std::string &path) {
     out << "filter = " << c.filter << "\n";
     out << "fullscreen = " << (c.fullscreen ? 1 : 0) << "\n";
     out << "widescreen = " << (c.widescreen ? 1 : 0) << "\n";
+    out << "hud = " << c.hud << "\n";
     out << "video = " << (c.ntsc ? "ntsc" : "pal") << "\n";
     for (const auto &b : c.bindings) out << "bind." << b.name << " = " << join(b.keys) << "\n";
     return true;

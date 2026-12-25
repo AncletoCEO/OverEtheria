@@ -32,6 +32,7 @@ struct Config {
     std::string filter = "cas";  // presentation filter: integer, bilinear or cas
     bool fullscreen = false;
     bool widescreen = false;
+    std::string hud = "safe";  // 2D layer with widescreen: safe (centred 4:3) or wide (full width)
     bool ntsc = false;      // false: PAL (50 Hz), true: NTSC (60 Hz)
     Bindings bindings = default_bindings();
 };

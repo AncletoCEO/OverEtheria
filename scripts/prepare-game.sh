@@ -42,6 +42,15 @@ progress() { echo "[progress] $1 $2"; }
 # This repo creates the 0x100000 window: tell port.sh about it (the runtime clone can
 # live in any folder, so the relative path is not enough).
 export PS2_ELF_WINDOW_PATCH="$repo/scripts/patch-elf-window.py"
+export PS2_HORPLUS_PATCH="$repo/scripts/patch-horplus.py"
+
+python_bin="python3"
+[ -x "$repo/tools/python/python.exe" ] && python_bin="$repo/tools/python/python.exe"
+
+# The build only supports the three discs registered in check-iso-md5.py: fail fast before compiling.
+progress 1 "validating the ISO"
+say "validating the ISO MD5"
+"$python_bin" "$repo/scripts/check-iso-md5.py" "$iso" || { say "unsupported ISO (MD5 not recognized); the launcher lists the supported discs"; exit 1; }
 
 # Exact commit against which patches/ps2-native-recomp-sword.patch was generated.
 recomp_commit="263508314076fda7837b51434222578331047273"
@@ -87,8 +96,7 @@ say "building the game $game_id from $iso"
 (cd "$game" && bash scripts/port.sh "$game_id" "$iso" --native-only)
 progress 60 "game built"
 
-pattern="python3"
-[ -x "$repo/tools/python/python.exe" ] && pattern="$repo/tools/python/python.exe"
+pattern="$python_bin"
 
 # Menu overlays: the pipeline only captures 16 KiB windows; they are registered from OL.BIN.
 overlays="$game/games/$game_id/overlays"

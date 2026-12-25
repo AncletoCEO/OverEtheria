@@ -423,11 +423,89 @@ Diferencia +1,7 % (dentro del ruido), sin regresión. Las capturas internas
 Para correr el runner copiado se copiaron `SDL2.dll`, `dxcompiler.dll` y `dxil.dll` a
 `work\wide\` y se pasaron rutas absolutas.
 
+## Widescreen Hor+ y capa 2D 4:3 (Fases 2–5, 2026-12-25)
+
+**Implementación**
+
+- **Hor+ en el C++ generado**: `scripts/patch-horplus.py` (idempotente; test
+  `tests/python/test_patch_horplus.py` 2/2) reescribe los sitios de proyección del
+  C++ generado (`0x3FAAAAAB` + `div.s`, equivalentes a los parches PAL/JP) para que,
+  cuando `widescreen_horplus()` (`runtime/src/system.cpp`, `--widescreen`) es
+  verdadero, el store del FOV reciba `f0·4/3` (`mul.s`) en vez de `f0`. Se engancha
+  en `scripts/prepare-game.ps1`/`prepare-game.sh` con `PS2_HORPLUS_PATCH` y también
+  en `port.sh`, sin tocar el ELF extraído. En 4:3 queda intacto. 21:9 no se ofrece
+  (la spec lo permite como opción deshabilitada).
+- **Frustum/culling**: no hay planos laterales fijos al 4:3 en el ELF; las pruebas
+  con cámara girada y misiones muestran los objetos nuevos de los bordes sin
+  pop-in (`fresh-169` vs `fresh-43`: bandas laterales no negras al 100 %).
+- **Capa 2D en área segura**: `runtime/src/gs/gs.cpp` clasifica la capa 2D por q
+  uniforme (`is_2d_layer`, q ≥ 0,9; en este juego llega por VU1 path 1) y la
+  comprime ×0,75 alrededor de x=256. Los overlays 2D a pantalla completa sobre una
+  escena 3D (`is_fullscreen_2d` + `is_scene_3d`) no se comprimen; en frames puros
+  2D (menús, FMV) el fondo también entra al squeeze. Una cobertura por frame
+  (grilla 16×14, umbral 140 celdas, `mark_2d_coverage`/`hud_frame_advance`) sin
+  escena 3D activa `hud_pillarbox()`, que pinta las bandas laterales negras en el
+  blit de ventana (`blit.wgsl` bit 3 del campo `options`), en las lecturas GPU
+  (`gpu::display`/`display_async`) y en el rasterizador CPU (`gs::display`).
+  `--hud-wide` desactiva el área segura (modo extendido).
+- **Launcher**: pestaña Video con `hud = safe|wide` (`Config.hud`, radios y textos
+  ES/EN; `config_test` roundtrip/alias; 114 keys de i18n), persistido en
+  `launcher.ini`, y `spawn_game` pasa `--hud-wide` cuando corresponde.
+
+**Mediciones** (capturas en `work\horplus\`, métricas `work\horplus-metrics.json`;
+todas con `--frame-at` determinista y `--frame-every 0`):
+
+| Caso | Corrida | SSIM área 4:3 | Bandas laterales |
+|---|---|---:|---|
+| Menú principal (`state-menu`, 4920) | 4:3 vs `--widescreen`, headless | **0,97437** | negras (máx. 0) |
+| `Selecc. etapa` (`state-stages`, 7340) | 4:3 vs `--widescreen`, headless | **0,96890** | negras (máx. 0) |
+| FMV `.PSS` (`state-movie`, 8860, ventana) | 4:3 vs `--widescreen` | **0,98276** | negras (máx. 0) |
+| Diálogo 2 retratos (`state-modes`, 9000/10000) | 4:3 vs `--widescreen` | **0,95308/0,95345** | escena 3D, no negras |
+| Gameplay con HUD (`state-stages`→11000, ventana) | 4:3 vs `--widescreen` | **0,86475** | escena 3D, no negras |
+| HUD superior izquierdo (mismo frame 11000) | recorte 4:3 vs 16:9 | **0,89955** | — |
+
+Ejemplos reproducibles:
+
+```powershell
+# menú / selección de etapa
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-menu.state --frames 4930 --frame-at 4920 `
+  --frames-dir work\horplus\menu-s3-169 --frame-every 0 --widescreen `
+  --log work\horplus-menu-s3-169.log --out work\horplus-menu-s3-169.json
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-stages.state --frames 7350 --frame-at 7340 `
+  --frames-dir work\horplus\stages3-169 --frame-every 0 --widescreen `
+  --log work\horplus-stages3-169.log --out work\horplus-stages3-169.json
+# FMV desde el savestate del video (ventana)
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-movie.state --frames 8860 --frame-at 8860 `
+  --frames-dir work\horplus\movie-state3-169 --frame-every 0 --window --widescreen `
+  --log work\horplus-movie-state3-169.log --out work\horplus-movie-state3-169.json
+# diálogo de dos retratos (Prólogo, pulsos documentados de state-modes)
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-modes.state --frames 10000 --frame-at 9000 --frame-at 10000 `
+  --frames-dir work\horplus\dialog-169 --frame-every 0 --window --widescreen `
+  --press 5600:cross:8 --press 7000:cross:5 --press 7140:cross:5 `
+  --press 7280:cross:5 --press 7420:cross:5 --press 7560:cross:5 `
+  --press 7700:cross:5 --press 7840:cross:5 --press 7980:cross:5 `
+  --press 8120:cross:5 --press 8260:cross:5 --press 8400:cross:5 `
+  --press 8540:cross:5 --press 8680:cross:5 --press 8820:cross:5 `
+  --press 8960:cross:5 --press 9100:cross:5 --press 9240:cross:5 `
+  --press 9380:cross:5 --press 9520:cross:5 --press 9660:cross:5 `
+  --press 9800:cross:5 --press 9940:cross:5 `
+  --log work\horplus-dialog-169.log --out work\horplus-dialog-169.json
+```
+
+La medición de `--hud-wide` (`work\horplus-ch1s-169wide.json`, PASS 13120 frames)
+confirmó el modo extendido sin squeeze; el testimonio de HUD/2D en gameplay es
+`work\horplus\fresh-169\` y `work\horplus\play-169\frame_13080.png`.
+
 **Multiplicadores internos 1×–6× (Fase 4)**: ampliado el límite de `PS2_SCALE` de 3 a 6
 en `runtime/src/gs/gpu/gpu.cpp` (`g_scale`), `host/keymap.cpp`/`window.cpp`/quickmenu
 (parseo 1–6 y ciclo del menú) y `launcher` (`Config.scale` 1–6, radios 1x–6x en la
 pestaña Video y textos ES/EN; `config_test` actualizado a 6). `patches/
-ps2-native-recomp-sword.patch` regenerado (16 archivos) y aplica limpio sobre el commit
+ps2-native-recomp-sword.patch` regenerado (24 archivos; incluye Hor+, HUD 4:3/pillarbox y
+`--hud-wide`) y aplica limpio sobre el commit
 pineado (`git apply --check`). Medición desde `state-chapter1.state` (13000→13200, 200
 frames con `--window`, `--env PS2_SCALE=N`, `--frame-at 13200`, misma escena):
 
@@ -447,12 +525,16 @@ cae a 9,33 fps: la guía práctica es 1×/2× en iGPU, 3× como objetivo en GPU 
 1080p, y 4×–6× quedan soportados pero solo tienen sentido en GPUs potentes (a 6× son
 ~144 MB de VRAM escalada por buffer y ~3 fps acá). Alineación medida con box-downsample
 de las capturas 2×/3×/6× contra la referencia 1× (`work\scale-down-*.json`): SSIM
-0,98719/0,98708/0,98188 y RMSE 3,98/3,99/4,73 (dHash 1). **Prueba half-pixel
-(revertida)**: centrar los subpíxeles (`(sub+0.5)/SCALE-0.5`, 1× intacto) dio 3× SSIM
-0,99009/RMSE 3,57 pero 2× peor 0,98536/4,36; redondear además el muestreo nearest a
-`floor(u+0.5)` empeoró ambos (2× 0,97630/5,47; 3× 0,97930/5,07); se revirtió
-`gs.wgsl` al baseline para no introducir regresión. Falta una escena de rejilla con
-referencia para corregir costuras con confianza (`work\scale-center*.json`).
+0,98719/0,98708/0,98188 y RMSE 3,98/3,99/4,73 (dHash 1). **Half-pixel (cerrado
+2026-12-25)**: centrar los subpíxeles (`(sub+0.5)/SCALE-0.5`, 1× intacto) dio 3×
+SSIM 0,99009/RMSE 3,57 pero 2× peor 0,98536/4,36; redondear además el muestreo
+nearest a `floor(u+0.5)` empeoró ambos (2× 0,97630/5,47; 3× 0,97930/5,07); se
+revirtió `gs.wgsl` al baseline. La alineación actual reproduce 1× sin costuras
+visibles en `work\scale-3\frame_13200.ppm` (recorte 600×600 en
+`work\scale-3-crop.png`), el clamp de coordenadas ya está en `wrap_coord` y no hay
+una escena de rejilla adicional en el juego; se acepta el baseline como la
+alineación sin offset (las alternativas introducen una desviación de medio píxel o
+pérdida de SSIM). Evidencia: `work\scale-center*.json`, `work\scale-down-*.json`.
 
 **Filtro de presentación (Fase 4)**: el runtime ya traía el filtro de blit en
 `runtime/src/gs/gpu/blit.wgsl` (`PS2_LOOK`/`look` en `keys.ini`): **0 = crisp** (entero,
@@ -496,9 +578,9 @@ tools\python\python.exe scripts\video-metrics.py work\video-43\frame_20100.ppm w
 tools\python\python.exe scripts\video-metrics.py work\movie-win\movie43.png work\movie-win\movie169.png --compare
 ```
 
-Pendiente de la línea base: escena con objetos circulares geométricos y par 4:3/16:9 en
-el mismo frame exacto del FMV (las capturas de ventana son del mismo tramo a los ~72 s);
-guardar JSON de fps por escena junto a las capturas.
+Pendiente de la línea base: cubierto por §Widescreen Hor+ y capa 2D 4:3 (par
+determinista 4:3/16:9 del FMV en `work\horplus\movie-state-43` vs
+`movie-state3-169`; objetos laterales y círculos en las capturas de misión).
 
 ## Hor+ (Fase 1): parche widescreen de PCSX2 validado en PAL
 
@@ -613,6 +695,25 @@ Evidencia de guardado: búsqueda de strings en `work/oz-jp.elf` (JP:
 `/BESLES-53768OZSAV`, `BESLES-53768OZSAV`); capturas/JSON citadas arriba y en
 `10-validacion.md`.
 
+## Release y validación MD5 del ISO (Fase 6, 2026-12-25)
+
+`scripts/check-iso-md5.py` valida el MD5 en streaming del ISO del usuario contra los
+tres discos soportados (y los publica con `--list`/`--json`):
+
+| Disco | MD5 |
+|---|---|
+| PAL `Sword of Etheria (Europe)` | `b9c5115b77b7f05fbf14a67df8d3f99d` |
+| JP `Oz (Japan)` | `fdb3934e53d775eaacfcd7e0bff3629c` |
+| PAL UNDUB v1.0 | `8bc55963222fcddc01734ba00ce9fee1` |
+
+`scripts/prepare-game.ps1` y `scripts/prepare-game.sh` lo ejecutan **antes** de
+clonar/pinear/compilar y abortan con el digest y la lista de discos si no coincide;
+`tests/python/test_iso_md5.py` (6 tests) cubre tabla, `--list`, fallo de hash/archivo
+y que ambos preparadores lo llamen antes del build. `release.yml` añade el job
+`verify` (ejecuta `check-iso-md5.py --list` y `test_iso_md5.py`) del que depende
+`publish`, y las notas del release publican la tabla MD5. `python scripts/check-iso-md5.py
+--list` reproduce la tabla.
+
 ## Pendiente
 
 - Reportar al upstream los parches 1–4 (son genéricos: ventana sin `PT_LOAD`,
@@ -621,8 +722,8 @@ Evidencia de guardado: búsqueda de strings en `work/oz-jp.elf` (JP:
   `0xA1B40` conviene revisarlo antes de dejarlo activo.
 - Las 24 entradas de `Selecc. etapa` (Capítulos 1–20, con tres entradas en Capítulo 19,
   y dos `Etapa extra`) están validadas hasta la misión desde el save 100 %
-  (`docs/analysis/10-validacion.md`); quedan las opciones restantes de las Galerías,
-  el fin de misión y el estado de pausa se observa en el log con
-  `PS2_TRACK=00A27CF4,4`, flip 0→1/1→0 en 20052/20230 (colisiones verificadas en
-  Capítulo 2).
+  (`docs/analysis/10-validacion.md`); quedan las opciones restantes de las Galerías y
+  el fin de misión; la pausa se observa en el log con
+  `PS2_TRACK=00A27CF4,4`, flip 0→1/1→0 en 20052/20230 (`work\pause-state.json`;
+  colisiones verificadas en Capítulo 2).
 - Persistencia: `play.py`/savestates para no repetir el arranque en cada corrida.

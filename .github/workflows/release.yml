@@ -88,9 +88,20 @@ jobs:
           path: dist/*.AppImage
           if-no-files-found: error
 
+  verify:
+    name: pipeline checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate the ISO MD5 table and release scripts
+        run: |
+          python3 scripts/check-iso-md5.py --list
+          python3 -m unittest discover -s tests/python -p "test_iso_md5.py" -v
+
   publish:
     name: GitHub release
-    needs: [windows, linux]
+    needs: [windows, linux, verify]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -108,8 +119,17 @@ jobs:
 
             Este paquete no contiene contenido del juego. Necesitás tu propia copia
             (PAL `SLES_537.68`, undub o japonesa `SLPM_660.33`) y el toolchain para
-            prepararla desde el launcher: el primer arranque pide el ISO, construye el
-            juego en tu equipo y extrae su contenido (después el ISO ya no hace falta).
+            prepararla desde el launcher: el primer arranque pide el ISO, valida su
+            MD5 y construye el juego en tu equipo y extrae su contenido (después el
+            ISO ya no hace falta).
+
+            MD5 de los discos soportados (`python3 scripts/check-iso-md5.py --list`):
+
+            | Disco | MD5 |
+            |---|---|
+            | PAL `Sword of Etheria (Europe)` | `b9c5115b77b7f05fbf14a67df8d3f99d` |
+            | JP `Oz (Japan)` | `fdb3934e53d775eaacfcd7e0bff3629c` |
+            | PAL UNDUB v1.0 | `8bc55963222fcddc01734ba00ce9fee1` |
 
             - Windows: descomprimí el `.zip` y ejecutá `overetheria-launcher.exe`.
             - Linux: `chmod +x` al `.AppImage` y ejecutalo (o `--appimage-extract-and-run`

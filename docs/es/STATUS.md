@@ -13,8 +13,10 @@
 memory card, menú principal, cutscene, entrada al gameplay, Capítulos 1–20 (Capítulo 19
 con tres entradas) y las etapas extra (`Soldados de OZ!`, `Caín`) desde el save 100 %,
 japonés `Oz` (ventana y headless), música y efectos de sonido, más guardado/carga real en
-memory card. Todavía no es jugable de punta a punta: faltan los overlays de las
-misiones restantes, HUD 4:3/pillarbox del FMV, culling lateral y el cierre de misión.
+memory card. El 16:9 usa Hor+ real con el HUD/diálogo 2D en área segura 4:3 (o modo de HUD
+extendido) y FMV/menús con pillarbox negro; el launcher expone el modo de HUD. Todavía no
+es jugable de punta a punta: faltan el cierre de misión, las galerías restantes y los
+overlays de misión sin registrar.
 
 | Métrica | Valor | Evidencia |
 |---|---:|---|
@@ -46,7 +48,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta ambas plataformas.
 | Overlays de misión | parcial | `menu.bin`, `mission01.bin`/`prg_player_0.bin` JP y `mission12.bin` PAL registrados (`fe73c76`, `10-validacion.md`) |
 | Boot y extracción del ISO | funciona | 87 archivos, 4,5 GB; el ISO se puede borrar (`c7e4f0c`) |
 | Modo carpeta (`--disc`) | funciona | `read(lba,count)` desde el archivo que lo contiene (`c7e4f0c`) |
-| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS (`ce4c937`, `c8e70aa`) |
+| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS; 16:9 Hor+ con HUD área segura 4:3 / `--hud-wide`; FMV/menús con pillarbox (`ce4c937`, `c8e70aa`, `10-validacion.md`) |
 | Backend portable de render | pendiente | `docs/roadmap.md` fase 6 |
 | Audio (SPU2) | funciona | música ADMA/efectos; fuga del release corregida, 23 → 1 voces atascadas; `PS2_TRACE_SPU2` + control `REVERB=0` PASS 10000 frames (`09-audio-spu2.md`, `abc243a`) |
 | Input (pad / 26 acciones) | funciona | secuencia de botones medida; `keys.ini` (`5385d82`, `fa17b56`) |
@@ -56,7 +58,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta ambas plataformas.
 | Cinco idiomas (EN/FR/DE/IT/ES) | funciona | texto y acentos renderizados (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | funciona | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
 | Versión japonesa (`Oz`) | funciona | 291 unidades / 3 overlays; ventana y headless hasta menú/prólogo/gameplay con combos; diferencias PAL/JA documentadas (`fe73c76`, `4c19cc0`) |
-| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro; progreso/error exacto; smoke tests CLI (`58834ce`, `ce4c937`, `c8e70aa`) |
+| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide; validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `ce4c937`, `c8e70aa`) |
 
 ## Módulos `MWo`
 
@@ -89,9 +91,14 @@ bytes descubiertos sobre `.text` del ELF).
   entradas) y las dos etapas extra (`Soldados de OZ!`, `Caín`) tienen gameplay medido;
   las 24 entradas de `Selecc. etapa` quedan validadas. Faltan los overlays de las demás
   misiones.
-- **Cámara y fin de misión**: cámara (stick derecho), combate, tick 50/60 Hz y
-  pausa/reanudación medidos en Prólogo y Capítulos 1/3/4; falta el fin de misión y el
+- **Cámara y fin de misión**: cámara (stick derecho), combate, tick 50/60 Hz,
+  pausa/reanudación y estado de pausa en el log (`PS2_TRACK=00A27CF4,4`) medidos en
+  Prólogo/Capítulos; colisiones medidas en Capítulo 2; falta el fin de misión y el
   HUD/etiqueta/finalización JP.
+- **Validación del ISO**: `scripts/check-iso-md5.py` valida el MD5 del ISO del usuario
+  (PAL, JP, UNDUB) antes de que `prepare-game` compile; el job `verify` de
+  `release.yml` ejecuta la tabla y sus 6 tests y las notas del release publican los
+  hashes.
 - **Guardado**: verificados guardado real y recarga desde la card 100% (99 page writes,
   ECC fine, Load Game 36:03); faltan partida nueva/tutorial y guardado JP en card (la
   pantalla de `セーブ` JP quedó sólo con el logo, 0 writes).
