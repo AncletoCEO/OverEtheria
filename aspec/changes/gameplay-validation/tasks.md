@@ -147,7 +147,13 @@ para Fase 1–3.)
       `work\chapter16.json` **PASS** 15700 frames (176,23 s, 47,66 fps); frame 9200
       Cap. 16 + Normal, 9500/10400 Fiel/Galumn, 13100 tarjeta `Capítulo 16 / Venganza y
       redención`, frames 14100/15700 en misión con HUD `TIEMPO 00:00:12→00:00:39`,
-      etiqueta `Misión`, `x 0` y minimapa (`work\chapter16\`, 6 capturas).
+      etiqueta `Misión`, `x 0` y minimapa (`work\chapter16\`, 6 capturas). También
+      **Capítulo 17 (`El ataque de la nada`)**: `down` 7500…9000 (16 presses) + `cross`
+      9200/9500/10300/11100/11900/12200 → `work\chapter17.json` **PASS** 15800 frames
+      (197,08 s, 43,13 fps); frame 9300 Cap. 17 + Normal, 9600/10500 Fiel/Galumn, 13200
+      tarjeta `Capítulo 17 / El ataque de la nada`, frames 14200/15800 en misión con HUD
+      `TIEMPO 00:00:13→00:00:40`, `x 0`, combate activo y minimapa
+      (`work\chapter17\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
