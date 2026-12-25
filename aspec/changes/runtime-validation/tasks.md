@@ -50,9 +50,13 @@
       `spr/interleave` 629/629, `spr/normal` 36/36, `vif/basic` 12/12, `vif/intstall`
       18/18, `vif/mskpath3` 5/5, `vif/stcycl` 510/510, `vif/stmod` 134/134,
       `vif/unpack` 56/56): todas **PASS** (201,2 s). Acumulado: **49 de 55** con
-      resultado, 48 PASS, 1 DIFF conocido, 0 HANG/FAIL (1206 s); quedan 6 suites
-      (`cpu/vu0_macro` integer/transfer, `gs` label/signal, `kernel/ee/interrupt`
-      dmac_order/intc_order) y revisar el DIFF de EFU.
+      resultado, 48 PASS, 1 DIFF conocido, 0 HANG/FAIL (1206 s).
+- [x] Completar las 6 suites restantes: `cpu-vu0_macro-integer` 118/118 (18,9 s),
+      `cpu-vu0_macro-transfer` 36/36 (19,4 s), `gs-label` 4/4 (20,1 s), `gs-signal`
+      4/4 (20,9 s), `kernel-ee-interrupt-dmac_order` 9/9 (19,4 s),
+      `kernel-ee-interrupt-intc_order` 10/10 (20,5 s), todas **PASS** (119,2 s).
+      **55 de 55** suites con resultado: **54 PASS, 1 DIFF conocido** (`vu/lower/efu`),
+      0 HANG/FAIL (1325 s). Pendiente: decidir si corregir los bits basura de EFU.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅

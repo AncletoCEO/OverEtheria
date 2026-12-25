@@ -23,8 +23,8 @@ tools\ninja\ninja.exe -C tools\ps2-native-recomp\build\native-sword `
 | `ps2iopboundstest` | 0 fallos | 1,8 s | `iop bounds: 0 of 48 checks failed` |
 | `ps2discinputtest` | 0 fallos | 0,4 s | `disc input: 0 failed of 32 checks` |
 
-- `ps2autotests`: `--list` da 55 tests, ninguno descargado. La corrida base
-  (`cpu-ee-alu`) está documentada más abajo.
+- `ps2autotests`: `--list` da 55 tests; los 55 están corridos y documentados más abajo
+  (**54 PASS, 1 DIFF conocido**, 0 HANG/FAIL; 1325 s).
 
 Checker de memory card (`test_memcard.py --checker-only`, caso 9), sin juego:
 
@@ -147,13 +147,16 @@ Resultado de la corrida base (2026-12-24):
   `vif/basic` 12/12 (21,3 s), `vif/intstall` 18/18 (22,7 s), `vif/mskpath3` 5/5
   (22,1 s), `vif/stcycl` 510/510 (22,3 s), `vif/stmod` 134/134 (24,2 s),
   `vif/unpack` 56/56 (23,5 s); sin syscalls/warnings/iop_missing.
-- Resultado acumulado de los 49 (`--summary` reconstruido desde los `result.json`):
-  **48 PASS, 1 DIFF (conocido), 0 HANG, 0 FAIL** (1206 s de suma; 49 de 55 tests
-  ejecutados). `cpu-ee_fpu-*`, `cpu-ee_simd-*`, `cpu-ee` branch/lsu/cop0, `dma-*`,
-  `memory-ee-default`, `kernel-ee-thread-*` y `vu-*` se corrieron el 2026-12-24 con el
-  mismo comando (`--jobs 1 --timeout 420`), sin syscalls/warnings/iop_missing; quedan
-  6 tests (`cpu/vu0_macro` integer, transfer; `gs` label, signal;
-  `kernel/ee/interrupt` dmac_order, intc_order).
+- Restantes 6 suites: **6 PASS** (119,2 s): `cpu/vu0_macro/integer` 118/118 (18,9 s),
+  `cpu/vu0_macro/transfer` 36/36 (19,4 s), `gs/label` 4/4 (20,1 s), `gs/signal` 4/4
+  (20,9 s), `kernel/ee/interrupt/dmac_order` 9/9 (19,4 s) y
+  `kernel/ee/interrupt/intc_order` 10/10 (20,5 s); sin
+  syscalls/warnings/iop_missing.
+- Resultado final de los **55/55** (`--summary` reconstruido desde los `result.json`):
+  **54 PASS, 1 DIFF (conocido, `vu/lower/efu`), 0 HANG, 0 FAIL** (1325 s de suma).
+  Todas las suites se corrieron el 2026-12-24 con el mismo comando (`--jobs 1
+  --timeout 420`), sin syscalls/warnings/iop_missing. Único pendiente de la suite:
+  decidir si corregir los bits basura de EFU (13/223 líneas).
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -533,10 +536,8 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
   Galerías; quedan recorrer las galerías, los capítulos 3+, el tick directo y las
   colisiones.
-- Ampliar la corrida de `ps2autotests` (quedan 6: `cpu/vu0_macro` integer/transfer,
-  `gs` label/signal, `kernel/ee/interrupt` dmac_order/intc_order) y registrar la tabla
-  completa; actualmente **49 de 55** con resultado: 48 PASS, 1 DIFF conocido
-  (`vu/lower/efu`), 0 HANG/FAIL. Revisar si el DIFF de EFU (bits basura 13/223 líneas)
-  merece corrección del emulador VU.
+- Revisar si el DIFF conocido de EFU (`vu/lower/efu`, bits basura 13/223 líneas)
+  merece corrección del emulador VU; el resto está completo (**55/55** ejecutados:
+  54 PASS, 1 DIFF conocido, 0 HANG/FAIL; 1325 s).
 - Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
 - Revisar en CI el workflow `runtime.yml` una vez subido.
