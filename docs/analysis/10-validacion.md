@@ -499,6 +499,15 @@ Desde `state-modes.state` (5350) en headless:
   `Capítulo 19 / Canción de destrucción`, y 14400/16000 en la misión con HUD
   `DOROTHY`, `TIEMPO 00:00:12 → 00:00:39`, `x 0` y minimapa
   (`work\chapter19\`, 6 capturas).
+- **Capítulo 19 (`El último deseo`, save 100 %)**: un `down` más (7500…9300, 19
+  presses) selecciona la segunda entrada de Capítulo 19 (sondeo headless
+  `work\chapter19b-probe.json` PASS 9700 frames) y `cross` en
+  9500/9800/10600/11400/12200/12500 atraviesan Normal y personajes
+  (`work\chapter19b.json` **PASS**, 16200 frames, 208,94 s, 42,6 fps, loaded 7300):
+  frame 9600 con `Capítulo 19 / El último deseo` + `Normal`, 9900/10800
+  Fiel/Galumn, 13500 tarjeta `Capítulo 19 / El último deseo`, y 14500/16200 en la
+  misión con HUD `PRAESTIGIATORES`, `TIEMPO 00:00:13 → 00:00:41`, `x 0` y minimapa
+  (`work\chapter19b\`, 6 capturas).
 - **Final de la lista de etapas**: tras los Capítulos 1–18 hay **tres entradas
   `Capítulo 19`** (`Canción de destrucción`, `El último deseo`, `Dorothy`),
   `Capítulo 20 / Viento de luz` y dos `Etapa extra` (`Soldados de OZ!`, `Caín`):
@@ -506,8 +515,7 @@ Desde `state-modes.state` (5350) en headless:
   `work\stage-tail-probe.json` PASS 9800 frames (21 `down` → `Viento de luz`),
   `work\stage-wrap-probe.json` PASS 10100 frames (24 `down` → `Capítulo 1`) y
   `work\stage-total-probe.json` PASS 11000 frames (30 `down` → `Capítulo 7`). Quedan
-  por validar las otras dos entradas de Capítulo 19, el Capítulo 20 y las etapas
-  extra.
+  por validar `Capítulo 19 / Dorothy`, el Capítulo 20 y las etapas extra.
 - `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**.
   Antes fallaba con `missing code at 0x001546C0 (ra 0x0050F7BC)` (frame 6001); un
   `PS2_DUMP=work/ram-aventura.bin` en el halt mostró que en `0x154000` estaba
@@ -864,18 +872,19 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   (`Objetivo confirmado`), 12 (`Amigo perdido`), 13
   (`Ilusiones que se desmoronan`), 14 (`Laberinto`), 15 (`Fin de la corriente oscura`),
   16 (`Venganza y redención`), 17 (`El ataque de la nada`), 18 (`Las ofrendas de los
-  puros`) y 19 (`Canción de destrucción`) hasta la misión (`state-chapter1.state`,
+  puros`) y 19 (`Canción de destrucción`, `El último deseo`) hasta la misión
+  (`state-chapter1.state`,
   `state-chapter2.state`, `work\chapter3d.json`, `work\chapter4.json`,
   `work\chapter5.json`, `work\chapter6.json`, `work\chapter7.json`, `work\chapter8.json`,
   `work\chapter9.json`, `work\chapter10.json`, `work\chapter11.json`,
   `work\chapter12.json`, `work\chapter13.json`, `work\chapter14.json`,
   `work\chapter15.json`, `work\chapter16.json`, `work\chapter17.json`,
-  `work\chapter18.json`, `work\chapter19.json`), Aventura de
+  `work\chapter18.json`, `work\chapter19.json`, `work\chapter19b.json`), Aventura de
   secuaces tras registrar `mission12`
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
-  Galerías; quedan recorrer las galerías restantes, las otras dos entradas del Capítulo
-  19 (`El último deseo`, `Dorothy`), el Capítulo 20 (`Viento de luz`), las etapas extra
-  (`Soldados de OZ!`, `Caín`) y las colisiones.
+  Galerías; quedan recorrer las galerías restantes, la tercera entrada del Capítulo 19
+  (`Dorothy`), el Capítulo 20 (`Viento de luz`), las etapas extra (`Soldados de OZ!`,
+  `Caín`) y las colisiones.
 - EFU (`vu/lower/efu`, 13/223 líneas): **aceptado como DIFF conocido** en
   `KNOWN_DIFF`; son bits bajos de aproximaciones ERCPR/ERLENG/ERSQRT/ESIN y no se
   persiguen (ver §Autotests); el resto completo (**55/55** ejecutados: 54 PASS,

@@ -170,6 +170,13 @@ para Fase 1–3.)
       `work\stage-tail-probe.json` (21 `down` → `Viento de luz`),
       `work\stage-wrap-probe.json` (24 `down` → `Capítulo 1`) y
       `work\stage-total-probe.json` (30 `down` → `Capítulo 7`), todos PASS.
+      También **Capítulo 19 (`El último deseo`)**: `down` 7500…9300 (19 presses) +
+      `cross` 9500/9800/10600/11400/12200/12500 → `work\chapter19b.json` **PASS** 16200
+      frames (208,94 s, 42,6 fps); frame 9600 Cap. 19 (`El último deseo`) + Normal,
+      9900/10800 Fiel/Galumn, 13500 tarjeta `Capítulo 19 / El último deseo`, frames
+      14500/16200 en misión con HUD `PRAESTIGIATORES`, `TIEMPO 00:00:13→00:00:41`,
+      `x 0` y minimapa (`work\chapter19b\`, 6 capturas). Quedan `Capítulo 19 /
+      Dorothy`, Capítulo 20 y las etapas extra.
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
