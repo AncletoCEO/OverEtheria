@@ -49,17 +49,33 @@ evidencia. ✅
 - [x] Detección de `SLES_537.68` (PAL y undub) y `SLPM_660.33` (Japón) con game id
       `sword`/`oz`.
 - [x] Ventana `0x100000` para el ELF japonés reutilizando un `PT_LOAD` vacío.
-- [ ] Registro del overlay del menú japonés (mismo método que PAL: extraer `menu.bin`
-      de `OL.BIN`, sembrar el rango de texto).
-- [ ] Probar el guardado real después del tutorial (gate manual).
+- [x] Registro del overlay del menú japonés (mismo método que PAL: extraer `menu.bin`
+      de `OL.BIN`, sembrar el rango de texto). Hecho con `register-overlay.py work/oz-ol.bin
+      menu.bin tools/ps2-native-recomp/games/oz/overlays` (`00100000_E0A97327.bin`) y
+      ampliado con `mission01.bin` (`00154000_CD9FC54C.bin`) y `prg_player_0.bin`
+      (`00100000_27F9F503.bin`); `entries.txt` 147.503 entradas, `eerecomp` 291
+      unidades/3 overlays; boot headless (`work\oz-headless-flow.json`) y gameplay
+      headless (`work\oz-headless-play.json`, 10400→10800) **PASS** sin `ee-live`.
+- [ ] Probar el guardado real después del tutorial (gate manual). Hecho guardado real
+      desde el save 100 % en Modo Bonific.→Guardar y recarga (`3e96fc1`, `d9f14b1`);
+      falta partida nueva/tutorial y guardado JP en card.
 
 **Gate**: jugar sin el ISO con la versión PAL. ✅
 
 ## Fase 4 — Pendiente para la próxima versión
 
-- [ ] Progreso de la preparación línea a línea (hoy se lee el registro).
-- [ ] File browser propio para Linux sin `zenity`.
-- [ ] Empaquetado portable (`data/` junto al ejecutable) y notas de release.
+- [x] Progreso de la preparación línea a línea (hoy se lee el registro). Implementado
+      en `launcher-polish` Fase 3: `read_progress()` por frame, barra/texto y
+      `tail(..., 200)`; `--last-progress work\sample-prep.log` → `100 ready to play`
+      (exit 0); `prepare-game.ps1`/`.sh` emiten `[progress]` en vivo; ver
+      `10-validacion.md` §Paquete del launcher / Fase 3.
+- [x] File browser propio para Linux sin `zenity`. Implementado en `58834ce`: modal
+      ImGui `picker_list` (directorios + `*.iso`); Windows conserva `GetOpenFileNameW`;
+      `platform.cpp::pick_file()` ya no usa `zenity`; compilado en Windows y WSL.
+- [x] Empaquetado portable (`data/` junto al ejecutable) y notas de release. Hecho con
+      `scripts/package-windows.ps1`/`package-linux.sh` (zip/AppImage), `data/` portable
+      junto al exe y notas de release; smoke en carpeta limpia y AppImage verificados
+      (`10-validacion.md` §Paquete del launcher).
 
 ## Cierre (2026-11-03)
 

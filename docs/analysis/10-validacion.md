@@ -442,8 +442,9 @@ tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memc
   **PASS**): al frame 20350 vuelve al combate con HUD.
 - Reloj: `TIEMPO` pasa de `00:01:52` (19900) a `00:01:57` (20350): 450 frames a 50 Hz
   = 9 s emulados, de los cuales ~150 frames estuvieron en pausa (~3 s); el avance de 5 s
-  es coherente con el tick de 50 Hz y el reloj congelado durante la pausa. (Falta una
-  medición directa del tick y las colisiones.)
+  es coherente con el tick de 50 Hz y el reloj congelado durante la pausa. La medición
+  directa del tick está en `docs/analysis/07-runtime-nativo.md` (50/60 Hz, 981.402 vs
+  983.040 ciclos); colisiones y estado de pausa en el log siguen pendientes.
 
 ### Métricas de audio (`wavcheck.py`)
 

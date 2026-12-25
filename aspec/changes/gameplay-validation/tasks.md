@@ -53,7 +53,13 @@ para Fase 1–3.)
       Avance: pausa y reanudación verificadas en `state-play.state` (start en 20050 →
       menú PAUSA; cross en 20200 → vuelve al combate; HUD 1:52→1:57 en 450 frames con
       ~150 en pausa, coherente con 50 Hz); faltan colisiones y el estado en el log
-      (`work/pause-test.json`, `work/pause-resume.json`, `10-validacion.md`).
+      (`work/pause-test.json`, `work/pause-resume.json`, `10-validacion.md`). Intentos
+      de colisión en Capítulo 1 desde `state-chapter1.state` manteniendo `ly=255`:
+      500/900/1450 frames (`work\collision-test.json` PASS 13500 frames 31,19 fps;
+      `collision-test2.json` PASS 14000 38,38 fps; `collision-test3.json` PASS 14500
+      40,47 fps, capturas 14000–14500 en `work\collision-test3\`) — el personaje cruza
+      la plaza y rota la cámara sin un choque inequívoco contra muro; la tarea sigue
+      abierta.
 - [x] Medir el tick del juego (frames/segundo emulados y fps reales) y compararlo con
       50/60 Hz; documentar el método. Desde `state-chapter1.state` (13000), 600 frames
       con `--window` + `--pal` vs `--ntsc` y capturas 13050/13600: HUD `00:00:38` →
