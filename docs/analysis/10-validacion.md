@@ -264,6 +264,20 @@ python tools/ps2-native-recomp/scripts/replay.py C:\repos\etheria\work\gameplay-
 Resultado: `[replay] same to the end: frames 19900 to 21200, 87 checkpoints all equal` →
 **RESULT: same to the end** (exit 0). Queda habilitado el gate de regresión por replay.
 
+### Input de combate, movimiento y cámara en Capítulo 1 (PAL)
+
+Desde `state-chapter1.state` (frame 13000) con `--window` y `--memcard
+work\memcard-100.ps2`: `square` en 13060/13120/13180, `lx 255` en 13300 (60 frames),
+`lx 0` en 13440 (60 frames), `rx 255` en 13600 (60 frames), 13800 frames totales
+(`work\chapter1-input.json` **PASS**, 22,42 s, 35,68 fps, 6 capturas):
+
+- `work\chapter1-input\frame_13200.ppm`: pose/ataque tras el combo
+  (13050→13200: SSIM 0,45045, RMSE 30,84, dHash 28, aHash 24).
+- `frame_13380.ppm`: personaje desplazado por `lx`
+  (13200→13380: SSIM 0,35167, RMSE 34,95, dHash 31, aHash 24).
+- `frame_13700.ppm`: cámara girada y ataque con efecto púrpura
+  (13550→13700: SSIM 0,10365, RMSE 37,29, dHash 26, aHash 32).
+
 ### Menú de modos y selección de etapa (save 100 %)
 
 Desde `state-modes.state` (5350) en headless:

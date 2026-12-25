@@ -42,11 +42,13 @@ para Fase 1–3.)
 
 ## Fase 1 — Combatir y moverse
 
-- [ ] Probar cuadrado (combo), cámara (stick derecho) y movimiento (stick izquierdo) en la
-      misión inicial, con capturas deterministas de cada estado. Avance: verificado en el
-      combate del Prólogo desde `state-play.state` (frames 20000–21150,
-      `work/input-test`): cuadrado ataca, `lx` mueve y `rx`/`ry` giran la cámara; falta
-      repetirlo en la misión inicial/tutorial.
+- [x] Probar cuadrado (combo), cámara (stick derecho) y movimiento (stick izquierdo) en la
+      misión inicial, con capturas deterministas de cada estado. Verificado en el combate
+      del Prólogo desde `state-play.state` (frames 20000–21150, `work/input-test`) y en
+      la misión PAL del Capítulo 1 desde `state-chapter1.state` (13000→13800; `square`
+      13060/13120/13180, `lx 255` 13300, `lx 0` 13440, `rx 255` 13600): **PASS** 13800
+      frames, 22,42 s, 35,68 fps; frames 13200/13380/13700 (`work\chapter1-input\`)
+      con SSIM 0,45045/0,35167/0,10365 frente al frame previo.
 - [ ] Verificar colisiones y pausa (start), y el cambio de estado observable en el log.
       Avance: pausa y reanudación verificadas en `state-play.state` (start en 20050 →
       menú PAUSA; cross en 20200 → vuelve al combate; HUD 1:52→1:57 en 450 frames con
