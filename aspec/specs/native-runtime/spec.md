@@ -62,14 +62,13 @@ estáticos.
 
 ### Requirement: Traducción en runtime
 
-El sistema SHALL traducir y compilar el código y los programas VU1 que descubre
-mientras el juego corre, sin detenerlo cuando falte una dirección.
+El runtime SHALL mantener la traducción en vivo (`[ee-live]`/`[vu-live]`) en escritorio
+pero SHALL poder ejecutarse sin compilador en runtime cuando el target no lo tenga.
 
-#### Scenario: Ventana descubierta en juego
+#### Scenario: Ejecución sin compilador
 
-- **WHEN** el juego ejecuta una ventana de código que el build no tradujo
-- **THEN** el runtime la traduce en vivo, la enlaza y sigue, y deja la imagen y las
-  entradas en el directorio del juego para el siguiente build
+- **WHEN** se corre con la traducción en vivo desactivada y el paquete AOT completo
+- **THEN** el recorrido menú → cutscene → misión no emite `missing code`
 
 ### Requirement: Menú visible
 
@@ -101,11 +100,10 @@ nuevo solo implemente esos backends.
 
 ### Requirement: Contenido del juego fuera del repo
 
-El sistema SHALL obtener el ISO y la BIOS del usuario en runtime o build, y SHALL
-rechazar releases o commits que incluyan contenido del juego.
+El sistema SHALL mantener fuera de git y de los artefactos públicos el ISO, ELF, `.BIN`,
+`.PSS`, memory cards, `.psu`, savestates, capturas, WAV y código generado.
 
-#### Scenario: Release sin assets
+#### Scenario: Revisión previa al commit
 
-- **WHEN** se genera un release
-- **THEN** el artefacto no contiene ISO, ELF, `.BIN`, `.PSS` ni assets, y el build
-  valida el MD5 del ISO provisto por el usuario
+- **WHEN** se ejecuta `git status --short` tras correr el harness
+- **THEN** no aparecen archivos de contenido del juego ni derivados
