@@ -100,8 +100,14 @@ desde el save 100 %), con evidencia automatizada/determinista.
       corromper las entradas existentes (`mcformat.py check` antes/después). Antes y
       después del guardado sobre la copia: `RESULT: fine`, 2 directorios, 14 archivos,
       157 clusters (sin entradas perdidas).
-- [ ] Automatizar la parte de runtime con `scripts/test_memcard.py` (casos de flush y
-      tarjeta dañada) y documentar los casos manuales restantes.
+- [x] Automatizar la parte de runtime con `scripts/test_memcard.py` (casos de flush y
+      tarjeta dañada) y documentar los casos manuales restantes. `test_memcard.py
+      --game sword` completo (casos 1–9, con ventana/Ctrl+Break/crash y checker)
+      → **RESULT: all passed**: escritura al frame limit/halt, cambio de una sola página,
+      tmp bloqueado deja la card intacta, timer de 50 frames, cierre de ventana,
+      Ctrl+Break, crash deja `card.crash.ps2`, ECC/FAT 8/8. Manuales restantes
+      documentados en `10-validacion.md`: guardado real en Modo Bonific. y recarga en
+      `Load Game` (ya hechos) y guardado desde partida nueva/tutorial (pendiente).
 
 **Gate**: partida guardada y recargada desde el título, tanto nueva como derivada del save
 100 %, con la tarjeta verificada por ECC/FS.

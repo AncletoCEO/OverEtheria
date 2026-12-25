@@ -36,6 +36,16 @@ Pasan **8/8**: tarjeta formateada vacía, directorio raíz de dos clusters, byte
 (ECC), cadena FAT en bucle, cadena hacia un cluster libre, cadena de raíz corta, dos
 archivos compartiendo cluster y cadena fuera de la tarjeta.
 
+Suite completa de runtime (`test_memcard.py --game sword`, casos 1–9, incluye los de
+ventana/Ctrl+Break/crash): **RESULT: all passed** (2026-12-24). Casos 1–5: la card se
+escribe al terminar por `--frames`/halt (no por el timer de 50 frames), se cambia sólo
+la página del marcador conservando el resto, si no se puede crear el `.tmp` la card
+queda intacta y el timer normal escribe antes del fin; caso 6 cierre de ventana y caso
+7 Ctrl+Break escriben la card; caso 8 el crash deja la card normal y escribe la nueva
+en `card.crash.ps2`; caso 9 ECC/FAT 8/8. Casos manuales restantes: el guardado real
+desde Modo Bonific. y su recarga con `Load Game` (documentados arriba) y el guardado
+desde una partida nueva/tutorial (pendiente).
+
 ## Tests nuevos del repo (Fase 2)
 
 `patches/ps2-native-recomp-sword.patch` crece con el estado actual: 10 archivos,
