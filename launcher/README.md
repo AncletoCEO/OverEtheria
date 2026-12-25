@@ -74,5 +74,6 @@ data/prepare.log      salida de la preparación
 
 Primera versión: ISO + preparación + video + controles + tarjeta + lanzar. El
 guardado del juego está en verificación; el idioma se elige en el primer arranque del
-juego (el launcher no lo fuerza). Falta pulir: diálogo de carpeta propio en Linux sin
-`zenity`, y mostrar el progreso de la preparación línea a línea.
+juego (el launcher no lo fuerza). El selector de ISO en Linux es propio (ImGui, sin
+`zenity`) y el progreso de preparación se refresca por frame; faltan pruebas de UI y
+del flujo de instalación limpia.

@@ -458,19 +458,7 @@ std::string pick_file() {
     if (!GetOpenFileNameW(&ofn)) return {};
     return narrow(name);
 #else
-    const std::string title = i18n::tr(i18n::Key::PickIsoTitle);
-    const std::string cmd = "zenity --file-selection --title='" + title + "' --file-filter='*.iso' 2>/dev/null";
-    FILE *p = popen(cmd.c_str(), "r");
-    if (!p) return {};
-    char buf[4096] = {};
-    if (!fgets(buf, sizeof buf, p)) {
-        pclose(p);
-        return {};
-    }
-    pclose(p);
-    std::string out(buf);
-    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
-    return out;
+    return {};
 #endif
 }
 

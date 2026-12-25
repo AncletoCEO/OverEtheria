@@ -659,6 +659,14 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   work\sample-prep.log` → `100 ready to play` (exit 0); `i18n_test.exe` →
   `i18n catalog ok (105 keys)` (exit 0). La prueba visual de una preparación fallida
   desde la GUI queda pendiente (el flujo CLI ya imprimía las últimas 40 líneas).
+- **Selector de ISO propio en Linux (Fase 3)**: `launcher/src/main.cpp` abre un modal
+  ImGui (`picker_list`): muestra el directorio actual, `..`, subdirectorios y archivos
+  `*.iso`; navega con clic y selecciona el ISO en `config.iso`, con botón Cancel. En
+  Windows se mantiene `GetOpenFileNameW`; `platform.cpp::pick_file()` no usa `zenity`
+  (ramo no-Windows devuelve vacío). Compilado en Windows (`work\launcher-build`) y en
+  Linux/WSL (`/home/linux/oe-build2`): `overetheria-launcher --version` →
+  `OverEtheria launcher 0.1.11-test`, `i18n_test` → `i18n catalog ok (105 keys)`.
+  La interacción visual del modal queda pendiente de prueba manual.
 
 ## Pendiente
 

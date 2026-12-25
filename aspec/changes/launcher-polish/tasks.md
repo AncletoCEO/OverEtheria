@@ -56,7 +56,12 @@ máquina limpia; los smoke tests de CLI pasan.
       no vacía, trunc 240) y la agrega a `PrepareFailedFmt` al fallar la preparación;
       launcher recompilado (`work\launcher-build`, llama a `overetheria-launcher.exe`) e
       `i18n_test` `105 keys` OK. Falta la prueba visual de fallo en GUI.
-- [ ] Selector de archivos propio en Linux (sin `zenity`).
+- [x] Selector de archivos propio en Linux (sin `zenity`): modal ImGui en
+      `launcher/src/main.cpp` (`picker_list`: directorio actual, `..`, subdirectorios y
+      `*.iso`, Cancel); Windows conserva `GetOpenFileNameW`; eliminado el `zenity` de
+      `platform.cpp`. Compilado en Windows y Linux/WSL (launcher `0.1.11-test`,
+      `i18n_test 105 keys`); falta prueba visual manual del modal. Ver
+      `10-validacion.md`.
 - [ ] Añadir strings nuevos al catálogo i18n (ES/EN) conforme los agregan los otros
       changes (p. ej. pestaña Video de `graphics-upscale-widescreen`) y mantener el test de
       completitud (`ctest` en `launcher.yml`).

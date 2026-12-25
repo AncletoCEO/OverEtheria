@@ -102,6 +102,46 @@ std::string last_error_line(const std::string &path) {
     return chosen;
 }
 
+#if !defined(_WIN32)
+struct PickerEntry {
+    std::string name;
+    bool is_dir;
+};
+
+void picker_list(const std::string &dir, std::vector<PickerEntry> &entries, std::string &error) {
+    entries.clear();
+    error.clear();
+    std::error_code ec;
+    const fs::path base(dir);
+    if (!fs::is_directory(base, ec)) {
+        error = dir;
+        return;
+    }
+    fs::directory_iterator it(base, fs::directory_options::skip_permission_denied, ec), end;
+    if (ec) {
+        error = ec.message();
+        return;
+    }
+    for (; it != end; it.increment(ec)) {
+        if (ec) break;
+        std::error_code entry_error;
+        const bool is_dir = it->is_directory(entry_error);
+        const std::string name = it->path().filename().string();
+        if (!is_dir) {
+            std::string ext = it->path().extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (ext != ".iso") continue;
+        }
+        entries.push_back(PickerEntry{name, is_dir});
+    }
+    std::sort(entries.begin(), entries.end(), [](const PickerEntry &a, const PickerEntry &b) {
+        if (a.is_dir != b.is_dir) return a.is_dir > b.is_dir;
+        return a.name < b.name;
+    });
+}
+#endif
+
 std::pair<std::size_t, std::uint64_t> dir_stats(const std::string &dir) {
     std::size_t files = 0;
     std::uint64_t bytes = 0;
@@ -333,6 +373,12 @@ int main(int argc, char **argv) {
     std::string prepare_log = (fs::path(oe::data_dir()) / "prepare.log").string();
     std::string prepare_message;
     bool preparing = demo_progress;
+#if !defined(_WIN32)
+    bool picker_open = false;
+    std::string picker_dir;
+    std::string picker_error;
+    std::vector<PickerEntry> picker_entries;
+#endif
 
     bool running = false;
     std::string play_error;
@@ -433,8 +479,17 @@ int main(int argc, char **argv) {
                 ImGui::SetNextItemWidth(-1);
                 if (ImGui::InputText("##iso", iso_buffer, sizeof iso_buffer)) config.iso = iso_buffer;
                 if (ImGui::Button(i18n::tr(i18n::Key::ChooseIso))) {
+#ifdef _WIN32
                     const std::string picked = oe::pick_file();
                     if (!picked.empty()) config.iso = picked;
+#else
+                    picker_open = true;
+                    std::error_code start_error;
+                    fs::path start = config.iso.empty() ? fs::current_path(start_error) : fs::path(config.iso).parent_path();
+                    if (!fs::is_directory(start, start_error)) start = fs::current_path(start_error);
+                    picker_dir = start.string();
+                    picker_list(picker_dir, picker_entries, picker_error);
+#endif
                 }
                 ImGui::SameLine();
                 if (ImGui::Button(i18n::tr(i18n::Key::Check))) {
@@ -640,6 +695,41 @@ int main(int argc, char **argv) {
             ImGui::TextDisabled("%s", i18n::tr(i18n::Key::GameOpenHint));
         }
         ImGui::End();
+
+#if !defined(_WIN32)
+        const char *picker_title = i18n::tr(i18n::Key::PickIsoTitle);
+        if (picker_open) {
+            ImGui::OpenPopup(picker_title);
+            picker_open = false;
+        }
+        if (ImGui::BeginPopupModal(picker_title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextUnformatted(picker_dir.c_str());
+            ImGui::Separator();
+            ImGui::BeginChild("##picker", ImVec2(520, 340), true);
+            if (ImGui::Selectable("..")) {
+                const fs::path parent = fs::path(picker_dir).parent_path();
+                if (!parent.empty()) {
+                    picker_dir = parent.string();
+                    picker_list(picker_dir, picker_entries, picker_error);
+                }
+            }
+            for (const PickerEntry &entry : picker_entries) {
+                const std::string label = entry.is_dir ? entry.name + "/" : entry.name;
+                if (!ImGui::Selectable(label.c_str())) continue;
+                if (entry.is_dir) {
+                    picker_dir = (fs::path(picker_dir) / entry.name).string();
+                    picker_list(picker_dir, picker_entries, picker_error);
+                } else {
+                    config.iso = (fs::path(picker_dir) / entry.name).string();
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+            ImGui::EndChild();
+            if (!picker_error.empty()) ImGui::TextDisabled("%s", picker_error.c_str());
+            if (ImGui::Button(i18n::tr(i18n::Key::Cancel))) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+#endif
 
         if (dirty) {
             if (oe::save_config(config)) dirty = false;
