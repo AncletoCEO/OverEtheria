@@ -10,9 +10,10 @@
 ## Summary
 
 **The game boots and runs natively** on `ps2-native-recomp`: video menu, memory card
-dialog, main menu, cutscene, gameplay entry, music and sound effects. It is not yet
-playable end to end: the 25 missions still need registering, and camera and end of mission
-need polishing.
+dialog, main menu, cutscene, gameplay entry, Chapters 1–4 from the 100% save, Japanese
+`Oz` (windowed and headless), music and sound effects, plus a real memory-card save and
+reload. It is not yet playable end to end: the remaining mission overlays, 4:3 HUD/FMV
+pillarbox, lateral culling and the end-of-mission flow are still pending.
 
 | Metric | Value | Evidence |
 |---|---:|---|
@@ -41,20 +42,20 @@ CI: `.github/workflows/release.yml` builds and packages both platforms.
 | `MWo3` header | working | `menu.bin` loaded verbatim; executable text only (`5385d82`) |
 | Prologues as seeds | working | every `addiu sp,sp,-N` seeded as an entry (`5385d82`) |
 | Live translation | working | 480 s without `missing code`, 36–50 fps (`docs/analysis/07-runtime-nativo.md`) |
-| Mission overlays | pending | only `menu.bin` registered |
+| Mission overlays | partial | `menu.bin`, `mission01.bin`/`prg_player_0.bin` JP and `mission12.bin` PAL registered (`fe73c76`, `10-validacion.md`) |
 | ISO boot and extraction | working | 87 files, 4.5 GB; the ISO can be deleted (`c7e4f0c`) |
 | Folder mode (`--disc`) | working | `read(lba,count)` from the file that contains it (`c7e4f0c`) |
-| Video and presentation | working | 3D scene, portraits and dialogue (`5385d82`) |
+| Video and presentation | working | 3D scene, portraits/dialogue; internal resolution 1×–6×, filters integer/bilinear/CAS (`ce4c937`, `c8e70aa`) |
 | Portable render backend | pending | `docs/roadmap.md` phase 6 |
-| Audio (SPU2) | working | ADMA music and effects; release leak fixed, 23 → 1 stuck voices (`docs/analysis/09-audio-spu2.md`) |
+| Audio (SPU2) | working | ADMA music/effects; release leak fixed, 23 → 1 stuck voices; `PS2_TRACE_SPU2` + `REVERB=0` control PASS 10000 frames (`09-audio-spu2.md`, `abc243a`) |
 | Input (pad / 26 actions) | working | measured button sequence; `keys.ini` (`5385d82`, `fa17b56`) |
-| Memory card | working | 8 MB card; the game offers `Load Game` (`5385d82`) |
+| Memory card | working | 8 MB card; `Load Game` + real save/reload on the 100% card (`3e96fc1`, `d9f14b1`) |
 | Savestates | working | `--load-state` resumes in gameplay (`1d5ea75`) |
-| Post-tutorial save | pending | the game does not save until the tutorial ends |
+| Post-tutorial save | partial | Modo Bonific.→Guardar wrote 99 pages/9 erases, ECC fine; `Load Game` shows NO.01 36:03; new-game/tutorial and JP save pending |
 | Five languages (EN/FR/DE/IT/ES) | working | text and accents rendered (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | working | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
-| Japanese version (`Oz`) | working | builds (223 units) and shows the «OZ» attract at 60 fps (`5f7efe4`) |
-| Launcher | working | prepares and launches from the ISO (`fa17b56`) |
+| Japanese version (`Oz`) | working | 291 units / 3 overlays; window and headless menu/prologue/gameplay with combos; PAL/JA differences documented (`fe73c76`, `4c19cc0`) |
+| Launcher | working | prepares/launches from ISO; Linux ISO picker; Video tab 1×–6× + filter; progress/exact error; CLI smoke tests (`58834ce`, `ce4c937`, `c8e70aa`) |
 
 ## MWo modules
 
@@ -83,13 +84,21 @@ bytes discovered over the ELF `.text`).
 
 ## Gaps and known issues
 
-- **Missions**: only the start of a mission is playable; `mission01` is the only flow with
-  measured gameplay. The other 24 are not registered at runtime.
-- **End of mission and camera**: not measured (`docs/roadmap.md` phase 4).
-- **Saving**: the card is detected and `Load Game` shows up, but the manual gate of saving
-  and reloading after the tutorial is missing.
-- **Vita port**: blocked by the live compiler (`<dlfcn.h>`/`<spawn.h>`) and by overlays
-  that are not precompiled; see `aspec/changes/vita-native-port/proposal.md`.
+- **Missions**: Prologue, Aventura de secuaces, Chapters 1–4 and JP `mission01` have
+  measured gameplay; the remaining mission overlays/Chapters 5+ are pending.
+- **End of mission and camera**: camera (right stick), combat, tick 50/60 Hz and
+  pause/resume are measured in Prologue and Chapters 1/3/4; end-of-mission and JP
+  HUD/mission label/completion are pending.
+- **Saving**: real save/reload from the 100% card is verified (99 page writes, ECC fine,
+  Load Game 36:03); new-game/tutorial save and JP card save are still pending (JP save
+  screen showed only the logo, 0 writes).
+- **Japanese**: windowed and headless boot/menu/prologue/gameplay work without
+  `ee-live`/`missing code`; JP save screen and PAL/JA differences are recorded in
+  `07-runtime-nativo.md` (`4c19cc0`).
+- **Known DIFF**: `vu/lower/efu` (13/223 lines, last bits of EFU approximations) is
+  accepted in `KNOWN_DIFF`; 54 PASS, 1 DIFF, 0 HANG/FAIL across 55 autotests.
+- **Port to Vita**: blocked by the live compiler (`<dlfcn.h>`/`<spawn.h>`) and by
+  overlays not precompiled; see `aspec/changes/vita-native-port/proposal.md`.
 - **`main` at 61.69%**: reference-discovery debt, not lost code.
 
 ## Reproduction

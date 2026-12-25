@@ -56,7 +56,9 @@
       4/4 (20,9 s), `kernel-ee-interrupt-dmac_order` 9/9 (19,4 s),
       `kernel-ee-interrupt-intc_order` 10/10 (20,5 s), todas **PASS** (119,2 s).
       **55 de 55** suites con resultado: **54 PASS, 1 DIFF conocido** (`vu/lower/efu`),
-      0 HANG/FAIL (1325 s). Pendiente: decidir si corregir los bits basura de EFU.
+      0 HANG/FAIL (1325 s). Decidido (2026-12-25): se acepta el DIFF en `KNOWN_DIFF`; las
+      13/223 líneas difieren solo en bits bajos de ERCPR/ERLENG/ERSQRT/ESIN y replicar la
+      LUT/aproximación VU no aporta efecto observable; ver `10-validacion.md`.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅

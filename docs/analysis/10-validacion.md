@@ -165,8 +165,12 @@ Resultado de la corrida base (2026-12-24):
 - Resultado final de los **55/55** (`--summary` reconstruido desde los `result.json`):
   **54 PASS, 1 DIFF (conocido, `vu/lower/efu`), 0 HANG, 0 FAIL** (1325 s de suma).
   Todas las suites se corrieron el 2026-12-24 con el mismo comando (`--jobs 1
-  --timeout 420`), sin syscalls/warnings/iop_missing. Único pendiente de la suite:
-  decidir si corregir los bits basura de EFU (13/223 líneas).
+  --timeout 420`), sin syscalls/warnings/iop_missing. **Decisión (2026-12-25)**:
+  se acepta el DIFF de EFU como conocido (`KNOWN_DIFF`), no se corrigen los últimos
+  bits. Las 13 líneas difieren en los bits bajos de ERCPR/ERLENG/ERSQRT/ESIN
+  (p. ej. `a03c98eb`→`ea`, `3e594cb0`→`af`); el resto 54 suites pasan y 0 HANG/FAIL.
+  Replicar esos últimos bits exigiría calcar la LUT/aproximación de hardware del VU sin
+  efecto observable en el juego; si aparece un patrón que afecte gameplay se revisa.
 
 ## Save al 100 % e importador (Fase 1)
 
@@ -735,9 +739,10 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   `work\chapter4.json`), Aventura de secuaces tras registrar `mission12`
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
   Galerías; quedan recorrer las galerías restantes, los capítulos 5+ y las colisiones.
-- Revisar si el DIFF conocido de EFU (`vu/lower/efu`, bits basura 13/223 líneas)
-  merece corrección del emulador VU; el resto está completo (**55/55** ejecutados:
-  54 PASS, 1 DIFF conocido, 0 HANG/FAIL; 1325 s).
+- EFU (`vu/lower/efu`, 13/223 líneas): **aceptado como DIFF conocido** en
+  `KNOWN_DIFF`; son bits bajos de aproximaciones ERCPR/ERLENG/ERSQRT/ESIN y no se
+  persiguen (ver §Autotests); el resto completo (**55/55** ejecutados: 54 PASS,
+  1 DIFF conocido, 0 HANG/FAIL; 1325 s).
 - Sincronizar/archivar el spec `runtime-testing` y el resto de changes abiertos cuando
   sus gates cierren.
 - Revisar en CI el workflow `runtime.yml` una vez subido.

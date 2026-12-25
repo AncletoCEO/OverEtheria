@@ -41,9 +41,10 @@
             },
             {
               "name": "Overlays de misión (25 módulos MWo)",
-              "status": "pending",
-              "evidence": "docs/analysis/07-runtime-nativo.md §Pendiente",
-              "note": "sólo menu.bin está registrado; el resto se repite con ventana + entradas por módulo"
+              "status": "partial",
+              "evidence": "commit fe73c76; docs/analysis/07-runtime-nativo.md",
+              "measured": "PAL: menu.bin y mission12.bin (Aventura de secuaces); JP: menu.bin, mission01.bin y prg_player_0.bin (291 unidades, 3 overlays); boot y gameplay JP headless PASS sin ee-live",
+              "note": "se registran con scripts/register-overlay.py + eerecomp; faltan las demás misiones y sus overlays"
             }
           ]
         },
@@ -83,8 +84,8 @@
             {
               "name": "Escala y pantalla completa",
               "status": "working",
-              "evidence": "commit fa17b56",
-              "measured": "escala interna 1x/2x/3x, pantalla completa, 16:9 y PAL/NTSC desde el launcher"
+              "evidence": "commits ce4c937, c8e70aa",
+              "measured": "escala interna 1x–6x (capturas 512×447→3072×2682; fps 23,58→3,06 en UHD 620), filtro entero/bilineal/CAS (PS2_LOOK 0/2/5), pantalla completa, 16:9 y PAL/NTSC desde el launcher"
             },
             {
               "name": "Backends portables (render)",
@@ -100,8 +101,8 @@
             {
               "name": "SPU2 (música y efectos)",
               "status": "working",
-              "evidence": "docs/analysis/09-audio-spu2.md",
-              "measured": "música ADMA y efectos; fuga del release corregida (23 → 1 voces atascadas, issue #16)",
+              "evidence": "docs/analysis/09-audio-spu2.md; commit abc243a",
+              "measured": "música ADMA y efectos; fuga del release corregida (23 → 1 voces atascadas, issue #16); trace PS2_TRACE_SPU2 y control PS2_SPU2_REVERB=0 PASS 10000 frames (WAV 77,50 s)",
               "note": "runtime/src/iop/spu2.cpp: 24 voces por core, ADPCM, ADSR, ADMA y reverb"
             }
           ]
@@ -141,9 +142,10 @@
             },
             {
               "name": "Guardado post-tutorial",
-              "status": "pending",
-              "evidence": "docs/analysis/07-runtime-nativo.md §Memory card",
-              "note": "el juego no permite guardar hasta terminar el tutorial; falta el gate manual de guardar y recargar"
+              "status": "partial",
+              "evidence": "commits 3e96fc1, d9f14b1; docs/analysis/10-validacion.md",
+              "measured": "guardado real en Modo Bonific.→Guardar sobre copia de card 100% (99 page writes, 9 erases, ECC fine) y recarga desde Load Game (NO.01 36:03)",
+              "note": "faltan guardado desde partida nueva/tutorial y guardado JP en card"
             }
           ]
         },
@@ -165,9 +167,9 @@
             {
               "name": "Versión japonesa (Oz, SLPM_660.33)",
               "status": "working",
-              "evidence": "commit 5f7efe4",
-              "measured": "compila (223 unidades) y llega al attract «OZ» a 60 fps",
-              "note": "necesita --memcard o la pantalla queda negra"
+              "evidence": "commits fe73c76, 4c19cc0",
+              "measured": "291 unidades/3 overlays (menu, mission01, prg_player_0); ventana y headless hasta menú/Prólogo/gameplay con combos; diferencias PAL/JA documentadas",
+              "note": "necesita --memcard o la pantalla queda negra; headless PASS sin ee-live; quedan HUD/etiqueta y fin de misión JP"
             }
           ]
         },
@@ -177,8 +179,9 @@
             {
               "name": "Launcher de escritorio",
               "status": "working",
-              "evidence": "commit fa17b56",
-              "measured": "prepara y lanza el juego desde el ISO sin editar archivos a mano"
+              "evidence": "commits 58834ce, ce4c937, c8e70aa",
+              "measured": "prepara y lanza desde el ISO; selector ISO propio en Linux; pestaña Video con resolución 1x–6x, filtro entero/bilineal/CAS y PAL/NTSC",
+              "note": "progreso línea a línea y error exacto en la UI; falta prueba visual manual de picker/reinicio"
             },
             {
               "name": "Progreso de preparación",
@@ -251,19 +254,23 @@
             {
               "name": "Inicio de misión",
               "status": "partial",
-              "evidence": "commit 1d5ea75",
-              "measured": "escena 3D de combate con tutorial Tap ⬜ for combo attack, ~48 fps"
+              "evidence": "commits 31364a9, 8666919, df214af, c3233a1",
+              "measured": "Prólogo, Aventura de secuaces y Capítulos 1–4 desde save 100% con HUD, combate y cámara; tick 50/60 Hz medido",
+              "note": "faltan misiones 5+, HUD 4:3 y fin de misión"
             },
             {
               "name": "Combate completo",
-              "status": "pending",
-              "evidence": "docs/roadmap.md fase 4",
-              "note": "cámara y colisiones; resolver el timing del tick (~9/s vs 60 fps)"
+              "status": "partial",
+              "evidence": "docs/analysis/10-validacion.md; commit a373544",
+              "measured": "cuadrado/movimiento/cámara/combos y pausa-reanudación en Prólogo y Capítulos 1/3/4; test_memcard 1–9 PASS",
+              "note": "faltan colisiones verificables, estado de pausa en el log, galerías restantes y misiones 5+"
             },
             {
               "name": "Cámara y fin de misión",
-              "status": "pending",
-              "evidence": "docs/analysis/07-runtime-nativo.md §Pendiente"
+              "status": "partial",
+              "evidence": "docs/analysis/10-validacion.md; commit 31364a9",
+              "measured": "cámara con stick derecho y pausa/reanudación verificadas en Prólogo y Capítulos 1/3/4",
+              "note": "fin de misión sin medir; HUD/etiqueta y finalización JP pendientes"
             }
           ]
         }
@@ -292,7 +299,7 @@
     }
   ],
   "missions": [
-    { "name": "mission01", "status": "partial", "evidence": "decomp/symbols/mission01.csv; inicio de misión jugable (commit 1d5ea75)", "measured": "escena de combate ~48 fps" },
+    { "name": "mission01", "status": "partial", "evidence": "decomp/symbols/mission01.csv; overlay JP registrado (commit fe73c76); Capítulo 1 PAL en docs/analysis/10-validacion.md", "measured": "JP mission01 overlay y gameplay headless 10400→10800 PASS; Capítulo 1 PAL con HUD/combate/cámara" },
     { "name": "mission02", "status": "pending", "evidence": "decomp/symbols/mission02.csv; overlay no registrado en runtime" },
     { "name": "mission03", "status": "pending", "evidence": "decomp/symbols/mission03.csv; overlay no registrado en runtime" },
     { "name": "mission04", "status": "pending", "evidence": "decomp/symbols/mission04.csv; overlay no registrado en runtime" },
@@ -303,7 +310,7 @@
     { "name": "mission09", "status": "pending", "evidence": "decomp/symbols/mission09.csv; overlay no registrado en runtime" },
     { "name": "mission10", "status": "pending", "evidence": "decomp/symbols/mission10.csv; overlay no registrado en runtime" },
     { "name": "mission11", "status": "pending", "evidence": "decomp/symbols/mission11.csv; overlay no registrado en runtime" },
-    { "name": "mission12", "status": "pending", "evidence": "decomp/symbols/mission12.csv; overlay no registrado en runtime" },
+    { "name": "mission12", "status": "partial", "evidence": "decomp/symbols/mission12.csv; overlay PAL registrado para Aventura de secuaces (docs/analysis/10-validacion.md)", "measured": "Aventura de secuaces PASS 7000 frames; state-aventura.state" },
     { "name": "mission13", "status": "pending", "evidence": "no existe en OL.BIN (excepción declarada en el diseño)" },
     { "name": "mission14", "status": "pending", "evidence": "no existe en OL.BIN (excepción declarada en el diseño)" },
     { "name": "mission15", "status": "pending", "evidence": "decomp/symbols/mission15.csv; overlay no registrado en runtime" },

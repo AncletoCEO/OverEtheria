@@ -10,9 +10,10 @@
 ## Resumen
 
 **El juego arranca y corre en nativo** sobre `ps2-native-recomp`: menú de vídeo, diálogo de
-memory card, menú principal, cutscene, entrada al gameplay, música y efectos de sonido.
-Todavía no es jugable de punta a punta: falta registrar las 25 misiones y pulir cámara y
-fin de misión.
+memory card, menú principal, cutscene, entrada al gameplay, Capítulos 1–4 desde el save
+100 %, japonés `Oz` (ventana y headless), música y efectos de sonido, más guardado/carga
+real en memory card. Todavía no es jugable de punta a punta: faltan los overlays de las
+misiones restantes, HUD 4:3/pillarbox del FMV, culling lateral y el cierre de misión.
 
 | Métrica | Valor | Evidencia |
 |---|---:|---|
@@ -41,20 +42,20 @@ CI: `.github/workflows/release.yml` construye y empaqueta ambas plataformas.
 | Cabecera `MWo3` | funciona | `menu.bin` cargado verbatim; sólo texto ejecutable (`5385d82`) |
 | Prólogos como semillas | funciona | cada `addiu sp,sp,-N` sembrado como entrada (`5385d82`) |
 | Traducción en vivo | funciona | 480 s sin `missing code`, 36–50 fps (`docs/analysis/07-runtime-nativo.md`) |
-| Overlays de misión | pendiente | sólo `menu.bin` registrado |
+| Overlays de misión | parcial | `menu.bin`, `mission01.bin`/`prg_player_0.bin` JP y `mission12.bin` PAL registrados (`fe73c76`, `10-validacion.md`) |
 | Boot y extracción del ISO | funciona | 87 archivos, 4,5 GB; el ISO se puede borrar (`c7e4f0c`) |
 | Modo carpeta (`--disc`) | funciona | `read(lba,count)` desde el archivo que lo contiene (`c7e4f0c`) |
-| Vídeo y presentación | funciona | escena 3D, retratos y diálogo (`5385d82`) |
+| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS (`ce4c937`, `c8e70aa`) |
 | Backend portable de render | pendiente | `docs/roadmap.md` fase 6 |
-| Audio (SPU2) | funciona | música ADMA y efectos; fuga del release corregida, 23 → 1 voces atascadas (`docs/analysis/09-audio-spu2.md`) |
+| Audio (SPU2) | funciona | música ADMA/efectos; fuga del release corregida, 23 → 1 voces atascadas; `PS2_TRACE_SPU2` + control `REVERB=0` PASS 10000 frames (`09-audio-spu2.md`, `abc243a`) |
 | Input (pad / 26 acciones) | funciona | secuencia de botones medida; `keys.ini` (`5385d82`, `fa17b56`) |
-| Memory card | funciona | tarjeta de 8 MB; el juego ofrece `Load Game` (`5385d82`) |
+| Memory card | funciona | tarjeta de 8 MB; `Load Game` + guardado/carga real sobre la card 100% (`3e96fc1`, `d9f14b1`) |
 | Savestates | funciona | `--load-state` retoma en gameplay (`1d5ea75`) |
-| Guardado post-tutorial | pendiente | el juego no guarda hasta terminar el tutorial |
+| Guardado post-tutorial | parcial | Modo Bonific.→Guardar: 99 páginas/9 borrados, ECC fine; `Load Game` muestra NO.01 36:03; faltan partida nueva/tutorial y JP |
 | Cinco idiomas (EN/FR/DE/IT/ES) | funciona | texto y acentos renderizados (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | funciona | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
-| Versión japonesa (`Oz`) | funciona | compila (223 unidades) y attract «OZ» a 60 fps (`5f7efe4`) |
-| Launcher | funciona | prepara y lanza desde el ISO (`fa17b56`) |
+| Versión japonesa (`Oz`) | funciona | 291 unidades / 3 overlays; ventana y headless hasta menú/prólogo/gameplay con combos; diferencias PAL/JA documentadas (`fe73c76`, `4c19cc0`) |
+| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro; progreso/error exacto; smoke tests CLI (`58834ce`, `ce4c937`, `c8e70aa`) |
 
 ## Módulos `MWo`
 
@@ -83,11 +84,18 @@ bytes descubiertos sobre `.text` del ELF).
 
 ## Huecos y problemas conocidos
 
-- **Misiones**: sólo el inicio de misión es jugable; `mission01` es el único flujo con
-  gameplay medido. Las 24 restantes no están registradas en runtime.
-- **Fin de misión y cámara**: sin medir (`docs/roadmap.md` fase 4).
-- **Guardado**: la tarjeta se detecta y `Load Game` aparece, pero falta el gate manual de
-  guardar y recargar después del tutorial.
+- **Misiones**: Prólogo, Aventura de secuaces, Capítulos 1–4 y `mission01` JP tienen
+  gameplay medido; faltan los overlays de las demás misiones y los Capítulos 5+.
+- **Cámara y fin de misión**: cámara (stick derecho), combate, tick 50/60 Hz y
+  pausa/reanudación medidos en Prólogo y Capítulos 1/3/4; falta el fin de misión y el
+  HUD/etiqueta/finalización JP.
+- **Guardado**: verificados guardado real y recarga desde la card 100% (99 page writes,
+  ECC fine, Load Game 36:03); faltan partida nueva/tutorial y guardado JP en card (la
+  pantalla de `セーブ` JP quedó sólo con el logo, 0 writes).
+- **Japonés**: boot/menú/prólogo/gameplay funcionan con ventana y headless sin `ee-live`
+  ni `missing code`; las diferencias PAL/JA están en `07-runtime-nativo.md`.
+- **DIFF conocido**: `vu/lower/efu` (13/223 líneas, últimos bits de aproximaciones EFU)
+  queda aceptado en `KNOWN_DIFF`; 54 PASS, 1 DIFF, 0 HANG/FAIL en 55 autotests.
 - **Port a Vita**: bloqueado por el compilador en vivo (`<dlfcn.h>`/`<spawn.h>`) y por
   overlays sin precompilar; ver `aspec/changes/vita-native-port/proposal.md`.
 - **`main` a 61,69 %**: deuda de descubrimiento por referencias, no código perdido.

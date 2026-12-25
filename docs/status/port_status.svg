@@ -3,9 +3,9 @@
 <rect width="960" height="460" fill="#0d1117"/>
 <text class="t" x="16" y="26">Runtime y subsistemas PS2</text>
 <text class="s" x="16" y="44">Sword of Etheria — overlays MWo, boot, video, audio, input, persistencia, idiomas</text>
-<g class="cell"><rect x="16" y="58" width="232.0" height="223.75" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Ejecutable y overlays MWo — pending · 4✓ 0▲ 1○ · Ventana de código 0x100000: working (commit 5385d82); Cabecera MWo3 en runtime: working (commit 5385d82); Prólogos como semillas: working (commit 5385d82); Traducción en vivo ([ee-live]/[vu-live]): working (docs/analysis/07-runtime-nativo.md); Overlays de misión (25 módulos MWo): pending (docs/analysis/07-runtime-nativo.md §Pendiente)</title>
+<g class="cell"><rect x="16" y="58" width="232.0" height="223.75" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Ejecutable y overlays MWo — partial · 4✓ 1▲ 0○ · Ventana de código 0x100000: working (commit 5385d82); Cabecera MWo3 en runtime: working (commit 5385d82); Prólogos como semillas: working (commit 5385d82); Traducción en vivo ([ee-live]/[vu-live]): working (docs/analysis/07-runtime-nativo.md); Overlays de misión (25 módulos MWo): partial (commit fe73c76; docs/analysis/07-runtime-nativo.md)</title>
 <text class="c" x="21" y="73">Ejecutable y overlays MWo</text>
-<text class="s" x="21" y="87">pendiente · 5</text>
+<text class="s" x="21" y="87">parcial · 5</text>
 </g>
 <g class="cell"><rect x="16" y="281.75" width="232.0" height="134.25" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Boot y arranque — working · 3✓ 0▲ 0○ · Arranque nativo del juego: working (commit 5385d82); Verificación y extracción del ISO: working (commit c7e4f0c); Modo carpeta (--disc &lt;carpeta&gt;): working (commit c7e4f0c)</title>
 <text class="c" x="21" y="296.75">Boot y arranque</text>
@@ -19,23 +19,23 @@
 <text class="c" x="253.0" y="252.0">Flujo del juego</text>
 <text class="s" x="253.0" y="266.0">funciona · 3</text>
 </g>
-<g class="cell"><rect x="422.0" y="58" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Gameplay — pending · 0✓ 1▲ 2○ · Inicio de misión: partial (commit 1d5ea75); Combate completo: pending (docs/roadmap.md fase 4); Cámara y fin de misión: pending (docs/analysis/07-runtime-nativo.md §Pendiente)</title>
+<g class="cell"><rect x="422.0" y="58" width="174.0" height="179.0" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Gameplay — partial · 0✓ 3▲ 0○ · Inicio de misión: partial (commits 31364a9, 8666919, df214af, c3233a1); Combate completo: partial (docs/analysis/10-validacion.md; commit a373544); Cámara y fin de misión: partial (docs/analysis/10-validacion.md; commit 31364a9)</title>
 <text class="c" x="427.0" y="73">Gameplay</text>
-<text class="s" x="427.0" y="87">pendiente · 3</text>
+<text class="s" x="427.0" y="87">parcial · 3</text>
 </g>
-<g class="cell"><rect x="422.0" y="237.0" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Idiomas y región — working · 3✓ 0▲ 0○ · Cinco idiomas (EN/FR/DE/IT/ES): working (commit 5385d82); NTSC 60 Hz / PAL 50 Hz: working (commit 5385d82); Versión japonesa (Oz, SLPM_660.33): working (commit 5f7efe4)</title>
+<g class="cell"><rect x="422.0" y="237.0" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Idiomas y región — working · 3✓ 0▲ 0○ · Cinco idiomas (EN/FR/DE/IT/ES): working (commit 5385d82); NTSC 60 Hz / PAL 50 Hz: working (commit 5385d82); Versión japonesa (Oz, SLPM_660.33): working (commits fe73c76, 4c19cc0)</title>
 <text class="c" x="427.0" y="252.0">Idiomas y región</text>
 <text class="s" x="427.0" y="266.0">funciona · 3</text>
 </g>
-<g class="cell"><rect x="596.0" y="58" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Launcher — working · 3✓ 0▲ 0○ · Launcher de escritorio: working (commit fa17b56); Progreso de preparación: working (commit beb2abb); CLI para CI: working (commit fa17b56)</title>
+<g class="cell"><rect x="596.0" y="58" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Launcher — working · 3✓ 0▲ 0○ · Launcher de escritorio: working (commits 58834ce, ce4c937, c8e70aa); Progreso de preparación: working (commit beb2abb); CLI para CI: working (commit fa17b56)</title>
 <text class="c" x="601.0" y="73">Launcher</text>
 <text class="s" x="601.0" y="87">funciona · 3</text>
 </g>
-<g class="cell"><rect x="770.0" y="58" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Persistencia — pending · 2✓ 0▲ 1○ · Memory card emulada: working (commit 5385d82); Savestates (--save-state/--load-state): working (commit 1d5ea75); Guardado post-tutorial: pending (docs/analysis/07-runtime-nativo.md §Memory card)</title>
+<g class="cell"><rect x="770.0" y="58" width="174.0" height="179.0" fill="#d9a521" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Persistencia — partial · 2✓ 1▲ 0○ · Memory card emulada: working (commit 5385d82); Savestates (--save-state/--load-state): working (commit 1d5ea75); Guardado post-tutorial: partial (commits 3e96fc1, d9f14b1; docs/analysis/10-validacion.md)</title>
 <text class="c" x="775.0" y="73">Persistencia</text>
-<text class="s" x="775.0" y="87">pendiente · 3</text>
+<text class="s" x="775.0" y="87">parcial · 3</text>
 </g>
-<g class="cell"><rect x="596.0" y="237.0" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Vídeo y presentación — pending · 2✓ 0▲ 1○ · GS/VIF1/VU1 y presentación: working (commit 5385d82); Escala y pantalla completa: working (commit fa17b56); Backends portables (render): pending (docs/roadmap.md fase 6)</title>
+<g class="cell"><rect x="596.0" y="237.0" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Vídeo y presentación — pending · 2✓ 0▲ 1○ · GS/VIF1/VU1 y presentación: working (commit 5385d82); Escala y pantalla completa: working (commits ce4c937, c8e70aa); Backends portables (render): pending (docs/roadmap.md fase 6)</title>
 <text class="c" x="601.0" y="252.0">Vídeo y presentación</text>
 <text class="s" x="601.0" y="266.0">pendiente · 3</text>
 </g>
@@ -43,7 +43,7 @@
 <text class="c" x="775.0" y="252.0">Input y controles</text>
 <text class="s" x="775.0" y="266.0">funciona · 2</text>
 </g>
-<g class="cell"><rect x="770.0" y="356.33" width="174.0" height="59.67" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Audio — working · 1✓ 0▲ 0○ · SPU2 (música y efectos): working (docs/analysis/09-audio-spu2.md)</title>
+<g class="cell"><rect x="770.0" y="356.33" width="174.0" height="59.67" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Audio — working · 1✓ 0▲ 0○ · SPU2 (música y efectos): working (docs/analysis/09-audio-spu2.md; commit abc243a)</title>
 <text class="c" x="775.0" y="371.33">Audio</text>
 <text class="s" x="775.0" y="385.33">funciona · 1</text>
 </g>
