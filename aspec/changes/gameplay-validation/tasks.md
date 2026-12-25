@@ -79,7 +79,12 @@ para Fase 1–3.)
       7500/7600/7700 + `cross` 7900/8200/9000/9800/10600/10900 →
       `work\chapter4.json` **PASS** 14500 frames (150,95 s, 47,70 fps); frame 8000 con
       Cap. 4 + `Normal`, frames 13000/14500 en misión (`TIEMPO 00:00:15→00:00:40`,
-      `x 0`, contador 12).
+      `x 0`, contador 12). También **Capítulo 5 (`Oraciones olvidadas`)**: `down`
+      7500/7600/7700/7800 + `cross` 8000/8300/9100/9900/10700/11000 →
+      `work\chapter5.json` **PASS** 14600 frames (157,14 s, 46,46 fps); frame 8100
+      Cap. 5 + Normal, 8400/9300 Fiel/Galumn, 12000 tarjeta `Capítulo 5 / Oraciones
+      olvidadas`, frames 13000/14600 en misión con HUD `TIEMPO 00:00:13→00:00:40`,
+      `x 0`, objetivo `8 Niño(s)` y minimapa (`work\chapter5\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
