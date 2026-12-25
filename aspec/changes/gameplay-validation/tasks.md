@@ -125,6 +125,12 @@ para Fase 1–3.)
       (168,21 s, 47,56 fps); frame 8800 Cap. 12 + Normal, 9100/10000 Fiel/Galumn, 12700
       tarjeta `Capítulo 12 / Amigo perdido`, frames 13700/15300 en misión con HUD
       `TIEMPO 00:00:13→00:00:40`, `x 0` y minimapa (`work\chapter12\`, 6 capturas).
+      También **Capítulo 13 (`Ilusiones que se desmoronan`)**: `down` 7500…8600
+      (12 presses) + `cross` 8800/9100/9900/10700/11500/11800 →
+      `work\chapter13.json` **PASS** 15400 frames (171,84 s, 47,14 fps); frame 8900
+      Cap. 13 + Normal, 9200/10100 Fiel/Galumn, 12800 tarjeta `Capítulo 13 / Ilusiones
+      que se desmoronan`, frames 13800/15400 en misión con HUD
+      `TIEMPO 00:00:13→00:00:40`, `x 0` y minimapa (`work\chapter13\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
