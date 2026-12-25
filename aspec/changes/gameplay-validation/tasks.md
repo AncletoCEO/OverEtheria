@@ -62,8 +62,13 @@ para Fase 1–3.)
       reales 34,95 (PAL, 17,17 s) y 34,48 (NTSC, 17,40 s). Fórmula
       `frame_cycles()=kEeClock/(pal?50:60)`; evidencia `work\tick-pal.*`/`tick-ntsc.*`
       y `10-validacion.md`.
-- [ ] Repetir el recorrido con el savestate de misión y con el save 100 % en al menos una
-      misión tardía.
+- [x] Repetir el recorrido con el savestate de misión y con el save 100 % en al menos una
+      misión tardía. Hecho en Capítulo 1 desde `state-chapter1.state` y en **Capítulo 3
+      (`Tierra sagrada`)** desde `state-stages.state` + save 100 %: `work\chapter3.json`
+      **PASS** 13500 frames (118,4 s, 52,36 fps; frames 8000/9000/13000 con selección de
+      Cap. 3 y personajes) y `work\chapter3d.json` **PASS** 14200 frames (139,9 s,
+      49,32 fps) entra a la misión (frame 12000 HUD `TIEMPO 00:00:00`; frame 14200
+      `00:00:37`, `x 30`, `+10` tras `square`/`lx`/`rx`; SSIM 0,66397→0,42553).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
