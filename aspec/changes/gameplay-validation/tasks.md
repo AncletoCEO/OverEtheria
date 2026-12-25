@@ -119,7 +119,12 @@ para Fase 1–3.)
       (172,53 s, 45,79 fps); frame 8700 Cap. 11 + Normal, 9000/9900 Fiel/Galumn, 12600
       tarjeta `Capítulo 11 / Objetivo confirmado`, frames 13600/15200 en misión con HUD
       `TIEMPO 00:00:14→00:00:40`, `x 0`, objetivo `31 unid. Vidas` y minimapa
-      (`work\chapter11\`, 6 capturas).
+      (`work\chapter11\`, 6 capturas). También **Capítulo 12 (`Amigo perdido`)**:
+      `down` 7500/7600/7700/7800/7900/8000/8100/8200/8300/8400/8500 + `cross`
+      8700/9000/9800/10600/11400/11700 → `work\chapter12.json` **PASS** 15300 frames
+      (168,21 s, 47,56 fps); frame 8800 Cap. 12 + Normal, 9100/10000 Fiel/Galumn, 12700
+      tarjeta `Capítulo 12 / Amigo perdido`, frames 13700/15300 en misión con HUD
+      `TIEMPO 00:00:13→00:00:40`, `x 0` y minimapa (`work\chapter12\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
