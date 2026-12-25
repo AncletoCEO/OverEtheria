@@ -341,6 +341,12 @@ Desde `state-modes.state` (5350) en headless:
   12800/12900/13000, `lx 255` 13100 y `rx 255` 13300; comparaciones de frames en
   `work\chapter3d\`: 12800→13600 SSIM 0,66397/RMSE 32,01, 13600→14200
   SSIM 0,42553/RMSE 41,37.
+- **Capítulo 4 (`El líder de los Enviados`, save 100 %)**: `down` en 7500/7600/7700
+  selecciona Cap. 4; `cross` en 7900 abre `Sel. niv.` con `Normal` y 8200/9000/9800/
+  10600/10900 atraviesan la selección de personaje hasta la misión
+  (`work\chapter4.json` **PASS**, 14500 frames, 150,95 s, 47,70 fps, loaded 7300):
+  frame 8000 con Capítulo 4 + `Normal`; frames 13000/14500 en la misión con HUD,
+  `TIEMPO 00:00:15 → 00:00:40`, `x 0` y contador 12 (`work\chapter4\`, 6 capturas).
 - `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**.
   Antes fallaba con `missing code at 0x001546C0 (ra 0x0050F7BC)` (frame 6001); un
   `PS2_DUMP=work/ram-aventura.bin` en el halt mostró que en `0x154000` estaba
@@ -596,11 +602,11 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   single-thread (~f7450–8100): el supuesto cuelgue era timeout corto, no deadlock
   (8150 frames en PASS con timeout 140 s; ver §Hallazgo).
 - Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
-  probado Capítulos 1, 2 y 3 (`Tierra sagrada`) hasta la misión
-  (`state-chapter1.state`, `state-chapter2.state`, `work\chapter3d.json`), Aventura de
-  secuaces tras registrar `mission12` (`state-aventura.state`), Aventura de Dorothy
-  (traducción en vivo de `0x15B090`) y Galerías; quedan recorrer las galerías
-  restantes, los capítulos 4+ y las colisiones.
+  probado Capítulos 1, 2, 3 (`Tierra sagrada`) y 4 (`El líder de los Enviados`) hasta
+  la misión (`state-chapter1.state`, `state-chapter2.state`, `work\chapter3d.json`,
+  `work\chapter4.json`), Aventura de secuaces tras registrar `mission12`
+  (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
+  Galerías; quedan recorrer las galerías restantes, los capítulos 5+ y las colisiones.
 - Revisar si el DIFF conocido de EFU (`vu/lower/efu`, bits basura 13/223 líneas)
   merece corrección del emulador VU; el resto está completo (**55/55** ejecutados:
   54 PASS, 1 DIFF conocido, 0 HANG/FAIL; 1325 s).

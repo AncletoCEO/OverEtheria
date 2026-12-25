@@ -68,7 +68,12 @@ para Fase 1–3.)
       **PASS** 13500 frames (118,4 s, 52,36 fps; frames 8000/9000/13000 con selección de
       Cap. 3 y personajes) y `work\chapter3d.json` **PASS** 14200 frames (139,9 s,
       49,32 fps) entra a la misión (frame 12000 HUD `TIEMPO 00:00:00`; frame 14200
-      `00:00:37`, `x 30`, `+10` tras `square`/`lx`/`rx`; SSIM 0,66397→0,42553).
+      `00:00:37`, `x 30`, `+10` tras `square`/`lx`/`rx`; SSIM 0,66397→0,42553). También
+      **Capítulo 4 (`El líder de los Enviados`)** desde `state-stages.state`: `down`
+      7500/7600/7700 + `cross` 7900/8200/9000/9800/10600/10900 →
+      `work\chapter4.json` **PASS** 14500 frames (150,95 s, 47,70 fps); frame 8000 con
+      Cap. 4 + `Normal`, frames 13000/14500 en misión (`TIEMPO 00:00:15→00:00:40`,
+      `x 0`, contador 12).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
