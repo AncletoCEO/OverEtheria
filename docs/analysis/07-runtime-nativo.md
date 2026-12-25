@@ -374,6 +374,21 @@ de 64 bits, SSIM global sobre grilla de 128×128 y RMSE):
 Los frames headless de la misma escena son **idénticos píxel a píxel** con/sin
 `--widescreen`; la diferencia visible está sólo en la ventana presentada.
 
+**A/B de fps controlado 4:3 vs 16:9 (Fase 2)**: mismo `work\wide\ps2run-wide.exe` +
+`work\wide\patched\SLES_537.68`, `state-chapter1.state` (13000→13600, 600 frames),
+`--axis 13050:rx:200:550` (misma cámara), `--window`, card 100 %:
+
+| Run | Resultado | Tiempo | fps |
+|---|---|---:|---:|
+| 4:3 (`work\fps-43.json`) | PASS, 2 capturas | 17,68 s | 33,94 |
+| 16:9 (`--widescreen`, `work\fps-169.json`) | PASS, 2 capturas | 17,38 s | 34,52 |
+
+Diferencia +1,7 % (dentro del ruido), sin regresión. Las capturas internas
+`frame_13200.ppm`/`frame_13600.ppm` son **idénticas byte a byte** en ambos modos
+(512×447, SHA-256 `8a253f3ca9cea3a3…`): `--widescreen` sólo afecta la presentación.
+Para correr el runner copiado se copiaron `SDL2.dll`, `dxcompiler.dll` y `dxil.dll` a
+`work\wide\` y se pasaron rutas absolutas.
+
 **FMV `.PSS` (Galería de videos)**
 
 Desde `state-modes` → Galerías → `Galería de videos` (frame 7700: lista `Películas` con

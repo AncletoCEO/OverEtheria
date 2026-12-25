@@ -77,7 +77,13 @@ ambas. Extras para Fase 2: captura real PAL en ventana 16:9 y fps controlados.
 - [ ] Ampliar los planos laterales de culling.
 - [ ] Verificar proporciones 1:1 de la geometría y ausencia de pop-in en los bordes con
       la misma cámara/savestate y métrica de proporción en 4:3 vs 16:9.
-- [ ] Medir fps 4:3 vs 16:9 y descartar regresión.
+- [x] Medir fps 4:3 vs 16:9 y descartar regresión. A/B controlado con el mismo
+      `work\wide\ps2run-wide.exe` + `work\wide\patched\SLES_537.68`,
+      `state-chapter1.state` (13000→13600, 600 frames), `--axis 13050:rx:200:550`,
+      `--window`: 4:3 `PASS` 17,68 s **33,94 fps**; 16:9 `PASS` 17,38 s **34,52 fps**
+      (+1,7 %, sin regresión; `work\fps-43.json`, `work\fps-169.json`). Capturas internas
+      `frame_13200/13600.ppm` idénticas byte a byte (`SHA-256 8a253f3c…`) porque
+      `--widescreen` sólo cambia presentación. Ver `07-runtime-nativo.md`.
 
 **Gate**: capturas 4:3 vs 16:9 con la misma cámara y objetos circulares sin deformar;
 sin pop-in en los bordes; fps sin caída significativa.
