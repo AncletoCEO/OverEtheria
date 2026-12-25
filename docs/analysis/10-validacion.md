@@ -557,6 +557,27 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   montaje) y `--version` sigue siendo `0.1.11-test`. Scripts de prueba en
   `work/check-appimage*.sh` (ignorados).
 
+**Paquete, notas de release y `[progress]` en vivo (`launcher-polish` Fase 2)**
+
+- El zip local `work/dist/OverEtheria-0.1.0-windows-x86_64.zip` incluye `README.md`,
+  `LAUNCHER.md` y `LICENSE` (además del exe); `.github/workflows/release.yml` publica
+  un `body` con los requisitos: ISO propio PAL `SLES_537.68`, undub o japonés
+  `SLPM_660.33`, y toolchain para prepararlo desde el launcher (primer arranque pide
+  ISO, construye y extrae; después el ISO ya no hace falta).
+- Prueba de progreso en vivo sin construir ni copiar el juego (clon falso con
+  `port.sh` que emite `== [N/6]` con pausas de 0,25 s, `git.exe` falso que sale 0,
+  `eerecomp` ausente para pasar por `setup.sh`, overlay registrado y
+  `data/game/disc/.extracted` presente; todo en `work/`, ignorado):
+  - `scripts/prepare-game.ps1` (Windows, `live_run.py` con timestamps): líneas
+    `[progress] 2` → `6 engine ready` → `12 building the game` → pasos `1..6/6`
+    (`12→52`) → `60` → `99` → `100 ready to play`; llegaron entre 0,56 s y 2,63 s
+    (antes de terminar), exit 0.
+  - `scripts/prepare-game.sh` (WSL Ubuntu 24.04, mismo clon falso): `[progress] 2` →
+    `6` (setup fake) → `12` → pasos `1..6/6` → `60` → `99` → `100`; entre 0,07 s y
+    1,66 s en vivo, exit 0.
+- La escritura en el log es la misma que se muestra en consola (`tee -a` en `.sh`,
+  `Add-Content` en `.ps1`).
+
 ## Pendiente
 
 - Investigar por qué `sub_0050b7e0` (`0x50B8B0`) domina la meseta de ~9 fps en headless

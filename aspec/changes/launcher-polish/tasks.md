@@ -32,8 +32,13 @@
       (2.247.160 B, 0 contenido del juego); `--version` → `0.1.11-test`, `--print-paths`
       y `--check-iso` PAL OK; en AppDir de solo lectura `--data-dir` cae en
       `~/.local/share/OverEtheria` (ver `10-validacion.md`).
-- [ ] Incluir README y notas de release con requisitos (ISO + toolchain) en el paquete y
-      verificar que `scripts/prepare-game.*` escriben `[progress]` en vivo.
+- [x] Incluir README y notas de release con requisitos (ISO + toolchain) en el paquete y
+      verificar que `scripts/prepare-game.*` escriben `[progress]` en vivo. El zip
+      incluye `README.md`/`LAUNCHER.md`/`LICENSE`; `release.yml` publica requisitos
+      (PAL `SLES_537.68`/undub/JP `SLPM_660.33` + toolchain). Con clon falso +
+      `port.sh` que emite `== [N/6]` con pausas, `prepare-game.ps1` emitió `[progress]
+      2→100` (pasos 1–6/6) entre 0,56–2,63 s y `prepare-game.sh` en WSL entre
+      0,07–1,66 s, ambos exit 0; ver `10-validacion.md`.
 - [ ] Verificar el flujo completo de una instalación limpia: validar ISO → preparar →
       lanzar (con el smoke de `runtime-validation` cuando exista el harness).
 
