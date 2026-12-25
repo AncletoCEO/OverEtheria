@@ -136,7 +136,13 @@ para Fase 1–3.)
       (190,13 s, 43,13 fps); frame 9000 Cap. 14 + Normal, 9300/10200 Fiel/Galumn, 12900
       tarjeta `Capítulo 14 / Laberinto`, frames 13900/15500 en misión con HUD
       `TIEMPO 00:00:14→00:00:40`, `x 0→x 50`, contador 8, vida bajando y combate activo
-      (`work\chapter14\`, 6 capturas).
+      (`work\chapter14\`, 6 capturas). También **Capítulo 15 (`Fin de la corriente
+      oscura`)**: `down` 7500…8800 (14 presses) + `cross` 9000/9300/10100/10900/11700/12000
+      → `work\chapter15.json` **PASS** 15600 frames (177,34 s, 46,80 fps); frame 9100
+      Cap. 15 + Normal, 9400/10300 Fiel/Galumn, 13000 tarjeta `Capítulo 15 / Fin de la
+      corriente oscura`, frames 14000/15600 en misión con HUD `TIEMPO 00:00:13→00:00:39`,
+      etiqueta `Misión`, `x 0`, combate activo y prompt `¡AHORA!` (`work\chapter15\`, 6
+      capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
