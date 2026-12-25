@@ -80,13 +80,21 @@ desde el save 100 %), con evidencia automatizada/determinista.
 
 ## Fase 2 — Guardado real
 
-- [ ] Localizar el primer punto de guardado (tutorial o desde el save 100 %) y guardar en
+- [x] Localizar el primer punto de guardado (tutorial o desde el save 100 %) y guardar en
       la memory card; comprobar que el archivo cambia (mtime/tamaño) y que el log del
-      runtime cuenta páginas escritas.
+      runtime cuenta páginas escritas. Hecho desde el save 100 % en **Modo Bonific. →
+      Guardar** (copia `work\memcard-save-test.ps2`): `down` 5450/5700 → menú,
+      `down` 6100/6200/6300/6400 → Guardar, `cross` 6600/7200 → sobreescribir, `left`
+      7500 (Sí) + `cross` 7700 → «Guardar completado.» (frame 8600). `work\save-confirm.json`
+      **PASS** 8800 frames (25,72 s, 134,15 fps); `card_use` 1715 reads, **99 page writes,
+      9 block erases**; archivo mismo tamaño 8.650.752 B, SHA-256 cambió
+      `694afd4a…`→`dd3c11a9…` y mtime nuevo.
 - [ ] Reiniciar el juego y cargar la partida nueva desde `Load Game`, verificando el
       estado guardado.
-- [ ] Verificar además el guardado desde la tarjeta importada del save 100 % sin
-      corromper las entradas existentes (`mcformat.py check` antes/después).
+- [x] Verificar además el guardado desde la tarjeta importada del save 100 % sin
+      corromper las entradas existentes (`mcformat.py check` antes/después). Antes y
+      después del guardado sobre la copia: `RESULT: fine`, 2 directorios, 14 archivos,
+      157 clusters (sin entradas perdidas).
 - [ ] Automatizar la parte de runtime con `scripts/test_memcard.py` (casos de flush y
       tarjeta dañada) y documentar los casos manuales restantes.
 

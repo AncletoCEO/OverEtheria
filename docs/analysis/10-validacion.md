@@ -209,6 +209,22 @@ Savestates de referencia en `work/` (46 MB cada uno; no versionar):
 | `state-win.state` | 11950 | prólogo en curso tras la cutscene/escena 3D (con `--window`) |
 | `state-play.state` | 19900 | gameplay: combate del Prólogo con HUD (`TIEMPO`, barras), guardado con `--window` |
 
+### Guardado real desde `Modo Bonific.` (copia de la card 100 %)
+
+- Tarjeta de prueba: copia `work\memcard-100.ps2` → `work\memcard-save-test.ps2`
+  (`mcformat.py check` antes: `RESULT: fine`, 2 dirs, 14 files, 157 clusters).
+- Secuencia headless desde `state-modes.state` (5350): `down` 5450 + `cross` 5700
+  entra a Modo Bonific.; `down` 6100/6200/6300/6400 baja hasta **Guardar** y `cross`
+  6600 abre la lista (`NO.01 — Desde el principio — 36:02`; frame 7000); `cross` 7200
+  abre `¿Desea sobreescribir?`; `left` 7500 selecciona **Sí** (frame 7600) y `cross`
+  7700 confirma → frame 8600 **«Guardar completado.»** (`work\save-confirm\`). Corrida
+  `work\save-confirm.json`: **PASS** 8800 frames en 25,72 s (134,15 fps), sin halt;
+  `card_use`: **1715 page reads, 99 page writes, 9 block erases**. (El primer intento
+  sin `left` dejó `No` seleccionado: `work\save-test.json`, 0 page writes.)
+- Después: `mcformat.py check` → `RESULT: fine` (2 dirs, 14 files, 157 clusters);
+  archivo de 8.650.752 B con SHA-256 `694afd4a026bf94d…` → `dd3c11a97e467b43…` y mtime
+  nuevo: la card cambió sin corromper las entradas existentes.
+
 ### Gameplay desde el save 100 %
 
 Continuando con `--window` desde `state-win.state` (11950) y pulsos de `cross` cada 110
