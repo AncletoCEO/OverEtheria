@@ -70,12 +70,14 @@ máquina limpia; los smoke tests de CLI pasan.
       `platform.cpp`. Compilado en Windows y Linux/WSL (launcher `0.1.11-test`,
       `i18n_test 105 keys`); falta prueba visual manual del modal. Ver
       `10-validacion.md`.
-- [ ] Añadir strings nuevos al catálogo i18n (ES/EN) conforme los agregan los otros
+- [x] Añadir strings nuevos al catálogo i18n (ES/EN) conforme los agregan los otros
       changes (p. ej. pestaña Video de `graphics-upscale-widescreen`) y mantener el test de
       completitud (`ctest` en `launcher.yml`). Avance: 5 claves nuevas del filtro de
       presentación (`PresentationFilter`, `FilterInteger`, `FilterBilinear`, `FilterCas`,
-      `FilterHint`) en EN/ES; `i18n_test` → `i18n catalog ok (110 keys)` y ctest 2/2;
-      faltan claves de modo de HUD cuando se implemente.
+      `FilterHint`) en EN/ES; `i18n_test` → `i18n catalog ok (110 keys)`, `config_test`
+      26 PASS y `ctest` 2/2 (2026-12-25, con `tools\llvm-mingw\bin` en `PATH`). Las
+      claves de modo de HUD se agregan cuando `graphics-upscale-widescreen` implemente
+      Fase 3.
 - [x] Pruebas de UI/CLI sin interacción: persistencia de `launcher.ini`, `--check-iso`,
       `--print-paths`, `--last-progress <log>`. `config_test` (`load_config_file`/
       `save_config_file`, roundtrip de rutas/bindings/INI manual y fallos) → 26 PASS;

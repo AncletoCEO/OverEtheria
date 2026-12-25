@@ -21,6 +21,14 @@ parches listos para usar.
 - Cambios al runtime o al pipeline.
 - Distribuir contenido del juego.
 
+## Spec citations
+
+Change de conformidad (sin delta): implementa y verifica el comportamiento ya canónico de
+`spec:launcher#Primer arranque con ISO del usuario`,
+`spec:launcher#Preparación observable` y
+`spec:launcher-ux#Progreso visible` (paquete portable, preparación observada de punta a
+punta con ISO propio y estado/errores legibles en la UI).
+
 ## Decisions
 
 ### portable-package-first
