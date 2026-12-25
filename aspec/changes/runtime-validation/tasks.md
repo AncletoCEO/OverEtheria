@@ -45,9 +45,14 @@
 - [x] Correr las 5 suites `cpu-ee` restantes (`branch` 326/326, `branchdelay` 13/13,
       `lsu` 171/171, `lsudelay` 3/3, `cop0-performance` 13/13): todas **PASS** (102,0
       s). Acumulado: **40 de 55** con resultado, 39 PASS, 1 DIFF conocido
-      (`vu/lower/efu`), 0 HANG/FAIL (1004 s); quedan 15 suites (`cpu/vu0_macro` integer/
-      transfer, `dma/spr` 3, `dma/vif` 6, `gs` 2, `kernel/ee/interrupt` 2) y revisar el
-      DIFF de EFU.
+      (`vu/lower/efu`), 0 HANG/FAIL (1004 s).
+- [x] Correr las 9 suites `dma-spr-*` y `dma-vif-*` (`spr/chain` 25/25,
+      `spr/interleave` 629/629, `spr/normal` 36/36, `vif/basic` 12/12, `vif/intstall`
+      18/18, `vif/mskpath3` 5/5, `vif/stcycl` 510/510, `vif/stmod` 134/134,
+      `vif/unpack` 56/56): todas **PASS** (201,2 s). Acumulado: **49 de 55** con
+      resultado, 48 PASS, 1 DIFF conocido, 0 HANG/FAIL (1206 s); quedan 6 suites
+      (`cpu/vu0_macro` integer/transfer, `gs` label/signal, `kernel/ee/interrupt`
+      dmac_order/intc_order) y revisar el DIFF de EFU.
 
 **Gate**: matriz de cobertura actual con comandos reproducibles y una corrida base de
 unitarios y autotests documentada. ✅
