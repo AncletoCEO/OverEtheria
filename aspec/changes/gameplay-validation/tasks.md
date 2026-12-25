@@ -142,7 +142,12 @@ para Fase 1–3.)
       Cap. 15 + Normal, 9400/10300 Fiel/Galumn, 13000 tarjeta `Capítulo 15 / Fin de la
       corriente oscura`, frames 14000/15600 en misión con HUD `TIEMPO 00:00:13→00:00:39`,
       etiqueta `Misión`, `x 0`, combate activo y prompt `¡AHORA!` (`work\chapter15\`, 6
-      capturas).
+      capturas). También **Capítulo 16 (`Venganza y redención`)**: `down` 7500…8900
+      (15 presses) + `cross` 9100/9400/10200/11000/11800/12100 →
+      `work\chapter16.json` **PASS** 15700 frames (176,23 s, 47,66 fps); frame 9200
+      Cap. 16 + Normal, 9500/10400 Fiel/Galumn, 13100 tarjeta `Capítulo 16 / Venganza y
+      redención`, frames 14100/15700 en misión con HUD `TIEMPO 00:00:12→00:00:39`,
+      etiqueta `Misión`, `x 0` y minimapa (`work\chapter16\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
