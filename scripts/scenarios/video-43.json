@@ -1,0 +1,12 @@
+{
+  "game": "sword",
+  "memcard": "work/memcard-100.ps2",
+  "load_state": "work/state-play.state",
+  "frames": 20100,
+  "frame_ats": [20100],
+  "frames_dir": "work/scenario-video-43",
+  "frame_every": 0,
+  "widescreen": false,
+  "log": "work/scenario-video-43.log",
+  "require": ["\\[state\\] loaded"]
+}

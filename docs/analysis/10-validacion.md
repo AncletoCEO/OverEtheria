@@ -548,6 +548,27 @@ No hay mediciones duplicadas entre changes:
 - **Runtime**: `ps2spu2test`/`spu2-envelope-check.py` cubren el fix de envolvente; el
   A/B de audio usa los mismos umbrales sin recalcularlos.
 
+### Escenarios opt-in versionados (`scripts/scenarios/`)
+
+Cuatro JSON para `run-scenario.py --scenario <archivo>`; requieren los estados/save
+locales en `work/` (no corren en CI) y se lanzan desde la raíz del repo. Los `env`
+con archivos se resuelven desde el `cwd` del clon (`tools/ps2-native-recomp`), por eso
+el WAV usa `../../work/...`:
+
+```powershell
+tools\python\python.exe scripts\run-scenario.py --scenario scripts\scenarios\video-43.json --out work\scenario-video-43.json
+```
+
+| Escenario | Qué prueba | Resultado local |
+|---|---|---|
+| `video-43.json` | `state-play` 19900→20100, captura 20100 sin widescreen | **PASS** 20100 frames, 12,20 s, 16,40 fps, 1 captura |
+| `video-169.json` | igual con `widescreen: true` | **PASS** 20100 frames, 12,25 s, 16,33 fps, 1 captura |
+| `stage-select.json` | `state-stages` 7300→8000 con ventana: `down` 7500/7600 + `cross` 7800 (`Sel. niv. Normal` de Cap. 3); captura 8000 | **PASS** 8000 frames, 15,69 s, 44,62 fps, 1 captura |
+| `audio-prologue.json` | `state-modes` 5350→10000 con pulsos de diálogo y `env`: `PS2_SPU2_VOICES=5`, `PS2_DUMP_AUDIO=../../work/scenario-audio.wav`, `PS2_THREADS=1` | smoke a 5700 frames: **PASS** 3,3 s, 106,22 fps, 2 volcados `[spu2] voices`, WAV `work\scenario-audio.wav` 1.120.044 B; corrida completa = 10000 frames opt-in |
+
+`tests/python/test_pipeline_scripts.py` valida que los 4 JSON cargan, tienen `frames`/
+`log` bajo `work/` y no contienen rutas absolutas (suite 22/22).
+
 ## CI
 
 `.github/workflows/runtime.yml` (nuevo) corre en `ubuntu-latest`: clona el commit pineado

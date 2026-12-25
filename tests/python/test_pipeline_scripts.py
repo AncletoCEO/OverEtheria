@@ -6,6 +6,7 @@ scripts/make-overlay-entries.py via their CLI. Run:
 
   python -m unittest discover -s tests/python -v
 """
+import json
 import struct
 import subprocess
 import sys
@@ -204,6 +205,18 @@ class RunScenarioTest(unittest.TestCase):
         self.assertEqual(captured.get("patches"), "p.txt")
         self.assertEqual(captured.get("toggles"), "t.txt")
         self.assertTrue(captured.get("widescreen"))
+
+    def test_versioned_scenario_files_are_local_opt_in(self):
+        files = sorted((SCRIPTS / "scenarios").glob("*.json"))
+        self.assertEqual([p.stem for p in files], ["audio-prologue", "stage-select", "video-169", "video-43"])
+        for path in files:
+            data = self.mod.load_scenario(path)
+            self.assertIn("frames", data)
+            self.assertIn("log", data)
+            self.assertTrue(str(data["log"]).startswith("work/"))
+            raw = json.dumps(data)
+            self.assertNotIn("C:", raw)
+            self.assertNotIn(":/',", raw)
 
 
 if __name__ == "__main__":

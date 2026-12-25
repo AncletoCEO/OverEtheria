@@ -1,0 +1,13 @@
+{
+  "game": "sword",
+  "memcard": "work/memcard-100.ps2",
+  "load_state": "work/state-stages.state",
+  "frames": 8000,
+  "window": true,
+  "presses": ["7500:down:8", "7600:down:8", "7800:cross:8"],
+  "frame_ats": [8000],
+  "frames_dir": "work/scenario-stage-select",
+  "frame_every": 0,
+  "log": "work/scenario-stage-select.log",
+  "require": ["\\[state\\] loaded"]
+}

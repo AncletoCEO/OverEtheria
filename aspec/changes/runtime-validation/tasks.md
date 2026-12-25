@@ -126,8 +126,15 @@ sin fix, en menos de 60 s y sin contenido del juego. ✅ (`ps2spu2test` 0 fallos
 - [x] Definir escenarios locales opt-in documentados en `10-validacion.md`:
       `Load Game` desde el save 100 % (`state-menu`/`state-loadlist`/`state-modes`) y
       arranque→menú→Prólogo→gameplay con `--window` (`state-win`→`state-play`).
-- [ ] Añadir escenarios opt-in de secuencia de audio con `PS2_SPU2_VOICES`, captura 4:3
-      vs 16:9 y selección de misión/mapa.
+- [x] Añadir escenarios opt-in de secuencia de audio con `PS2_SPU2_VOICES`, captura 4:3
+      vs 16:9 y selección de misión/mapa. Versionados en `scripts/scenarios/`:
+      `video-43.json` y `video-169.json` (state-play → 20100, **PASS** 12,20/12,25 s,
+      1 captura c/u), `stage-select.json` (`state-stages`, `down` 7500/7600 + `cross`
+      7800 → Captura 8000 de Cap. 3/Normal, **PASS** 8000 frames, 15,69 s),
+      `audio-prologue.json` (`state-modes` 10000 con `PS2_SPU2_VOICES=5`,
+      `PS2_DUMP_AUDIO=../../work/scenario-audio.wav`, `PS2_THREADS=1`; smoke 5700
+      **PASS** 3,3 s, 2 volcados de voces y WAV 1.120.044 B). Test de carga/rutas
+      locales en `tests/python` (22/22); documentado en `10-validacion.md`.
 - [x] Validaciones automáticas por log/estado: sin `missing code`, sin `[ee] halted`
       inesperado, frames alcanzados y patrones de tarjeta/lecturas; resultados a JSON.
       (Métricas de frame/fps mínimos: parcial.)
