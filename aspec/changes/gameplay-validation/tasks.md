@@ -131,6 +131,12 @@ para Fase 1–3.)
       Cap. 13 + Normal, 9200/10100 Fiel/Galumn, 12800 tarjeta `Capítulo 13 / Ilusiones
       que se desmoronan`, frames 13800/15400 en misión con HUD
       `TIEMPO 00:00:13→00:00:40`, `x 0` y minimapa (`work\chapter13\`, 6 capturas).
+      También **Capítulo 14 (`Laberinto`)**: `down` 7500…8700 (13 presses) + `cross`
+      8900/9200/10000/10800/11600/11900 → `work\chapter14.json` **PASS** 15500 frames
+      (190,13 s, 43,13 fps); frame 9000 Cap. 14 + Normal, 9300/10200 Fiel/Galumn, 12900
+      tarjeta `Capítulo 14 / Laberinto`, frames 13900/15500 en misión con HUD
+      `TIEMPO 00:00:14→00:00:40`, `x 0→x 50`, contador 8, vida bajando y combate activo
+      (`work\chapter14\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
