@@ -56,6 +56,11 @@ constexpr Catalog kEn = {
     /* WidescreenHint */ "For now widescreen stretches the image; Hor+ is planned.",
     /* VideoFormat */ "Video format",
     /* VideoFormatHint */ "The game also asks this the first time; this option takes precedence.",
+    /* PresentationFilter */ "Presentation filter",
+    /* FilterInteger */ "Integer (crisp)",
+    /* FilterBilinear */ "Bilinear (soft)",
+    /* FilterCas */ "CAS (sharp)",
+    /* FilterHint */ "Filters the picture shown in the window; the internal frame does not change.",
 
     /* ControlsIntro */ "Press «Change» and then the key or mouse button. It is saved for the "
                         "game; you can also rebind with F1 inside the game.",
@@ -192,6 +197,11 @@ constexpr Catalog kEs = {
     /* WidescreenHint */ "Por ahora el panorámico estira la imagen; el ajuste Hor+ está planificado.",
     /* VideoFormat */ "Formato de video",
     /* VideoFormatHint */ "El juego también lo pregunta la primera vez; esta opción manda.",
+    /* PresentationFilter */ "Filtro de presentación",
+    /* FilterInteger */ "Entero (nítido)",
+    /* FilterBilinear */ "Bilineal (suave)",
+    /* FilterCas */ "CAS (nítido)",
+    /* FilterHint */ "Filtra la imagen mostrada en la ventana; el cuadro interno no cambia.",
 
     /* ControlsIntro */ "Pulsá «Cambiar» y después la tecla o el botón del mouse. Se guarda para el juego; "
                         "también podés reasignar con F1 dentro del juego.",

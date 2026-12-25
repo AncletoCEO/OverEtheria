@@ -51,6 +51,11 @@ enum class Key {
     WidescreenHint,
     VideoFormat,
     VideoFormatHint,
+    PresentationFilter,
+    FilterInteger,
+    FilterBilinear,
+    FilterCas,
+    FilterHint,
 
     // Controls tab
     ControlsIntro,

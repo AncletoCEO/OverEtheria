@@ -9,8 +9,8 @@ juego. Pide tu ISO en el primer arranque y construye el juego **en tu equipo**.
 - **Primer arranque**: elegís tu ISO (PAL, `SLES_537.68`); el launcher comprueba el
   volumen ISO 9660 y `SYSTEM.CNF` antes de aceptarlo. Después construye el juego con
   `scripts/prepare-game.ps1` (parche del runtime + `setup.sh` + `port.sh`).
-- **Video**: resolución interna 1×–6×, pantalla completa, 16:9 y formato
-  PAL (50 Hz) o NTSC (60 Hz).
+- **Video**: resolución interna 1×–6×, filtro de presentación (entero, bilineal o
+  CAS), pantalla completa, 16:9 y formato PAL (50 Hz) o NTSC (60 Hz).
 - **Controles**: tabla de las 26 acciones; «Cambiar» captura la próxima tecla o botón
   del mouse y escribe `keys.ini` del runtime.
 - **Guardado**: memory card de 8 MB; si el archivo no existe, el juego la formatea al

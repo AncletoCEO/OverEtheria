@@ -438,10 +438,25 @@ frames con `--window`, `--env PS2_SCALE=N`, `--frame-at 13200`, misma escena):
 Los seis **PASS** sin `missing code`; capturas en `work\scale-N\frame_13200.ppm` y logs
 `work\scale-N.log`. `ctest` 2/2 (`i18n_catalog`, `config_roundtrip` con escala 6) en
 Windows y WSL Linux tras recompilar launcher. En la Intel UHD 620 de esta máquina 3× ya
-cae a 9,33 fps: la guía
-práctica es 1×/2× en iGPU, 3× como objetivo en GPU dedicada a 1080p, y 4×–6× quedan
-soportados pero solo tienen sentido en GPUs potentes (a 6× son ~144 MB de VRAM escalada
-por buffer y ~3 fps acá).
+cae a 9,33 fps: la guía práctica es 1×/2× en iGPU, 3× como objetivo en GPU dedicada a
+1080p, y 4×–6× quedan soportados pero solo tienen sentido en GPUs potentes (a 6× son
+~144 MB de VRAM escalada por buffer y ~3 fps acá).
+
+**Filtro de presentación (Fase 4)**: el runtime ya traía el filtro de blit en
+`runtime/src/gs/gpu/blit.wgsl` (`PS2_LOOK`/`look` en `keys.ini`): **0 = crisp** (entero,
+píxeles duros con mezcla sólo junto al borde), **2 = soft** (bilineal), **5 =
+sharp_edges** (Catmull-Rom + *contrast-adaptive sharpening* + suavizado de bordes; 4 es
+el mismo sin edge AA y 1/3 añaden edge AA a los otros). Se expuso en el launcher como
+`filter = integer|bilinear|cas` (default `cas`, también acepta alias `crisp`/`soft`/
+`sharp_edges`) persistido en `launcher.ini`, con radios en la pestaña Video, textos
+ES/EN (`Presentación`, `Entero`, `Bilineal`, `CAS`) y mapeo en `apply_environment`:
+`integer`→`PS2_LOOK=0`, `bilinear`→`2`, `cas`→`5`. `config_test` cubre roundtrip,
+default y alias (`i18n_test`: 110 keys; `ctest` 2/2 en Windows y WSL). Evidencia visual
+desde `state-menu.state` (ventana, `PS2_LOOK=N`, captura `scripts\capture-window.ps1`):
+`work\filter-integer.png`, `filter-bilinear.png`, `filter-cas.png` (976×759); luma
+76,69/77,08/76,95 y dHash distintos (`…17`, `…0f`, `…1f`; `work\filter-metrics.json`),
+con corridas `work\filter-integer2.json`/`filter-bilinear.json`/`filter-cas.json`
+**PASS** (5300–5600 frames, 42–48 fps).
 
 **FMV `.PSS` (Galería de videos)**
 

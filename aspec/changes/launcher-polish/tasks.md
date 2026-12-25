@@ -64,7 +64,10 @@ máquina limpia; los smoke tests de CLI pasan.
       `10-validacion.md`.
 - [ ] Añadir strings nuevos al catálogo i18n (ES/EN) conforme los agregan los otros
       changes (p. ej. pestaña Video de `graphics-upscale-widescreen`) y mantener el test de
-      completitud (`ctest` en `launcher.yml`).
+      completitud (`ctest` en `launcher.yml`). Avance: 5 claves nuevas del filtro de
+      presentación (`PresentationFilter`, `FilterInteger`, `FilterBilinear`, `FilterCas`,
+      `FilterHint`) en EN/ES; `i18n_test` → `i18n catalog ok (110 keys)` y ctest 2/2;
+      faltan claves de modo de HUD cuando se implemente.
 - [x] Pruebas de UI/CLI sin interacción: persistencia de `launcher.ini`, `--check-iso`,
       `--print-paths`, `--last-progress <log>`. `config_test` (`load_config_file`/
       `save_config_file`, roundtrip de rutas/bindings/INI manual y fallos) → 26 PASS;

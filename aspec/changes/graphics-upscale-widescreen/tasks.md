@@ -109,7 +109,16 @@ y área segura documentadas.
       verificadas de 512×447 a 3072×2682 (`work\scale-1..6\frame_13200.ppm`).
 - [ ] Corregir *half-pixel offset* y costuras de textura (escena de rejilla + escena
       real desde savestate).
-- [ ] Añadir filtro de presentación: entero, bilineal y nitidez (CAS).
+- [x] Añadir filtro de presentación: entero, bilineal y nitidez (CAS). El runtime ya
+      tenía el filtro de blit (`PS2_LOOK`: 0 crisp/entero, 2 soft/bilineal, 5
+      sharp_edges = Catmull-Rom + contraste adaptativo + edge AA); se expuso en el
+      launcher como `filter = integer|bilinear|cas` (default `cas`), radios y textos
+      ES/EN en Video, mapeo en `apply_environment` (`0`/`2`/`5`) y roundtrip en
+      `config_test` (i18n 110 keys, ctest 2/2 Windows+WSL). Capturas de ventana
+      `work\filter-integer.png`/`filter-bilinear.png`/`filter-cas.png` (976×759, dHash
+      distintos, `filter-metrics.json`); corridas PASS 5300–5600 frames
+      (`filter-integer2.json`, `filter-bilinear.json`, `filter-cas.json`). Ver
+      `07-runtime-nativo.md` §Filtro de presentación.
 - [x] Medir fps por multiplicador con el harness y documentar el recomendado (3× a 1080p
       como objetivo si el coste lo permite). Tabla en `07-runtime-nativo.md` §Multiplicadores
       internos 1×–6× desde `state-chapter1.state` (13000→13200, 200 frames, `--window`,
@@ -123,10 +132,18 @@ multiplicador registrada.
 
 ## Fase 5 — Launcher y persistencia
 
-- [ ] Pestaña «Video» con resolución interna, aspecto, modo de HUD y filtro.
-- [ ] Persistir en `launcher.ini` y pasar los argumentos/entorno a `ps2run`.
+- [ ] Pestaña «Video» con resolución interna, aspecto, modo de HUD y filtro. Ya están
+      resolución 1x–6x, pantalla completa, widescreen, PAL/NTSC y filtro
+      entero/bilineal/CAS (radios y textos ES/EN); falta el modo de HUD (depende de
+      Fase 3).
+- [ ] Persistir en `launcher.ini` y pasar los argumentos/entorno a `ps2run`. Ya
+      persisten `scale`, `filter`, `fullscreen`, `widescreen` y `video`;
+      `apply_environment` pasa `PS2_SCALE` y `PS2_LOOK` (0/2/5); faltan los ajustes de
+      modo de HUD.
 - [ ] Verificar que reiniciar el launcher conserva los ajustes (test de catálogo/claves
-      de i18n en `launcher.yml` y prueba de persistencia).
+      de i18n en `launcher.yml` y prueba de persistencia). `config_test` cubre
+      roundtrip/default/alias de `scale=6` y `filter`, e `i18n_test` valida 110 keys;
+      falta prueba visual de reinicio del launcher.
 - [ ] Verificar lanzamiento real con cada combinación de ajustes.
 
 **Gate**: los ajustes se eligen desde la UI, sobreviven al reinicio y llegan al runtime

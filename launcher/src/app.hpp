@@ -29,6 +29,7 @@ struct Config {
     std::string serial;     // SLES_537.68 (Europe) or SLPM_660.33 (Japan)
     std::string language;   // "en" or "es"; empty means resolve from the system
     int scale = 1;          // inner resolution: 1 to 6
+    std::string filter = "cas";  // presentation filter: integer, bilinear or cas
     bool fullscreen = false;
     bool widescreen = false;
     bool ntsc = false;      // false: PAL (50 Hz), true: NTSC (60 Hz)

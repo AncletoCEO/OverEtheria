@@ -112,6 +112,12 @@ bool load_config_file(Config &c, const std::string &path) {
         else if (key == "assets") c.assets = value;
         else if (key == "serial") c.serial = value;
         else if (key == "language") c.language = value;
+        else if (key == "filter") {
+            const std::string f = lower(value);
+            if (f == "integer" || f == "crisp") c.filter = "integer";
+            else if (f == "bilinear" || f == "soft") c.filter = "bilinear";
+            else if (f == "cas" || f == "sharp" || f == "sharp_edges") c.filter = "cas";
+        }
         else if (key == "scale") c.scale = std::clamp(std::atoi(value.c_str()), 1, 6);
         else if (key == "fullscreen") c.fullscreen = value == "1" || lower(value) == "true";
         else if (key == "widescreen") c.widescreen = value == "1" || lower(value) == "true";
@@ -143,6 +149,7 @@ bool save_config_file(const Config &c, const std::string &path) {
     out << "serial = " << c.serial << "\n";
     out << "language = " << c.language << "\n";
     out << "scale = " << c.scale << "\n";
+    out << "filter = " << c.filter << "\n";
     out << "fullscreen = " << (c.fullscreen ? 1 : 0) << "\n";
     out << "widescreen = " << (c.widescreen ? 1 : 0) << "\n";
     out << "video = " << (c.ntsc ? "ntsc" : "pal") << "\n";

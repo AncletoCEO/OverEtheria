@@ -38,6 +38,7 @@ int main() {
     check(defaults.iso.empty(), "missing launcher.ini resets the config");
     check(defaults.serial == "SLES_537.68", "default serial is PAL");
     check(defaults.scale == 1, "default scale is 1");
+    check(defaults.filter == "cas", "default filter is cas");
     check(defaults.bindings[0].name == std::string("dpad_up"), "default bindings start with dpad_up");
     check(defaults.bindings[16].keys == std::vector<std::string>({"Left Shift", "Mouse X2"}),
           "default binding keeps keys with spaces");
@@ -51,6 +52,7 @@ int main() {
     out.serial = "SLPM_660.33";
     out.language = "es";
     out.scale = 6;
+    out.filter = "bilinear";
     out.fullscreen = true;
     out.widescreen = true;
     out.ntsc = true;
@@ -65,7 +67,8 @@ int main() {
     check(in.iso == out.iso && in.game == out.game && in.memcard == out.memcard && in.assets == out.assets,
           "paths roundtrip with spaces");
     check(in.serial == out.serial && in.language == out.language, "serial and language roundtrip");
-    check(in.scale == 6 && in.fullscreen && in.widescreen && in.ntsc, "scale/fullscreen/widescreen/ntsc roundtrip");
+    check(in.scale == 6 && in.filter == "bilinear" && in.fullscreen && in.widescreen && in.ntsc,
+          "scale/filter/fullscreen/widescreen/ntsc roundtrip");
     check(in.bindings[0].keys == out.bindings[0].keys, "binding with a space roundtrips");
     check(in.bindings[12].keys == out.bindings[12].keys, "multi-word binding roundtrips");
     check(in.bindings[16].keys == out.bindings[16].keys, "Left Shift roundtrips");
@@ -86,7 +89,7 @@ int main() {
     {
         std::ofstream f(path, std::ios::binary);
         f << "\xEF\xBB\xBF# comment\n; another\n"
-             "ISO = /tmp/a.iso\nSCALE = 9\nFullscreen = TRUE\nwidescreen = 0\nvideo = NTSC\n"
+             "ISO = /tmp/a.iso\nSCALE = 9\nfilter = soft\nFullscreen = TRUE\nwidescreen = 0\nvideo = NTSC\n"
              "bind.dpad_up = W, Up Arrow\nbind.cross = Space,  Return , Keypad Enter\n"
              "unknown = ignored\nno equals here\n";
     }
@@ -94,6 +97,7 @@ int main() {
     check(oe::load_config_file(parsed, path), "manual ini with BOM/comments parses");
     check(parsed.iso == "/tmp/a.iso", "keys are case-insensitive");
     check(parsed.scale == 6, "scale is clamped to 6");
+    check(parsed.filter == "bilinear", "filter alias soft maps to bilinear");
     check(parsed.fullscreen && !parsed.widescreen && parsed.ntsc, "booleans and video parse");
     check(parsed.bindings[0].keys == std::vector<std::string>({"W", "Up Arrow"}), "bind keys split on commas and keep spaces");
     check(parsed.bindings[12].keys == std::vector<std::string>({"Space", "Return", "Keypad Enter"}),

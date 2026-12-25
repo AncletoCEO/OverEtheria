@@ -161,10 +161,13 @@ std::string game_log(const Config &c) {
 }
 
 void apply_environment(const Config &c) {
+    const char *look = c.filter == "integer" ? "0" : (c.filter == "bilinear" ? "2" : "5");
 #ifdef _WIN32
     SetEnvironmentVariableW(L"PS2_SCALE", wide(std::to_string(c.scale)).c_str());
+    SetEnvironmentVariableW(L"PS2_LOOK", wide(look).c_str());
 #else
     setenv("PS2_SCALE", std::to_string(c.scale).c_str(), 1);
+    setenv("PS2_LOOK", look, 1);
 #endif
 }
 

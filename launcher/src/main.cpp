@@ -568,6 +568,19 @@ int main(int argc, char **argv) {
                 }
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::ResolutionHint));
                 ImGui::Spacing();
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::PresentationFilter));
+                const char *filter_values[] = {"integer", "bilinear", "cas"};
+                const i18n::Key filter_labels[] = {i18n::Key::FilterInteger, i18n::Key::FilterBilinear,
+                                                   i18n::Key::FilterCas};
+                for (int f = 0; f < 3; ++f) {
+                    if (ImGui::RadioButton(i18n::tr(filter_labels[f]), config.filter == filter_values[f])) {
+                        config.filter = filter_values[f];
+                        dirty = true;
+                    }
+                    if (f < 2) ImGui::SameLine();
+                }
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::FilterHint));
+                ImGui::Spacing();
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Fullscreen), &config.fullscreen)) dirty = true;
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Widescreen), &config.widescreen)) dirty = true;
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::WidescreenHint));
