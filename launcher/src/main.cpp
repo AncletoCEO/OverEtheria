@@ -559,12 +559,12 @@ int main(int argc, char **argv) {
             if (ImGui::BeginTabItem(i18n::tr(i18n::Key::TabVideo))) {
                 ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::InternalResolution));
-                for (int s = 1; s <= 3; ++s) {
+                for (int s = 1; s <= 6; ++s) {
                     if (ImGui::RadioButton(std::to_string(s).append("x").c_str(), config.scale == s)) {
                         config.scale = s;
                         dirty = true;
                     }
-                    if (s < 3) ImGui::SameLine();
+                    if (s < 6) ImGui::SameLine();
                 }
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::ResolutionHint));
                 ImGui::Spacing();

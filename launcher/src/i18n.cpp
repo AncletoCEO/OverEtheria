@@ -50,7 +50,7 @@ constexpr Catalog kEn = {
     /* PrepareFailedFmt */ "The preparation did not finish (code %s). Check the log to see what happened.",
 
     /* InternalResolution */ "Internal resolution",
-    /* ResolutionHint */ "1x is the console resolution; 2x and 3x look sharper and need more GPU.",
+    /* ResolutionHint */ "1x is the console resolution; 2x-3x look sharper and need more GPU; 4x-6x need a strong GPU.",
     /* Fullscreen */ "Fullscreen",
     /* Widescreen */ "Widescreen (16:9)",
     /* WidescreenHint */ "For now widescreen stretches the image; Hor+ is planned.",
@@ -186,7 +186,7 @@ constexpr Catalog kEs = {
     /* PrepareFailedFmt */ "La preparación no terminó (código %s). Revisá el registro para ver qué pasó.",
 
     /* InternalResolution */ "Resolución interna",
-    /* ResolutionHint */ "1x es la resolución de la consola; 2x y 3x se ven más nítidos y piden más GPU.",
+    /* ResolutionHint */ "1x es la resolución de la consola; 2x-3x se ven más nítidos y piden más GPU; 4x-6x piden una GPU potente.",
     /* Fullscreen */ "Pantalla completa",
     /* Widescreen */ "Panorámico (16:9)",
     /* WidescreenHint */ "Por ahora el panorámico estira la imagen; el ajuste Hor+ está planificado.",

@@ -101,12 +101,22 @@ y área segura documentadas.
 
 ## Fase 4 — Escalado interno GS (#23)
 
-- [ ] Soportar multiplicadores 1×–6× en el rasterizador.
+- [x] Soportar multiplicadores 1×–6× en el rasterizador. Límite 6 en
+      `runtime/src/gs/gpu/gpu.cpp` (`g_scale`), `host/keymap.cpp`/`window.cpp`/
+      quickmenu (parseo 1–6, ciclo del menú) y launcher (`Config.scale`, radios 1x–6x en
+      pestaña Video, textos ES/EN; `config_test` a 6); patch regenerado (16 archivos) y
+      `git apply --check` OK. Runtime/host compilados en `native-sword`; capturas
+      verificadas de 512×447 a 3072×2682 (`work\scale-1..6\frame_13200.ppm`).
 - [ ] Corregir *half-pixel offset* y costuras de textura (escena de rejilla + escena
       real desde savestate).
 - [ ] Añadir filtro de presentación: entero, bilineal y nitidez (CAS).
-- [ ] Medir fps por multiplicador con el harness y documentar el recomendado (3× a 1080p
-      como objetivo si el coste lo permite).
+- [x] Medir fps por multiplicador con el harness y documentar el recomendado (3× a 1080p
+      como objetivo si el coste lo permite). Tabla en `07-runtime-nativo.md` §Multiplicadores
+      internos 1×–6× desde `state-chapter1.state` (13000→13200, 200 frames, `--window`,
+      `--env PS2_SCALE=N`): 1× 23,58 fps / 2× 16,36 / 3× 9,33 / 4× 5,82 / 5× 4,04 / 6×
+      3,06; los seis **PASS** (`work\scale-N.json`, capturas 512×447→3072×2682). En
+      Intel UHD 620 recomendar 1×/2×; 3× como objetivo en GPU dedicada; 4×–6× soportados
+      para GPUs potentes, no jugables acá.
 
 **Gate**: 3× a 1080p sin costuras visibles y con fps jugables; tabla de fps por
 multiplicador registrada.

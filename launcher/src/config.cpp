@@ -112,7 +112,7 @@ bool load_config_file(Config &c, const std::string &path) {
         else if (key == "assets") c.assets = value;
         else if (key == "serial") c.serial = value;
         else if (key == "language") c.language = value;
-        else if (key == "scale") c.scale = std::clamp(std::atoi(value.c_str()), 1, 3);
+        else if (key == "scale") c.scale = std::clamp(std::atoi(value.c_str()), 1, 6);
         else if (key == "fullscreen") c.fullscreen = value == "1" || lower(value) == "true";
         else if (key == "widescreen") c.widescreen = value == "1" || lower(value) == "true";
         else if (key == "video") c.ntsc = lower(value) == "ntsc";

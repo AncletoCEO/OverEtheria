@@ -302,7 +302,7 @@ build/launcher/bin/overetheria-launcher
 
 - **Primer arranque**: pide el ISO, lo valida (`SYSTEM.CNF` con `SLES_537.68`) y
   ejecuta `scripts/prepare-game.ps1` (Windows) o `.sh` (Linux), con registro visible.
-- **Video**: escala interna 1×/2×/3×, pantalla completa, 16:9 y PAL/NTSC.
+- **Video**: escala interna 1×–6×, pantalla completa, 16:9 y PAL/NTSC.
 - **Controles**: tabla de 26 acciones; «Cambiar» captura la tecla o el botón del mouse
   y escribe `keys.ini` en la carpeta quick del runtime.
 - **Guardado**: ruta de la memory card, abrir carpeta y restablecer.
@@ -417,6 +417,31 @@ Diferencia +1,7 % (dentro del ruido), sin regresión. Las capturas internas
 (512×447, SHA-256 `8a253f3ca9cea3a3…`): `--widescreen` sólo afecta la presentación.
 Para correr el runner copiado se copiaron `SDL2.dll`, `dxcompiler.dll` y `dxil.dll` a
 `work\wide\` y se pasaron rutas absolutas.
+
+**Multiplicadores internos 1×–6× (Fase 4)**: ampliado el límite de `PS2_SCALE` de 3 a 6
+en `runtime/src/gs/gpu/gpu.cpp` (`g_scale`), `host/keymap.cpp`/`window.cpp`/quickmenu
+(parseo 1–6 y ciclo del menú) y `launcher` (`Config.scale` 1–6, radios 1x–6x en la
+pestaña Video y textos ES/EN; `config_test` actualizado a 6). `patches/
+ps2-native-recomp-sword.patch` regenerado (16 archivos) y aplica limpio sobre el commit
+pineado (`git apply --check`). Medición desde `state-chapter1.state` (13000→13200, 200
+frames con `--window`, `--env PS2_SCALE=N`, `--frame-at 13200`, misma escena):
+
+| `PS2_SCALE` | Captura (fuente × N) | Tiempo | fps |
+|---|---|---:|---:|
+| 1× (`work\scale-1.json`) | 512×447 | 8,48 s | 23,58 |
+| 2× (`work\scale-2.json`) | 1024×894 | 12,23 s | 16,36 |
+| 3× (`work\scale-3.json`) | 1536×1341 | 21,44 s | 9,33 |
+| 4× (`work\scale-4.json`) | 2048×1788 | 34,38 s | 5,82 |
+| 5× (`work\scale-5.json`) | 2560×2235 | 49,54 s | 4,04 |
+| 6× (`work\scale-6.json`) | 3072×2682 | 65,44 s | 3,06 |
+
+Los seis **PASS** sin `missing code`; capturas en `work\scale-N\frame_13200.ppm` y logs
+`work\scale-N.log`. `ctest` 2/2 (`i18n_catalog`, `config_roundtrip` con escala 6) en
+Windows y WSL Linux tras recompilar launcher. En la Intel UHD 620 de esta máquina 3× ya
+cae a 9,33 fps: la guía
+práctica es 1×/2× en iGPU, 3× como objetivo en GPU dedicada a 1080p, y 4×–6× quedan
+soportados pero solo tienen sentido en GPUs potentes (a 6× son ~144 MB de VRAM escalada
+por buffer y ~3 fps acá).
 
 **FMV `.PSS` (Galería de videos)**
 

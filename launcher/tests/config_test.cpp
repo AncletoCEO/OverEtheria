@@ -50,7 +50,7 @@ int main() {
     out.assets = "/assets/game disc";
     out.serial = "SLPM_660.33";
     out.language = "es";
-    out.scale = 3;
+    out.scale = 6;
     out.fullscreen = true;
     out.widescreen = true;
     out.ntsc = true;
@@ -65,7 +65,7 @@ int main() {
     check(in.iso == out.iso && in.game == out.game && in.memcard == out.memcard && in.assets == out.assets,
           "paths roundtrip with spaces");
     check(in.serial == out.serial && in.language == out.language, "serial and language roundtrip");
-    check(in.scale == 3 && in.fullscreen && in.widescreen && in.ntsc, "scale/fullscreen/widescreen/ntsc roundtrip");
+    check(in.scale == 6 && in.fullscreen && in.widescreen && in.ntsc, "scale/fullscreen/widescreen/ntsc roundtrip");
     check(in.bindings[0].keys == out.bindings[0].keys, "binding with a space roundtrips");
     check(in.bindings[12].keys == out.bindings[12].keys, "multi-word binding roundtrips");
     check(in.bindings[16].keys == out.bindings[16].keys, "Left Shift roundtrips");
@@ -93,7 +93,7 @@ int main() {
     oe::Config parsed;
     check(oe::load_config_file(parsed, path), "manual ini with BOM/comments parses");
     check(parsed.iso == "/tmp/a.iso", "keys are case-insensitive");
-    check(parsed.scale == 3, "scale is clamped to 3");
+    check(parsed.scale == 6, "scale is clamped to 6");
     check(parsed.fullscreen && !parsed.widescreen && parsed.ntsc, "booleans and video parse");
     check(parsed.bindings[0].keys == std::vector<std::string>({"W", "Up Arrow"}), "bind keys split on commas and keep spaces");
     check(parsed.bindings[12].keys == std::vector<std::string>({"Space", "Return", "Keypad Enter"}),

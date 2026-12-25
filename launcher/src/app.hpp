@@ -28,7 +28,7 @@ struct Config {
     std::string assets;     // the ISO extracted to a folder; the game reads this, not the ISO
     std::string serial;     // SLES_537.68 (Europe) or SLPM_660.33 (Japan)
     std::string language;   // "en" or "es"; empty means resolve from the system
-    int scale = 1;          // inner resolution: 1, 2 or 3
+    int scale = 1;          // inner resolution: 1 to 6
     bool fullscreen = false;
     bool widescreen = false;
     bool ntsc = false;      // false: PAL (50 Hz), true: NTSC (60 Hz)
