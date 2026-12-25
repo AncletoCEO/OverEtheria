@@ -412,6 +412,14 @@ Desde `state-modes.state` (5350) en headless:
   frame 8400 con Capítulo 8 + `Normal`, 8700/9600 Fiel/Galumn, 12300 tarjeta
   `Capítulo 8 / Manifestación`, y 13300/14900 en la misión con HUD `TIEMPO 00:00:13 →
   00:00:40`, `x 0`, enemigos y minimapa (`work\chapter8\`, 6 capturas).
+- **Capítulo 9 (`Un paseo por el Purgatorio`, save 100 %)**: cinco `down` más que Cap. 1
+  (7500/7600/7700/7800/7900/8000/8100/8200) seleccionan Cap. 9 y `cross` en
+  8400/8700/9500/10300/11100/11400 atraviesan Normal y personajes
+  (`work\chapter9.json` **PASS**, 15000 frames, 154,15 s, 49,95 fps, loaded 7300):
+  frame 8500 con Capítulo 9 + `Normal`, 8800/9700 Fiel/Galumn, 12400 tarjeta
+  `Capítulo 9 / Un paseo por el Purgatorio`, y 13400/15000 en la misión con HUD
+  `TIEMPO 00:00:02 → 00:00:45`, `x 0`, etiqueta `Buscar y dest…` y minimapa
+  (`work\chapter9\`, 6 capturas).
 - `down` en 5450 y 5560 (menú) y `cross` en 5800 selecciona **Aventura de secuaces**.
   Antes fallaba con `missing code at 0x001546C0 (ra 0x0050F7BC)` (frame 6001); un
   `PS2_DUMP=work/ram-aventura.bin` en el halt mostró que en `0x154000` estaba
@@ -763,13 +771,14 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
   (8150 frames en PASS con timeout 140 s; ver §Hallazgo).
 - Selección de etapa desbloqueada (Modo Bonific. → `Selecc. etapa`, `state-stages.state`);
   probado Capítulos 1, 2, 3 (`Tierra sagrada`), 4 (`El líder de los Enviados`),
-  5 (`Oraciones olvidadas`), 6 (`El nuevo OZ`), 7 (`Theologia`) y 8
-  (`Manifestación`) hasta la misión (`state-chapter1.state`, `state-chapter2.state`,
-  `work\chapter3d.json`, `work\chapter4.json`, `work\chapter5.json`,
-  `work\chapter6.json`, `work\chapter7.json`, `work\chapter8.json`), Aventura de
+  5 (`Oraciones olvidadas`), 6 (`El nuevo OZ`), 7 (`Theologia`), 8
+  (`Manifestación`) y 9 (`Un paseo por el Purgatorio`) hasta la misión
+  (`state-chapter1.state`, `state-chapter2.state`, `work\chapter3d.json`,
+  `work\chapter4.json`, `work\chapter5.json`, `work\chapter6.json`,
+  `work\chapter7.json`, `work\chapter8.json`, `work\chapter9.json`), Aventura de
   secuaces tras registrar `mission12`
   (`state-aventura.state`), Aventura de Dorothy (traducción en vivo de `0x15B090`) y
-  Galerías; quedan recorrer las galerías restantes, los capítulos 9+ y las colisiones.
+  Galerías; quedan recorrer las galerías restantes, los capítulos 10+ y las colisiones.
 - EFU (`vu/lower/efu`, 13/223 líneas): **aceptado como DIFF conocido** en
   `KNOWN_DIFF`; son bits bajos de aproximaciones ERCPR/ERLENG/ERSQRT/ESIN y no se
   persiguen (ver §Autotests); el resto completo (**55/55** ejecutados: 54 PASS,

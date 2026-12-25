@@ -255,8 +255,8 @@
               "name": "Inicio de misión",
               "status": "partial",
               "evidence": "commits 31364a9, 8666919, df214af, c3233a1",
-              "measured": "Prólogo, Aventura de secuaces y Capítulos 1–8 desde save 100% con HUD, combate y cámara; tick 50/60 Hz medido",
-              "note": "faltan misiones 9+, HUD 4:3 y fin de misión"
+              "measured": "Prólogo, Aventura de secuaces y Capítulos 1–9 desde save 100% con HUD, combate y cámara; tick 50/60 Hz medido",
+              "note": "faltan misiones 10+, HUD 4:3 y fin de misión"
             },
             {
               "name": "Combate completo",
