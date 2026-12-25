@@ -69,7 +69,10 @@
       el Capítulo 1 (`work\chapter1-input.json`, `10-validacion.md`); quedan las
       colisiones (abiertas en `gameplay-validation`).
 - [ ] Confirmar que la misión se completa y termina → `gameplay-validation` Fases 0–2
-      (con save 100 % y guardado real).
+      (con save 100 % y guardado real). Avance: save 100 % importado y validado, guardado
+      real en Modo Bonific. + recarga desde `Load Game` verificados, y las 24 entradas de
+      `Selecc. etapa` (Capítulos 1–20 y dos etapas extra) llegan a gameplay; falta el
+      flujo de fin de misión.
 - [x] Medir el tick y corregir el timing → `gameplay-validation` Fase 1. Medido:
       PAL 50 Hz vs NTSC 60 Hz, HUD +11 s/+9 s en 550 frames, 981.402 vs 983.040 ciclos
       (`work\tick-pal.*`/`tick-ntsc.*`, `07-runtime-nativo.md`, `10-validacion.md`).
@@ -77,7 +80,10 @@
       `handheld-portmaster` Fase 1 (paquete AOT) y `runtime-validation`. Avance
       (2026-12-24): `mission12.bin` registrada tras el dump de RAM de Aventura de
       secuaces (`00154000_1821BC73.bin`, 36336 entradas, 377 unidades; ver
-      `docs/analysis/10-validacion.md`); quedan los demás módulos.
+      `docs/analysis/10-validacion.md`); quedan los demás módulos. Avance
+      (2026-12-25): las 24 entradas de `Selecc. etapa` se validaron hasta misión con
+      ventanas en vivo (`games/sword/ee-live/`); el paquete AOT sigue en
+      `vita-native-port`/`handheld-portmaster`.
 
 **Gate**: una misión jugable de punta a punta (aunque sea sin audio). ⏳ se valida en
 `gameplay-validation`.

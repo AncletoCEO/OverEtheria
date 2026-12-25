@@ -10,9 +10,12 @@
 
 ## Fase 0 — Re-verificación y línea base (#21)
 
-- [ ] Importar el save 100 % a `work/memcard-100.ps2` y crear savestates para una escena
+- [x] Importar el save 100 % a `work/memcard-100.ps2` y crear savestates para una escena
       con objetos circulares, HUD visible y un FMV reproducible (ver
-      `runtime-validation` Fase 1).
+      `runtime-validation` Fase 1). Hecho en `runtime-validation` (archivado
+      2026-12-25): `mc-import-psu.py` → `work\memcard-100.ps2` (`RESULT: fine`),
+      savestates `state-menu/loadlist/modes/win/play/stages` y FMV reproducible con
+      `work\gallery-movie.json` (11.500 frames desde `state-modes`).
 - [x] Medir el estado actual con capturas deterministas 4:3 y 16:9 (estirado) de la misma
       escena/savestate: fps, resolución de ventana y métricas (proporción de círculos,
       HUD, píxeles no vacíos) en JSON. Evidencia: gameplay con ventana 4:3 (976×759,
@@ -157,10 +160,15 @@ como argumentos/entorno verificables en el log.
 
 ## Fase 6 — Documentación y cierre
 
-- [ ] Documentar el pipeline y las mediciones con métricas y comandos (sin imágenes en
-      git) en `docs/analysis/`.
-- [ ] Actualizar `README.md`/`README.es.md`, `docs/STATUS.md`/`docs/es/STATUS.md` y
-      `docs/status/port_status.json`; regenerar SVGs con `generate-status.py`.
+- [x] Documentar el pipeline y las mediciones con métricas y comandos (sin imágenes en
+      git) en `docs/analysis/`. Hecho: `07-runtime-nativo.md` §Línea base de video,
+      §Hor+ (PAL/JP/UNDUB), §Multiplicadores internos 1×–6× y §Filtro de presentación;
+      JSON y comandos citados en `10-validacion.md`; las capturas quedan en `work/`.
+- [x] Actualizar `README.md`/`README.es.md`, `docs/STATUS.md`/`docs/es/STATUS.md` y
+      `docs/status/port_status.json`; regenerar SVGs con `generate-status.py`. Hecho:
+      estado con escala 1×–6×, filtro entero/bilineal/CAS, 16:9 y PAL/NTSC en launcher
+      (`port_status.json` §Escala y pantalla completa / Launcher), READMEs y STATUS
+      actualizados; `generate-status.py --check` verde.
 - [ ] Reportar en los issues #21/#22/#23 el resultado por fase con evidencia.
 - [ ] Sincronizar el spec `graphics` y archivar el change.
 
