@@ -517,6 +517,37 @@ distintos de 0, `missing code`, halts inesperados, frames no alcanzados y patron
 `require`/`forbid`; calcula fps desde el frame cargado. Pendiente: usar
 `--record`/`replay.py` para el gate de regresión.
 
+### Utilidades manuales (`play-sword.ps1`, `capture-window.ps1`)
+
+Son wrappers manuales, no gates deterministas (usan `Start-Sleep`); los gates usan
+`run-scenario.py`/`replay.py`. Documentados en `07-runtime-nativo.md` §Reproducción de
+la corrida y §Línea base de video:
+
+- `scripts/play-sword.ps1 [-Seconds 120] [-Cutscene Fast|Skip] [-Shot work/shot.png]`:
+  lanza `ps2run` con la secuencia medida de botones (video PAL → memory card → menú
+  → Story Mode), opcionalmente avanza el diálogo con pulsos cortos (`Fast`) o corta
+  con `start` (`Skip`) y captura la ventana con `capture-window.ps1` si se pasa `-Shot`.
+- `scripts/capture-window.ps1 -Out work\shot.png [-ProcessName ps2run]`: captura la
+  ventana real del proceso con `PrintWindow` (usado en `movie43/169.png`,
+  `window169.png`, `window169-normal-b.png`); imprime `printwindow=True -> <ruta>`.
+  Requiere ventana visible; para frames deterministas usar `run-scenario --frames-dir`.
+
+### Métricas conectadas a los gates (Fase 4)
+
+No hay mediciones duplicadas entre changes:
+
+- **Gráficos** (`graphics-upscale-widescreen`): `scripts/video-metrics.py` (histograma
+  luma, dHash/aHash, SSIM/RMSE, bbox amarillo, píxeles no negros) y sus JSON se
+  documentan en `07-runtime-nativo.md` §Línea base de video; las tareas de Fase 0/1/2
+  citan esos valores (p. ej. SSIM 0,87110/RMSE 13,11; 0,83521/RMSE 26,68;
+  `window-metrics-b.json`).
+- **Audio** (`audio-spu2-sfx`): `wavcheck.py` (RMS/pico, bandas, `silent_share`,
+  gaps/clicks) con mediciones en `09-audio-spu2.md` y umbrales A/B en la sección
+  `Métricas de audio (wavcheck.py)` de este documento (RMS ±0,5 dB, cuota ±0,02,
+  `silent_share` ±0,02, 0 gaps/clicks nuevos, pico ≤ 0 dBFS).
+- **Runtime**: `ps2spu2test`/`spu2-envelope-check.py` cubren el fix de envolvente; el
+  A/B de audio usa los mismos umbrales sin recalcularlos.
+
 ## CI
 
 `.github/workflows/runtime.yml` (nuevo) corre en `ubuntu-latest`: clona el commit pineado
@@ -610,5 +641,6 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
 - Revisar si el DIFF conocido de EFU (`vu/lower/efu`, bits basura 13/223 líneas)
   merece corrección del emulador VU; el resto está completo (**55/55** ejecutados:
   54 PASS, 1 DIFF conocido, 0 HANG/FAIL; 1325 s).
-- Métricas visuales/audio con umbrales (Fase 4 de `runtime-validation`).
+- Sincronizar/archivar el spec `runtime-testing` y el resto de changes abiertos cuando
+  sus gates cierren.
 - Revisar en CI el workflow `runtime.yml` una vez subido.

@@ -144,8 +144,12 @@ sin fix, en menos de 60 s y sin contenido del juego. ✅ (`ps2spu2test` 0 fallos
       98,73 s, 28,36 fps (`work/hang-diag4.json`); con 75–90 s se cortaba antes. El
       workaround `PS2_THREADS=1` (10000 frames en 319,23 s, 14,57 fps) sigue válido
       pero no es necesario para avanzar; falta entender/optimizar `sub_0050b7e0`.
-- [ ] Dejar `scripts/play-sword.ps1` y `capture-window.ps1` como wrappers o utilidades
-      manuales documentadas sobre el harness.
+- [x] Dejar `scripts/play-sword.ps1` y `capture-window.ps1` como wrappers o utilidades
+      manuales documentadas sobre el harness: `play-sword.ps1` (-Seconds/-Cutscene
+      Fast|Skip/-Shot) reproduce la secuencia de botones medida; `capture-window.ps1`
+      (-Out/-ProcessName) captura la ventana real con PrintWindow; ambos usan
+      `Start-Sleep` y quedan documentados en `07-runtime-nativo.md` y `10-validacion.md`
+      §Utilidades manuales (los gates deterministas usan `run-scenario`/`replay`).
 
 **Gate**: un comando emite PASS/FAIL de los escenarios (menú, cutscene, gameplay con save
 100 %, replay) y deja log + métricas JSON reproducibles. ⏳ menú/lista en PASS; en curso el
@@ -165,8 +169,13 @@ resto.
       canal, clippeo, `silent_share`, cuotas de banda, gaps/clicks y segmentos por 5 s;
       A/B comparable de los primeros 83 s (RMS ±0,01 dB, bandas ±0,0004, 0 gaps/clicks) y
       tramo completo de 318,6 s; umbrales propuestos en `10-validacion.md`.
-- [ ] Conectar las métricas (histograma/SSIM y audio) a los gates de
-      `graphics-upscale-widescreen` y `audio-spu2-sfx` sin duplicar mediciones.
+- [x] Conectar las métricas (histograma/SSIM y audio) a los gates de
+      `graphics-upscale-widescreen` y `audio-spu2-sfx` sin duplicar mediciones:
+      `video-metrics.py` + JSON de `07-runtime-nativo.md` se citan en las tareas de
+      gráficos (SSIM 0,87110/13,11; 0,54709/27,86; 0,83521/26,68); `wavcheck.py` y sus
+      umbrales A/B (`10-validacion.md` §Métricas de audio) cubren el gate de audio con
+      mediciones en `09-audio-spu2.md`; `ps2spu2test`/`spu2-envelope-check.py` cubren el
+      fix sin recalcular. Enlazado en `10-validacion.md` §Métricas conectadas a gates.
 
 **Gate**: las métricas distinguen regresiones medidas (audio antes/después del fix, 4:3
 vs 16:9 estirado) y los umbrales quedan documentados.
