@@ -47,8 +47,15 @@ máquina limpia; los smoke tests de CLI pasan.
 
 ## Fase 3 — UI
 
-- [ ] Progreso de la preparación línea a línea.
-- [ ] Errores con la línea exacta del registro.
+- [x] Progreso de la preparación línea a línea. La UI lee el log por frame con
+      `read_progress()` (último `[progress] %`), muestra barra + texto y el panel
+      `tail(..., 200)`; `--last-progress work\sample-prep.log` →
+      `100 ready to play` (exit 0). Ver `10-validacion.md`.
+- [x] Errores con la línea exacta del registro. `last_error_line()` en
+      `launcher/src/main.cpp` busca la última línea con indicador de error (o la última
+      no vacía, trunc 240) y la agrega a `PrepareFailedFmt` al fallar la preparación;
+      launcher recompilado (`work\launcher-build`, llama a `overetheria-launcher.exe`) e
+      `i18n_test` `105 keys` OK. Falta la prueba visual de fallo en GUI.
 - [ ] Selector de archivos propio en Linux (sin `zenity`).
 - [ ] Añadir strings nuevos al catálogo i18n (ES/EN) conforme los agregan los otros
       changes (p. ej. pestaña Video de `graphics-upscale-widescreen`) y mantener el test de

@@ -13,6 +13,8 @@
 #include <windows.h>
 #endif
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -76,6 +78,28 @@ std::string tail(const std::string &path, std::size_t lines) {
     const std::size_t first = all.size() > lines ? all.size() - lines : 0;
     for (std::size_t i = first; i < all.size(); ++i) out += all[i] + "\n";
     return out;
+}
+
+std::string last_error_line(const std::string &path) {
+    std::ifstream in(path);
+    if (!in) return {};
+    std::string line, last, error;
+    while (std::getline(in, line)) {
+        line = clean(line);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        const std::size_t first = line.find_first_not_of(" \t");
+        if (first == std::string::npos) continue;
+        line.erase(0, first);
+        last = line;
+        std::string lower = line;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        static const char *const needles[] = {"error", "failed", "could not", "couldn't", "missing", "halted", "fatal", "refused", "not found", "exception"};
+        if (std::any_of(std::begin(needles), std::end(needles), [&](const char *needle) { return lower.find(needle) != std::string::npos; })) error = line;
+    }
+    std::string chosen = error.empty() ? last : error;
+    if (chosen.size() > 240) chosen = chosen.substr(0, 237) + "...";
+    return chosen;
 }
 
 std::pair<std::size_t, std::uint64_t> dir_stats(const std::string &dir) {
@@ -359,6 +383,8 @@ int main(int argc, char **argv) {
                 prepare_message = i18n::tr(i18n::Key::PrepareDoneNoExe);
             } else {
                 prepare_message = format_message(i18n::Key::PrepareFailedFmt, code);
+                const std::string detail = last_error_line(prepare_log);
+                if (!detail.empty()) prepare_message += "\n" + detail;
             }
         }
 

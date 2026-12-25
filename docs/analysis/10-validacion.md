@@ -647,6 +647,18 @@ Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, 
     1,66 s en vivo, exit 0.
 - La escritura en el log es la misma que se muestra en consola (`tee -a` en `.sh`,
   `Add-Content` en `.ps1`).
+- **Errores con la línea exacta (Fase 3)**: `launcher/src/main.cpp` agrega
+  `last_error_line()`: al fallar la preparación (código ≠ 0) busca la última línea del
+  log que contenga un indicador de error (`error`, `failed`, `could not`, `missing`,
+  `halted`, `fatal`, `refused`, `not found`, `exception`) o, si no hay, la última no
+  vacía (truncada a 240 caracteres), y la agrega como segunda línea a
+  `PrepareFailedFmt`. El progreso ya se refresca por frame con `read_progress()` (último
+  `[progress] %` del log) y el panel muestra las últimas 200 líneas (`tail`).
+  Verificado: build `work/launcher-build` con `tools\ninja` + `tools\llvm-mingw`;
+  `work\launcher-build\bin\overetheria-launcher.exe --last-progress
+  work\sample-prep.log` → `100 ready to play` (exit 0); `i18n_test.exe` →
+  `i18n catalog ok (105 keys)` (exit 0). La prueba visual de una preparación fallida
+  desde la GUI queda pendiente (el flujo CLI ya imprimía las últimas 40 líneas).
 
 ## Pendiente
 
