@@ -10,9 +10,9 @@
 ## Resumen
 
 **El juego arranca y corre en nativo** sobre `ps2-native-recomp`: menú de vídeo, diálogo de
-memory card, menú principal, cutscene, entrada al gameplay, Capítulos 1–18 desde el save
-100 %, japonés `Oz` (ventana y headless), música y efectos de sonido, más guardado/carga
-real en memory card. Todavía no es jugable de punta a punta: faltan los overlays de las
+memory card, menú principal, cutscene, entrada al gameplay, Capítulos 1–18 y 19
+(`Canción de destrucción`) desde el save 100 %, japonés `Oz` (ventana y headless),
+música y efectos de sonido, más guardado/carga real en memory card. Todavía no es jugable de punta a punta: faltan los overlays de las
 misiones restantes, HUD 4:3/pillarbox del FMV, culling lateral y el cierre de misión.
 
 | Métrica | Valor | Evidencia |
@@ -84,8 +84,10 @@ bytes descubiertos sobre `.text` del ELF).
 
 ## Huecos y problemas conocidos
 
-- **Misiones**: Prólogo, Aventura de secuaces, Capítulos 1–18 y `mission01` JP tienen
-  gameplay medido; faltan los overlays de las demás misiones y los Capítulos 19+.
+- **Misiones**: Prólogo, Aventura de secuaces, Capítulos 1–18 y Capítulo 19
+  (`Canción de destrucción`) tienen gameplay medido; faltan las otras dos entradas del
+  Capítulo 19, el Capítulo 20 (`Viento de luz`), las etapas extra (`Soldados de OZ!`,
+  `Caín`) y los overlays de las demás misiones.
 - **Cámara y fin de misión**: cámara (stick derecho), combate, tick 50/60 Hz y
   pausa/reanudación medidos en Prólogo y Capítulos 1/3/4; falta el fin de misión y el
   HUD/etiqueta/finalización JP.

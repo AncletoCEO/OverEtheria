@@ -159,6 +159,17 @@ para Fase 1–3.)
       Cap. 18 + Normal, 9700/10600 Fiel/Galumn, 13300 tarjeta `Capítulo 18 / Las ofrendas
       de los puros`, frames 14300/15900 en misión con HUD `TIEMPO 00:00:13→00:00:40`,
       `x 0`, objetivo `000`, enemigos y minimapa (`work\chapter18\`, 6 capturas).
+      También **Capítulo 19 (`Canción de destrucción`)**: `down` 7500…9200 (18 presses) +
+      `cross` 9400/9700/10500/11300/12100/12400 → `work\chapter19.json` **PASS** 16000
+      frames (207,14 s, 42,0 fps); frame 9500 Cap. 19 + Normal, 9800/10700 Fiel/Galumn,
+      13400 tarjeta `Capítulo 19 / Canción de destrucción`, frames 14400/16000 en misión
+      con HUD `DOROTHY`, `TIEMPO 00:00:12→00:00:39`, `x 0` y minimapa
+      (`work\chapter19\`, 6 capturas). La lista tiene 24 entradas y termina en tres
+      `Capítulo 19` (`Canción de destrucción`, `El último deseo`, `Dorothy`), `Capítulo
+      20 / Viento de luz` y dos `Etapa extra` (`Soldados de OZ!`, `Caín`): sondeos
+      `work\stage-tail-probe.json` (21 `down` → `Viento de luz`),
+      `work\stage-wrap-probe.json` (24 `down` → `Capítulo 1`) y
+      `work\stage-total-probe.json` (30 `down` → `Capítulo 7`), todos PASS.
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
