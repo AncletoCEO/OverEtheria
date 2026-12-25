@@ -29,8 +29,8 @@ de [Requisitos](#requisitos).
 
 **El juego arranca y corre en nativo.** El menú de video, el diálogo de memory card, el
 menú principal, la cutscene inicial, el Prólogo, los Capítulos 1–18 y 19 (`Canción de
-destrucción`, `El último deseo`) desde el save 100 % y el japonés `Oz` (ventana y
-headless) funcionan y responden a input; música/efectos,
+destrucción`, `El último deseo`, `Dorothy`) desde el save 100 % y el japonés `Oz`
+(ventana y headless) funcionan y responden a input; música/efectos,
 guardado/carga real en memory card, escala interna 1×–6× y filtros de presentación están
 medidos. Todavía no es jugable de punta a punta: faltan los overlays de las misiones
 restantes, HUD 4:3/pillarbox del FMV, culling lateral y el cierre de misión.

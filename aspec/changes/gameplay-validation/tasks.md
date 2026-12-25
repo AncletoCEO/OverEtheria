@@ -177,6 +177,12 @@ para Fase 1–3.)
       14500/16200 en misión con HUD `PRAESTIGIATORES`, `TIEMPO 00:00:13→00:00:41`,
       `x 0` y minimapa (`work\chapter19b\`, 6 capturas). Quedan `Capítulo 19 /
       Dorothy`, Capítulo 20 y las etapas extra.
+      También **Capítulo 19 (`Dorothy`)**: `down` 7500…9400 (20 presses) + `cross`
+      9600/9900/10700/11500/12300/12600 → `work\chapter19c.json` **PASS** 16300 frames
+      (202,38 s, 44,47 fps); frame 9700 Cap. 19 (`Dorothy`) + Normal, 10000/10900
+      Fiel/Galumn, 13600 tarjeta `Capítulo 19 / Dorothy`, frames 14600/16300 en misión
+      con HUD `PRAESTIGIATORES`, `TIEMPO 00:00:13→00:00:41`, `x 0`, combate activo y
+      minimapa (`work\chapter19c\`, 6 capturas). Quedan Capítulo 20 y las etapas extra.
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.

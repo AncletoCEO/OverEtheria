@@ -29,8 +29,8 @@ You need the toolchain from [Requirements](#requirements).
 
 **The game starts and runs natively.** The video menu, memory card dialog, main menu,
 opening cutscene, Prologue, Chapters 1–18 and 19 (`Canción de destrucción`,
-`El último deseo`) from the 100% save and Japanese `Oz` (windowed and headless) work
-and respond to input; music/effects, a real memory-card
+`El último deseo`, `Dorothy`) from the 100% save and Japanese `Oz` (windowed and
+headless) work and respond to input; music/effects, a real memory-card
 save/reload, internal 1×–6× scaling and presentation filters are measured. It is not yet
 playable end to end: the remaining mission overlays, 4:3 HUD/FMV pillarbox, lateral
 culling and the end-of-mission flow are still pending.
