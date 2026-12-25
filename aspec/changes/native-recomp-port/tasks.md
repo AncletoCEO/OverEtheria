@@ -51,8 +51,11 @@
 - [x] Menú principal (`THE SWORD OF ETHERIA — Story Mode / Start New`).
 - [x] Cutscene inicial: escena 3D, retrato y diálogo, ~33 fps.
 - [x] Captura reproducible de la ventana (`scripts/capture-window.ps1`).
-- [ ] Savestates/`play.py` para no repetir el arranque en cada corrida →
+- [x] Savestates/`play.py` para no repetir el arranque en cada corrida →
       `runtime-validation` Fase 3 (el runtime ya soporta `--load-state`/`--save-state`).
+      Hecho en `runtime-validation` (archivado 2026-12-25): `scripts/run-scenario.py`,
+      `--save-state`/`--load-state`, replay con `replay.py` y savestates estables en
+      `work/` (`state-menu`, `state-stages`, `state-play`, `state-aventura`, …).
 
 **Gate**: frame presentado con el menú real. ✅
 
@@ -62,10 +65,14 @@
       combate con el tutorial `Tap ⬜ for combo attack` (~48 fps).
 - [x] Guardar estados con `--save-state` para retomar sin repetir la cutscene.
 - [ ] Verificar input de combate (cuadrado), cámara y colisiones → `gameplay-validation`
-      Fase 1.
+      Fase 1. Avance (2026-12-25): combate, cámara y movimiento validados en el Prólogo y
+      el Capítulo 1 (`work\chapter1-input.json`, `10-validacion.md`); quedan las
+      colisiones (abiertas en `gameplay-validation`).
 - [ ] Confirmar que la misión se completa y termina → `gameplay-validation` Fases 0–2
       (con save 100 % y guardado real).
-- [ ] Medir el tick y corregir el timing → `gameplay-validation` Fase 1.
+- [x] Medir el tick y corregir el timing → `gameplay-validation` Fase 1. Medido:
+      PAL 50 Hz vs NTSC 60 Hz, HUD +11 s/+9 s en 550 frames, 981.402 vs 983.040 ciclos
+      (`work\tick-pal.*`/`tick-ntsc.*`, `07-runtime-nativo.md`, `10-validacion.md`).
 - [ ] Registrar el resto de overlays `MWo` de misión → `vita-native-port` /
       `handheld-portmaster` Fase 1 (paquete AOT) y `runtime-validation`. Avance
       (2026-12-24): `mission12.bin` registrada tras el dump de RAM de Aventura de
@@ -106,11 +113,15 @@ repartido.
 
 - [ ] Release reproducible por tag, con validación MD5 del ISO del usuario → `release.yml`
       ya empaqueta v0.1.x; falta la validación MD5 registrada en el pipeline.
-- [ ] Sin contenido del juego en el repo ni en los artefactos → guard en `launcher.yml`
-      (`no-game-content`) y revisión en cada change de port.
-- [ ] Documentar plataformas, rendimiento y deuda (matching, audio, cinemáticas) →
+- [x] Sin contenido del juego en el repo ni en los artefactos → guard en `launcher.yml`
+      (`no-game-content`) y revisión en cada change de port. Presente el job
+      `no-game-content` (`.github/workflows/launcher.yml`, rechaza ISO/BIOS/ELF/overlays/
+      código generado en git) y `git status` limpio en los cierres de este change.
+- [x] Documentar plataformas, rendimiento y deuda (matching, audio, cinemáticas) →
       `docs/STATUS.md`/`docs/status/port_status.json` (ver contradicciones viejas en
-      `audio-spu2-sfx` Fase 4).
+      `audio-spu2-sfx` Fase 4). Actualizados `STATUS.md`/`es`, `README.md`/`es` y
+      `port_status.json` (plataformas, rendimiento 1×–6×, deuda y pendientes);
+      `generate-status.py --check` verde.
 - [ ] Cerrar el change → cuando los changes derivados cierren sus gates respectivos.
 
 **Gate**: release reproducible, estado publicado sin contradicciones y change cerrado.

@@ -90,6 +90,9 @@ el catálogo i18n está completo en ambos idiomas.
       `docs/STATUS.md`/`docs/es/STATUS.md` + `port_status.json`/SVG (`e17f1f7` y este
       commit), con pendientes explícitos (instalación limpia, pruebas visuales, JP).
 - [ ] Sincronizar el spec `launcher`/`launcher-ux` y archivar el change.
-- [ ] Revisar `git status` sin contenido del juego ni binarios de build.
+- [x] Revisar `git status` sin contenido del juego ni binarios de build. Revisado
+      (2026-12-25): `git check-ignore` confirma `Sword of Etheria.iso`, `work/` y
+      `tools/` ignorados, y `git status --short` queda limpio tras los cierres
+      (commits de gameplay-validation y archivo de runtime-validation).
 
 **Gate**: documentación subida, estado regenerado con `--check` verde y change archivado.
