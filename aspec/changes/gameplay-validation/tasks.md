@@ -153,7 +153,12 @@ para Fase 1–3.)
       (197,08 s, 43,13 fps); frame 9300 Cap. 17 + Normal, 9600/10500 Fiel/Galumn, 13200
       tarjeta `Capítulo 17 / El ataque de la nada`, frames 14200/15800 en misión con HUD
       `TIEMPO 00:00:13→00:00:40`, `x 0`, combate activo y minimapa
-      (`work\chapter17\`, 6 capturas).
+      (`work\chapter17\`, 6 capturas). También **Capítulo 18 (`Las ofrendas de los
+      puros`)**: `down` 7500…9100 (17 presses) + `cross` 9300/9600/10400/11200/12000/12300
+      → `work\chapter18.json` **PASS** 15900 frames (192,32 s, 44,72 fps); frame 9400
+      Cap. 18 + Normal, 9700/10600 Fiel/Galumn, 13300 tarjeta `Capítulo 18 / Las ofrendas
+      de los puros`, frames 14300/15900 en misión con HUD `TIEMPO 00:00:13→00:00:40`,
+      `x 0`, objetivo `000`, enemigos y minimapa (`work\chapter18\`, 6 capturas).
 
 **Gate**: el jugador se mueve, ataca y recibe daño en la primera misión (y en una tardía
 desde el save 100 %), con evidencia automatizada/determinista.
