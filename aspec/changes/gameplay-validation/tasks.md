@@ -138,8 +138,23 @@ desde el save 100 %), con evidencia automatizada/determinista.
       `□ 連打で連続攻撃` (frame 10000 `work\oz-mission\`); `square` cada ~150 frames
       (9300–10200) produce combos/efectos visibles (frames 9800/10200/10800,
       `work\oz-input\`), corrida PASS 10800 frames (87,21 s, 34,40 fps) sin
-      `missing code`, y savestate `work\oz-gameplay.state` (frame 10400). En headless
-      single-thread falta la entrada `0x7F2DD8` (con ventana `ee-live` la resuelve).
+      `missing code`, y savestate `work\oz-gameplay.state` (frame 10400).
+      **Headless JP resuelto**: reconstruido `native-oz` con las entradas actuales
+      (`games/oz/entries.txt` ya tenía `7f2dd8`/`7f76c0`; el exe era viejo): 400 frames
+      PASS (3,5 s, 114,31 fps, sin `ee-live`; `work\oz-headless-test.json`); 3000
+      frames con `start` 2800 → **PASS** 22,4 s, 133,9 fps, frames 1200/2400/3000
+      (2400 `PRESS START BUTTON / OZ Over Zenith`, 3000 menú `New Game`/`Load Game`;
+      `work\oz-headless-flow.json`). Gameplay headless: primer fallo `0x154530` →
+      `PS2_DUMP=work\oz-ram-play.bin` mostró `mission01.bin` en `0x154000`
+      (`MWo3` text `0x2bc0`/data `0x4900`); registrado `00154000_CD9FC54C.bin`
+      (29.952 B) + 2800 entradas; luego fallo `0x136BC0` → dump mostró
+      `prg_player_0.bin` en `0x100000` (text `0x37dc0`/data `0x19000`); registrado
+      `00100000_27F9F503.bin` (331.264 B) + 57.200 entradas (total 147.503); `eerecomp`
+      291 unidades/3 overlays/147.440 instrucciones; rebuild `native-oz`. Corrida
+      `work\oz-headless-play.json` **PASS** 10800 frames desde `oz-gameplay.state`
+      (10400→10800, `square` 10500/10600/10700), 28,74 s (13,92 fps), capturas
+      10600/10800 (`work\oz-headless-play\`, dHash `692a3e36…`→`6d2b3a2e…`), sin
+      `missing code` ni `ee-live`.
 - [x] Documentar diferencias (texto, audio, nombres, guardado) respecto a PAL.
       Tabla comparativa en `docs/analysis/07-runtime-nativo.md` §Diferencias PAL vs JP:
       título/copyright y selector de 5 idiomas PAL vs arranque directo `OZ Over Zenith`;
@@ -152,10 +167,13 @@ desde el save 100 %), con evidencia automatizada/determinista.
       ambos `savedata%02d.bin`/`save00`; card JP sigue vacía (1 dir/0 files), guardado
       JP en card pendiente; escucha A/B de audio UNDUB pendiente.
 
-**Gate (avance)**: con ventana + `ee-live` + `--ntsc` + memory card, `Oz` llega a una
-escena jugable con tutorial y responde a input (`square` → combos; evidencia en
-`07-runtime-nativo.md` y savestates `oz-prologue.state`/`oz-gameplay.state`). Quedan
-diferencias PAL/JA y la entrada `0x7F2DD8` para JP headless/portable.
+**Gate (avance)**: ✅ con ventana (`ee-live`) + `--ntsc` + memory card, `Oz` llega a una
+escena jugable con tutorial y responde a input (`square` → combos; `07-runtime-nativo.md`,
+savestates `oz-prologue.state`/`oz-gameplay.state`); diferencias PAL/JA documentadas y
+JP **headless** validado (boot→título 3000 frames y gameplay 10400→10800, 291 unidades,
+overlays `menu`/`mission01`/`prg_player_0`, sin `ee-live` ni `missing code`). Quedan para
+seguimiento: HUD/etiqueta de misión y finalización JP, guardado JP en card y escucha A/B
+de audio JP/UNDUB.
 
 ## Fase 4 — Cierre
 

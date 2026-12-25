@@ -150,7 +150,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\capture-window.ps1 -
 |---|---|---|
 | PAL (`Sword of Etheria, The (Europe)`) | `SLES_537.68` | completo: menú, memory card, menú principal, cutscene y gameplay |
 | PAL *undub* v1.0 | `SLES_537.68` | mismo ELF que PAL (SHA-256 idéntico): usa el mismo build; re-verificado 2026-12-24 con `The Sword of Etheria (E) UNDUB v1.0.iso` (ventana + `--pal` + `work\memcard-undub.ps2` vacía): **PASS** 3600 frames (74,63 s, 48,24 fps, sin `missing code`), frame 3600 (`work\undub-boot\`) en `Select video format… PAL (50Hz)`; `cross` en 1300 avanza al **menú de idioma** (`Choose the language for audio and text…`, English seleccionado, Français/Deutsch/Italiano/Español; frames 1500–5000, `work\undub-menu\`, **PASS** 5000 frames en 101,38 s, 49,32 fps); `cross` en 1650 confirma English y llega al **attract** `PRESS START BUTTON / THE SWORD OF ETHERIA` (frame 2600) y a la demo jugable (frames 3600–5400; `work\undub-afterlang\`, **PASS** 5500 frames en 111,35 s, 49,39 fps); `start` en 3000 abre el **menú principal** (`THE SWORD OF ETHERIA` / `New Game` / `Load Game`; frames 3200–4000, `work\undub-main\`, **PASS** 5000 frames en 101,88 s, 49,08 fps), frame 4800 vuelve a la demo/attract; misión y voces/audio aún sin probar |
-| Japón (`Oz`) | `SLPM_660.33` | arranque/attract re-verificado 2026-12-24 con `Oz (Japan).iso`: compila (223 unidades), ventana + `--ntsc` + `work\memcard-oz.ps2` vacía → **PASS** 2400 frames (42,17 s, 56,91 fps, 0 `missing code`), frames 1200/2400 con «PRESS START BUTTON / OZ Over Zenith»; `[ee-live]` carga 16 ventanas de código |
+| Japón (`Oz`) | `SLPM_660.33` | arranque/attract re-verificado 2026-12-24 con `Oz (Japan).iso`: build actual de **291 unidades** con 3 overlays (`menu`, `mission01`, `prg_player_0`), ventana + `--ntsc` + `work\memcard-oz.ps2` vacía → **PASS** 2400 frames (42,17 s, 56,91 fps, 0 `missing code`), frames 1200/2400 con «PRESS START BUTTON / OZ Over Zenith» |
 
 Notas de la versión japonesa:
 
@@ -164,10 +164,37 @@ Notas de la versión japonesa:
   `missing code`); frames 1200/2400 (`work\oz-boot-card/`) muestran «PRESS START
   BUTTON» y el logo «OZ Over Zenith». El log registra el reboot de IOP con
   `rom0:UDNL cdrom0:\IOP\IOPRP300.IMG` y `LOADFILE ... reports 3000`.
-- El build JP viejo (223 unidades, sin explore) en **headless single-thread** falla a
-  los 117 frames con `missing code at 0x007F2DD8 (ra 0x006AF838)`; con ventana pasa
-  porque `ee-live` aporta las 16 ventanas de código (`games/oz/ee-live`). Para JP
-  headless/portable falta una ronda de exploración/entradas.
+- **Headless JP resuelto (2026-12-25)**: con el build actual y los overlays JP
+  registrados ya no hace falta `ee-live` ni `--window`. Causa inicial: el build JP
+  viejo (223 unidades) no tenía las entradas actuales; `games/oz/entries.txt` ya
+  incluía `7f2dd8`/`7f76c0`, pero `ps2run.exe` de `native-oz` era anterior. Recompilado
+  `native-oz` (CMAKE/glob de 277 unidades), arranque headless:
+  - `work\oz-headless-test.json`: 400 frames **PASS** en 3,5 s (114,31 fps), sin
+    `missing code` ni `ee-live`.
+  - `work\oz-headless-flow.json`: 3000 frames headless con `--ntsc` +
+    `work\memcard-oz.ps2` y `start` en 2800: **PASS** en 22,4 s (133,9 fps), capturas
+    1200/2400/3000 (`work\oz-headless-flow\`: frame 2400 «PRESS START BUTTON / OZ
+    Over Zenith», frame 3000 menú `New Game` / `Load Game`).
+  - Gameplay headless desde `oz-gameplay.state` (10400): primer fallo
+    `missing code at 0x00154530 (ra 0x005541D4)`; `PS2_DUMP=work\oz-ram-play.bin`
+    mostró en `0x154000` a **`mission01.bin`** (`MWo3`, base `0x154000`, text `0x2bc0`,
+    data `0x4900`). `register-overlay.py work\oz-ol.bin mission01.bin
+    tools\ps2-native-recomp\games\oz\overlays` escribió
+    `00154000_CD9FC54C.bin` (29.952 B, text `0x2bc0`, data `0x4900`) y 2800 entradas;
+    tras `eerecomp` (277 unidades) apareció `missing code at 0x00136BC0 (ra
+    0x004F078C)`; el dump mostró en `0x100000` a **`prg_player_0.bin`** (`MWo3`, text
+    `0x37dc0`, data `0x19000`). Registrado:
+    `00100000_27F9F503.bin` (331.264 B, text `0x37dc0`, data `0x19000`) + 57.200
+    entradas (total **147.503** en `entries.txt`, incluido `menu` `E0A97327`).
+    `eerecomp` final: **291 unidades**, 3 overlays, 147.440 instrucciones de overlay;
+    `ninja` reconstruyó `native-oz`.
+  - Resultado: `work\oz-headless-play.json` **PASS** 10800 frames desde
+    `oz-gameplay.state` (10400→10800; `square` 10500/10600/10700), 28,74 s (13,92 fps),
+    capturas 10600/10800 con efectos de combo (`work\oz-headless-play\`; dHash
+    `692a3e36…`→`6d2b3a2e…`), sin `missing code` ni `ee-live`. Comandos:
+    `register-overlay.py` + append de entradas + `eerecomp.exe games\oz\disc\SLPM_660.33
+    --entries games\oz\entries.txt --overlays games\oz\overlays --out generated\oz` +
+    `cmake --build build\native-oz --target ps2run`.
 - **Menú japonés re-verificado (2026-12-24)**, todo con ventana + `--ntsc` +
   `work\memcard-oz.ps2` vacía, sin `missing code`:
   - `start` en 2800 → menú título con `New Game` / `Load Game` (frames 3000/4000,
@@ -196,8 +223,10 @@ Notas de la versión japonesa:
   - Con `square` pulsado cada ~150 frames (9300–10200; `work\oz-input\`): **responde a
     input** — frames 9800/10200/10800 con golpes/efectos (estrellas amarillas en 10200,
     ataque púrpura en 10800); corrida **PASS** 10800 frames en 87,21 s (34,40 fps),
-    sin `missing code`, y savestate `work\oz-gameplay.state` (frame 10400). Falta
-    confirmar la etiqueta/HUD de misión y las diferencias PAL/JA.
+    sin `missing code`, y savestate `work\oz-gameplay.state` (frame 10400). Las capturas
+    del tutorial/combate JP son en la escena cueva y aún no muestran HUD/etiqueta de
+    misión; queda pendiente confirmar HUD/etiqueta y finalización de misión. Diferencias
+    PAL/JA documentadas abajo.
 - **Hor+ JP validado (2026-12-24)**: `pnach.py fetch` obtuvo
   `SLPM-66033_22031DAA.pnach`; aplicado a una copia del ELF JP con ventana
   (`work\wide-oz\patched\SLPM_660.33`, 4 palabras en `0x4F6F20/24` y `0x4F72F0/F4`),
@@ -513,7 +542,8 @@ ISOs locales añadidos en la raíz del repo (ignorados por git, nunca versionado
     (`0x3FAAAAAB` = 4/3) → `mtc1 f1`, `addiu r5,sp,0x58/0x68`; `div.s` original en
     `0x4F6F28`/`0x4F72F8`, stores `+0x5C`/`+0x6C`.
 - JP y UNDUB ya se ejecutaron con ventana (`ee-live`) según lo documentado arriba;
-  el ELF JP todavía necesita la entrada `0x7F2DD8` para headless/portable sin `ee-live`.
+  `work\oz-headless-flow.json` y `work\oz-headless-play.json` validan JP headless sin
+  `ee-live` tras registrar `mission01`/`prg_player_0` y rebuild de `native-oz`.
 
 **Diferencias PAL vs JP (observado)**
 
