@@ -121,11 +121,14 @@ if ($LASTEXITCODE -ne 0) { Say 'could not prepare the runtime (network?)'; exit 
 
 $patch = Join-Path $repo 'patches\ps2-native-recomp-sword.patch'
 if (Test-Path $patch) {
+    # A previous run leaves the patch's new files untracked; checkout/reset do not remove them.
+    & git -C $Game clean -fdq -e /third_party -e /work -e /isos
     Say 'applying the game adjustments'
     & git -C $Game apply $patch
     if ($LASTEXITCODE -ne 0) {
         Say 'the adjustments do not match this runtime version: restoring and retrying'
         & git -C $Game reset --hard --quiet $RecompCommit
+        & git -C $Game clean -fdq -e /third_party -e /work -e /isos
         & git -C $Game apply $patch
         if ($LASTEXITCODE -ne 0) { Say 'could not apply the game adjustments'; exit 1 }
     }

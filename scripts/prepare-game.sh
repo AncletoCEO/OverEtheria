@@ -87,6 +87,8 @@ game="$(cd "$game" && pwd)"
 git -C "$game" fetch --quiet origin "$recomp_commit"
 say "pinning the runtime to $recomp_commit"
 git -C "$game" checkout --quiet --force "$recomp_commit"
+# A previous run leaves the patch's new files untracked; checkout/reset do not remove them.
+git -C "$game" clean -fdq -e /third_party -e /work -e /isos
 
 patch="$repo/patches/ps2-native-recomp-sword.patch"
 if [ -f "$patch" ]; then
@@ -94,6 +96,7 @@ if [ -f "$patch" ]; then
     if ! git -C "$game" apply "$patch"; then
         say "the adjustments do not match this runtime version: restoring and retrying"
         git -C "$game" reset --hard --quiet "$recomp_commit"
+        git -C "$game" clean -fdq -e /third_party -e /work -e /isos
         git -C "$game" apply "$patch" || { say "could not apply the game adjustments"; exit 1; }
     fi
 fi
