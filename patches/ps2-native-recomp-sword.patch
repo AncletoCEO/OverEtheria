@@ -1,8 +1,38 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index fc673ba..66f9cf1 100644
+index fc673ba..08bb4b0 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -189,6 +189,16 @@ if(NOT EMSCRIPTEN)
+@@ -15,6 +15,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ 
+ set(PS2_GENERATED "" CACHE PATH "Folder with the C++ generated for a game")
+ set(PS2_RUNTIME_LIB "" CACHE FILEPATH "libps2runtime.a built earlier from this source tree (scripts/runtime.sh); a game links it instead of compiling the runtime again")
++option(PS2_NO_GPU "Build without wgpu (CPU software rasterizer only, e.g. cross-compiled handhelds)" OFF)
+ 
+ if(WIN32)
+     add_link_options(-static-libgcc -static-libstdc++)
+@@ -130,7 +131,9 @@ if(NOT EMSCRIPTEN)
+ endif()
+ 
+ set(PS2_WGPU_DIR "${CMAKE_SOURCE_DIR}/third_party/wgpu-native" CACHE PATH "wgpu-native release folder")
+-if(EMSCRIPTEN OR EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a")
++set(PS2_GPU_ENABLED OFF)
++if(NOT PS2_NO_GPU AND (EMSCRIPTEN OR EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a"))
++    set(PS2_GPU_ENABLED ON)
+     set(PS2_GS_WGSL "${CMAKE_BINARY_DIR}/gs_wgsl.cpp")
+     add_custom_command(OUTPUT "${PS2_GS_WGSL}"
+         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/gs.wgsl -DOUT=${PS2_GS_WGSL} -DNAME=kGsShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+@@ -142,7 +145,9 @@ if(EMSCRIPTEN OR EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a")
+     if(NOT PS2_PREBUILT)
+         target_sources(ps2runtime PRIVATE runtime/src/gs/gpu/gpu.cpp "${PS2_GS_WGSL}" "${PS2_BLIT_WGSL}")
+     endif()
+-    target_compile_definitions(ps2runtime ${PS2_API} PS2_GPU)
++    if(NOT PS2_PREBUILT)
++        target_compile_definitions(ps2runtime PUBLIC PS2_GPU)
++    endif()
+     if(EMSCRIPTEN)
+         target_compile_options(ps2runtime PUBLIC --use-port=emdawnwebgpu)
+         target_link_options(ps2runtime PUBLIC --use-port=emdawnwebgpu)
+@@ -189,6 +194,16 @@ if(NOT EMSCRIPTEN)
      if(WIN32)
          target_link_libraries(ps2iopboundstest PRIVATE synchronization)
      endif()
@@ -19,6 +49,26 @@ index fc673ba..66f9cf1 100644
  endif()
  
  if(PS2_GENERATED)
+@@ -220,6 +235,9 @@ if(PS2_GENERATED)
+ 
+     add_executable(ps2run host/main.cpp)
+     target_link_libraries(ps2run PRIVATE ps2game ps2runtime)
++    if(PS2_PREBUILT AND PS2_GPU_ENABLED)
++        target_compile_definitions(ps2run PRIVATE PS2_GPU)
++    endif()
+     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+         target_sources(ps2run PRIVATE host/profile.cpp)
+         target_compile_definitions(ps2run PRIVATE PS2_PROFILE)
+@@ -254,6 +272,9 @@ if(PS2_GENERATED)
+         # the game controller path tested with SDL's virtual controllers, no game needed: ninja -C build/native-<game> ps2padtest
+         add_executable(ps2padtest EXCLUDE_FROM_ALL host/pad_test.cpp host/window.cpp host/keymap.cpp host/quickmenu.cpp host/stretch.cpp)
+         target_include_directories(ps2padtest PRIVATE runtime/src)
++        if(PS2_PREBUILT AND PS2_GPU_ENABLED)
++            target_compile_definitions(ps2padtest PRIVATE PS2_GPU)
++        endif()
+         target_link_libraries(ps2padtest PRIVATE ps2runtime SDL2::SDL2)
+     endif()
+ endif()
 diff --git a/host/keymap.cpp b/host/keymap.cpp
 index ea997e0..cdf03b4 100644
 --- a/host/keymap.cpp
@@ -57,7 +107,7 @@ index 3d53298..f23038c 100644
  
  // The picture looks the F2 key goes through. The number is also the video option bits (ps2/video.hpp): bit 0 smooth edges, bit 1 soft, bit 2 sharp (look 4: cubic enlargement + light sharpening; look 5 = sharp + smooth edges).
 diff --git a/host/main.cpp b/host/main.cpp
-index f13f208..d3d94fd 100644
+index f13f208..0f30276 100644
 --- a/host/main.cpp
 +++ b/host/main.cpp
 @@ -62,7 +62,7 @@ int usage() {
@@ -69,7 +119,38 @@ index f13f208..d3d94fd 100644
                   "              [--record file] [--no-record] [--replay file [--replay-continue]] [--rtc seconds]\n");
      return 2;
  }
-@@ -582,6 +582,7 @@ int main(int argc, char **argv) {
+@@ -549,6 +549,30 @@ int main(int argc, char **argv) {
+         argc = wide_argc;
+         argv = utf8_argv.data();
+     }
++#endif
++#ifndef _WIN32
++    // Hand-held/PortMaster layout: run from the port folder with no arguments and use gamedata/disc and gamedata/memcard.ps2.
++    static std::vector<std::string> auto_args;
++    static std::vector<char *> auto_argv;
++    if (argc < 2) {
++        std::error_code ec;
++        for (const char *dir : {"gamedata/disc", "disc", "data/disc"}) {
++            for (const char *elf : {"SLES_537.68", "SLPM_660.33"}) {
++                const std::string program = std::string(dir) + "/" + elf;
++                if (!std::filesystem::is_regular_file(program, ec)) continue;
++                auto_args = {argv[0], program, "--disc", dir, "--window", "--fullscreen"};
++                const std::string card = std::string(dir) + "/../memcard.ps2";
++                if (std::filesystem::is_regular_file(card, ec)) auto_args.insert(auto_args.end(), {"--memcard", card});
++                auto_argv.clear();
++                for (std::string &a : auto_args) auto_argv.push_back(a.data());
++                auto_argv.push_back(nullptr);
++                argc = static_cast<int>(auto_args.size());
++                argv = auto_argv.data();
++                break;
++            }
++            if (argc >= 2) break;
++        }
++    }
+ #endif
+     if (argc < 2) return usage();
+ #ifdef _WIN32
+@@ -582,6 +606,7 @@ int main(int argc, char **argv) {
          else if (a == "--misses" && i + 1 < argc) ps2::g_options.misses_path = argv[++i];
          else if (a == "--trace-syscalls") ps2::g_options.trace_syscalls = true;
          else if (a == "--widescreen") ps2::g_options.widescreen = true;
@@ -91,7 +172,7 @@ index f1e34ce..684dae6 100644
      bool scale_locked = false;  // PS2_SCALE is set: keys.ini does not count
      bool fullscreen = false;
 diff --git a/host/window.cpp b/host/window.cpp
-index 69cc793..5ed8791 100644
+index 69cc793..6cfdc5e 100644
 --- a/host/window.cpp
 +++ b/host/window.cpp
 @@ -1077,7 +1077,7 @@ void menu_command(quickmenu::Command c, int step) {
@@ -103,7 +184,32 @@ index 69cc793..5ed8791 100644
          g_keys.scale = g_scale_next;
          rewrite_keys_file([](const std::string &t) { return keymap::with_scale(t, g_scale_next); }, "resolution");
          set_notice("Resolution " + std::to_string(g_scale_next) + "x" + (g_scale_next == g_scale_now ? "" : ": used when the game starts the next time"));
-@@ -1765,11 +1765,11 @@ bool open_window(bool fullscreen) {
+@@ -1345,7 +1345,24 @@ void poll() {
+         std::fprintf(stderr, "[hitch] reading the controllers and the notice took %.1f ms%s", ps2::hitch::ms_since(after_events), "\n");
+ }
+ 
++// PS2_SCREEN_DUMP=<dir>: with --frame-at N, write the picture actually handed to SDL (the screen path) as PPM.
++void dump_display_frame(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h) {
++    static const std::string dir = ps2::os::env("PS2_SCREEN_DUMP");
++    if (dir.empty() || !ps2::frame_capture_requested(ps2::frames_run())) return;
++    char name[64];
++    std::snprintf(name, sizeof name, "/frame_%05llu.ppm", static_cast<unsigned long long>(ps2::frames_run()));
++    if (std::FILE *f = ps2::os::open(dir + name, "wb")) {
++        std::fprintf(f, "P6\n%u %u\n255\n", w, h);
++        for (std::uint32_t i = 0; i < w * h; ++i) {
++            const std::uint8_t px[3] = {static_cast<std::uint8_t>(rgba[i]), static_cast<std::uint8_t>(rgba[i] >> 8), static_cast<std::uint8_t>(rgba[i] >> 16)};
++            std::fwrite(px, 1, 3, f);
++        }
++        std::fclose(f);
++    }
++}
++
+ void show_pixels(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h) {
++    dump_display_frame(rgba, w, h);
+     if (w != g_tex_w || h != g_tex_h) {
+         if (g_texture) SDL_DestroyTexture(g_texture);
+         g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, static_cast<int>(w), static_cast<int>(h));
+@@ -1765,11 +1782,11 @@ bool open_window(bool fullscreen) {
      // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the quick menu writes it), else 1. It is read
      // when the graphics start (run_window, after this), so setting it here is in time.
      g_scale_locked = !ps2::os::env("PS2_SCALE").empty();
@@ -260,12 +366,14 @@ index caf4151..9a8951c 100644
  
  struct WindowTarget {
 diff --git a/runtime/src/disc.cpp b/runtime/src/disc.cpp
-index 340aba7..aadb7c1 100644
+index 340aba7..d9568b5 100644
 --- a/runtime/src/disc.cpp
 +++ b/runtime/src/disc.cpp
-@@ -7,7 +7,10 @@
+@@ -6,8 +6,12 @@
+ #include <algorithm>
  #include <cctype>
  #include <cstdio>
++#include <cstdlib>
  #include <cstring>
 +#include <filesystem>
  #include <map>
@@ -274,7 +382,7 @@ index 340aba7..aadb7c1 100644
  #include <set>
  
  namespace ps2::disc {
-@@ -86,9 +89,129 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
+@@ -86,9 +90,162 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
  
  void self_check();
  
@@ -287,15 +395,34 @@ index 340aba7..aadb7c1 100644
 +    std::uint64_t size = 0;
 +    std::string path;
 +    std::FILE *file = nullptr;
++    std::uint64_t used = 0;
 +};
 +
++constexpr std::size_t kFolderMaxOpen = 8;  // handhelds/Vita have a small descriptor table: LRU pool, reopen by file
 +std::vector<FolderFile> g_folder;
 +std::mutex g_folder_lock;
++std::size_t g_folder_open = 0, g_folder_max_open = 0;
++std::uint64_t g_folder_clock = 0, g_folder_opens = 0;
++
++void report_folder_stats() {
++    if (std::getenv("PS2_DISC_FD_STATS"))
++        std::fprintf(stderr, "[disc] folder descriptor pool: max %zu open (limit %zu), %llu opens\n", g_folder_max_open, kFolderMaxOpen,
++                     static_cast<unsigned long long>(g_folder_opens));
++    g_folder_open = g_folder_max_open = 0;
++    g_folder_opens = g_folder_clock = 0;
++}
++
++struct FolderStatsAtExit {
++    ~FolderStatsAtExit() {
++        if (g_folder_open || g_folder_max_open) report_folder_stats();
++    }
++} g_folder_stats_at_exit;
 +
 +void close_folder() {
 +    std::lock_guard<std::mutex> hold(g_folder_lock);
 +    for (auto &f : g_folder)
 +        if (f.file) std::fclose(f.file);
++    report_folder_stats();
 +    g_folder.clear();
 +    g_reader = {};
 +    g_probe = {};
@@ -372,9 +499,23 @@ index 340aba7..aadb7c1 100644
 +                continue;
 +            }
 +            if (!it->file) {
++                if (g_folder_open >= kFolderMaxOpen) {
++                    FolderFile *victim = nullptr;
++                    for (auto &f : g_folder)
++                        if (f.file && (!victim || f.used < victim->used)) victim = &f;
++                    if (victim) {
++                        std::fclose(victim->file);
++                        victim->file = nullptr;
++                        --g_folder_open;
++                    }
++                }
 +                it->file = std::fopen(it->path.c_str(), "rb");
 +                if (!it->file) break;
++                ++g_folder_open;
++                ++g_folder_opens;
++                g_folder_max_open = std::max(g_folder_max_open, g_folder_open);
 +            }
++            it->used = ++g_folder_clock;
 +            const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(chunk, it->size - in));
 +#if defined(_WIN32)
 +            if (_fseeki64(it->file, static_cast<long long>(in), SEEK_SET) != 0) break;
@@ -431,7 +572,7 @@ index ae5f346..82e67cc 100644
      if ((blit.options & 4u) != 0u) {
          c = sharp_scene(in.uv);
 diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
-index c99d52d..246a28c 100644
+index c99d52d..49502c4 100644
 --- a/runtime/src/gs/gpu/gpu.cpp
 +++ b/runtime/src/gs/gpu/gpu.cpp
 @@ -29,6 +29,7 @@ extern const char kBlitShader[];
@@ -442,7 +583,62 @@ index c99d52d..246a28c 100644
  }
  
  namespace ps2::gs::gpu {
-@@ -1827,7 +1828,7 @@ bool init(Mode m) {
+@@ -1178,6 +1179,25 @@ void submit(WGPUTextureView present_view = nullptr) {
+ #else
+     wgpuDevicePoll(g_device, false, nullptr);
+ #endif
++    static const unsigned sync_every = [] {
++        const char *s = std::getenv("PS2_GPU_SYNC_FRAMES");
++        return s ? static_cast<unsigned>(std::strtoul(s, nullptr, 10)) : 0u;
++    }();
++    if (sync_every && g_submits % sync_every == 0) {
++        bool done = false;
++        WGPUQueueWorkDoneCallbackInfo cb = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
++        cb.mode = WGPUCallbackMode_AllowProcessEvents;
++        cb.callback = [](WGPUQueueWorkDoneStatus, WGPUStringView, void *flag, void *) { *static_cast<bool *>(flag) = true; };
++        cb.userdata1 = &done;
++        wgpuQueueOnSubmittedWorkDone(g_queue, cb);
++        wait_until(done);
++    }
++    static const bool mem_log = std::getenv("PS2_GPU_MEM_LOG") != nullptr;
++    if (mem_log && g_submits % 100 == 0)
++        std::fprintf(stderr, "[gpu] mem submit %llu: data=%llu params=%llu arena=%zu/%zu cmds=%zu/%zu precs=%zu/%zu seen=%zu pending=%zu/%zu\n",
++                     static_cast<unsigned long long>(g_submits), static_cast<unsigned long long>(g_data_size), static_cast<unsigned long long>(g_params_size),
++                     g_arena.size(), g_arena.capacity, g_commands.size(), g_commands.capacity(), g_param_records.size(), g_param_records.capacity(),
++                     g_cache_seen.size(), g_image.pending.size(), g_image.pending.capacity());
+     g_commands.clear();
+     g_command_info.clear();
+     ++g_serial;
+@@ -1724,6 +1744,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+     dd.requiredLimits = &limits;
+     const WGPUFeatureName timestamp_feature = WGPUFeatureName_TimestampQuery;
+     g_timestamps = wgpuAdapterHasFeature(adapter, WGPUFeatureName_TimestampQuery);
++    if (const char *t = std::getenv("PS2_GPU_TIMESTAMPS"); t && std::strcmp(t, "0") == 0) g_timestamps = false;
+     if (g_timestamps) {
+         dd.requiredFeatureCount = 1;
+         dd.requiredFeatures = &timestamp_feature;
+@@ -1769,7 +1790,9 @@ bool init(Mode m) {
+         for (char &c : backend) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+         if (backend == "vulkan") order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"}), forced = true;
+         else if (backend == "dx12" || backend == "d3d12") order.push_back({WGPUInstanceBackend_DX12, "Direct3D 12"}), forced = true;
+-        else std::fprintf(stderr, "[gpu] PS2_GPU_BACKEND=%s is not vulkan, dx12 or d3d12: ignored\n", os::env("PS2_GPU_BACKEND").c_str());
++        else if (backend == "gl" || backend == "gles" || backend == "opengl" || backend == "opengles")
++            order.push_back({WGPUInstanceBackend_GL, "OpenGL ES"}), forced = true;
++        else std::fprintf(stderr, "[gpu] PS2_GPU_BACKEND=%s is not vulkan, dx12, d3d12 or gl: ignored\n", os::env("PS2_GPU_BACKEND").c_str());
+     }
+     if (order.empty()) {
+ #ifdef _WIN32
+@@ -1777,6 +1800,9 @@ bool init(Mode m) {
+         order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"});
+ #else
+         order.push_back({WGPUInstanceBackend_Primary, "the best API"});
++        // Handhelds without usable Vulkan (BananaOS: Panfrost GLES 3.1): wgpu's GL backend can run the same compute shaders when a
++        // surfaceless EGL context is available; it is tried only when the primary APIs find no adapter.
++        order.push_back({WGPUInstanceBackend_GL, "OpenGL ES"});
+ #endif
+     }
+ #endif
+@@ -1827,7 +1853,7 @@ bool init(Mode m) {
              g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
          }
      }
@@ -451,7 +647,18 @@ index c99d52d..246a28c 100644
      g_copy_words = (1u << 20) * g_scale * g_scale;
      if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
      g_tiles_per_row = (2048 * static_cast<int>(g_scale) + g_tile - 1) / g_tile;
-@@ -2646,7 +2647,8 @@ bool present(const DisplaySource &src) {
+@@ -2368,6 +2394,10 @@ void stats() {
+     std::fprintf(stderr, "[gpu] %llu submits, dispatches:", static_cast<unsigned long long>(g_submits));
+     for (int i = 0; i < kPipelines; ++i) std::fprintf(stderr, " %s %llu", kEntryPoints[i], static_cast<unsigned long long>(g_dispatches[i]));
+     std::fprintf(stderr, "\n");
++    std::fprintf(stderr, "[gpu] mem end: data=%llu params=%llu arena=%zu/%zu cmds=%zu/%zu precs=%zu/%zu seen=%zu pending=%zu/%zu cache=%zu\n",
++                 static_cast<unsigned long long>(g_data_size), static_cast<unsigned long long>(g_params_size), g_arena.size(), g_arena.capacity,
++                 g_commands.size(), g_commands.capacity(), g_param_records.size(), g_param_records.capacity(), g_cache_seen.size(), g_image.pending.size(),
++                 g_image.pending.capacity(), g_cache_ring.size());
+ }
+ 
+ void configure_surface() {
+@@ -2646,7 +2676,8 @@ bool present(const DisplaySource &src) {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -461,7 +668,7 @@ index c99d52d..246a28c 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
      ++g_field;
      g_have_previous = true;
-@@ -2826,7 +2828,8 @@ bool present_again() {
+@@ -2826,7 +2857,8 @@ bool present_again() {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -471,7 +678,7 @@ index c99d52d..246a28c 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 20, tail, sizeof tail);
      WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g_surface, &st);
-@@ -2876,6 +2879,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
+@@ -2876,6 +2908,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
              std::memcpy(rgba.data(), mapped, bytes);
              width = newest->width;
              height = newest->height;
@@ -486,7 +693,7 @@ index c99d52d..246a28c 100644
          }
          for (Copy &c : g_copies)
              if (c.ready && c.order <= newest->order) {
-@@ -2930,6 +2941,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
+@@ -2930,6 +2970,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
      height = src.height * g_scale;
      rgba.resize(static_cast<std::size_t>(width) * height);
      read_back(g_scratch, rgba.size() * 4, rgba.data());
@@ -902,10 +1109,10 @@ index 3441cb9..4e4b50f 100644
      ap.add_argument("--frames", type=int, help="end the run at this frame by itself instead of after --seconds (for PS2_PROFILE runs)")
 diff --git a/tests/disc_folder.cpp b/tests/disc_folder.cpp
 new file mode 100644
-index 0000000..48c9559
+index 0000000..b8a5110
 --- /dev/null
 +++ b/tests/disc_folder.cpp
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,135 @@
 +// Folder-mode disc reads served from an extracted disc, no game needed:
 +// ninja -C build/native-<game> ps2disctest
 +#include "ps2/disc.hpp"
@@ -1016,6 +1223,26 @@ index 0000000..48c9559
 +    check(!ps2::disc::open((root / "does-not-exist.iso").string()), "opening a missing image fails");
 +    check(!ps2::disc::is_open(), "is_open is false after a failed open");
 +    check(!ps2::disc::read(16, 1, buf), "read fails after the folder was closed");
++
++    // More files than the available descriptors: the LRU pool (8) reopens the files it evicted.
++    const fs::path pool = fs::temp_directory_path() / "ps2-disc-folder-pool-test";
++    fs::remove_all(pool, ec);
++    fs::create_directories(pool, ec);
++    std::vector<std::vector<unsigned char>> many;
++    for (int i = 0; i < 12; ++i) {
++        many.push_back(pattern(2048, static_cast<unsigned>(100 + i)));
++        write_file(pool / ("p" + std::to_string(100 + i) + ".bin"), many.back());
++    }
++    check(ps2::disc::open(pool.string()), "pool folder opens");
++    for (int i = 0; i < 12; ++i) {
++        std::memset(buf, 0, sizeof buf);
++        check(ps2::disc::read(16 + i, 1, buf), "pool read opens a new file");
++        check(std::memcmp(buf, many[i].data(), 2048) == 0, "pool read matches its file");
++    }
++    check(ps2::disc::read(16, 1, buf) && std::memcmp(buf, many[0].data(), 2048) == 0,
++          "pool rereads an evicted file through the LRU");
++    check(!ps2::disc::open((pool / "missing.iso").string()), "pool folder closes cleanly");
++    fs::remove_all(pool, ec);
 +
 +    fs::remove_all(root, ec);
 +    std::printf("disc folder: %d failed\n", failures);
