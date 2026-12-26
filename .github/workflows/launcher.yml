@@ -105,9 +105,12 @@ jobs:
           Write-Output "progress=$progress"
           if ($LASTEXITCODE -ne 0 -or "$progress" -notmatch '^100 ready to play') { throw "launcher --last-progress failed: $progress" }
           & $exe --last-progress (Join-Path $env:TEMP 'oe-missing.log') 2>&1 | Out-Null
-          if ($LASTEXITCODE -eq 0) { throw "missing progress log returned 0" }
+          $missingProgressCode = $LASTEXITCODE
+          if ($missingProgressCode -eq 0) { throw "missing progress log returned 0" }
           & $exe --check-iso (Join-Path $env:TEMP 'oe-missing.iso') 2>&1 | Out-Null
-          if ($LASTEXITCODE -eq 0) { throw "missing ISO returned 0" }
+          $missingIsoCode = $LASTEXITCODE
+          if ($missingIsoCode -eq 0) { throw "missing ISO returned 0" }
+          exit 0
 
   no-game-content:
     name: no game content tracked
