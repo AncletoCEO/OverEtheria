@@ -25,7 +25,7 @@ galleries and the mission overlays not yet registered are still pending.
 | Decomp coverage in overlays | 98.81% | `decomp/analysis/decompilation-summary.md` |
 | `.text` covered | 8,017,984 B | `main` 5,667,968 + `OL.BIN` 2,350,016 |
 | Published platforms | Windows x86-64, Linux x86-64 | release v0.1.11 |
-| PS Vita | pending | `aspec/changes/vita-native-port/` |
+| PS Vita | pending | `aspec/changes/archive/2026-12-26-vita-native-port/` |
 
 ## By platform
 
@@ -35,7 +35,7 @@ galleries and the mission overlays not yet registered are still pending.
 | Linux x86-64 | working | `OverEtheria-0.1.11-linux-x86_64.AppImage` (v0.1.11) |
 | PS Vita | pending | requires a 100% AOT build and registered overlays |
 
-CI: `.github/workflows/release.yml` builds and packages both platforms.
+CI: `.github/workflows/release.yml` builds and packages both x86-64 platforms.
 
 ## By runtime subsystem
 
@@ -106,7 +106,7 @@ bytes discovered over the ELF `.text`).
 - **Known DIFF**: `vu/lower/efu` (13/223 lines, last bits of EFU approximations) is
   accepted in `KNOWN_DIFF`; 54 PASS, 1 DIFF, 0 HANG/FAIL across 55 autotests.
 - **Port to Vita**: blocked by the live compiler (`<dlfcn.h>`/`<spawn.h>`) and by
-  overlays not precompiled; see `aspec/changes/vita-native-port/proposal.md`.
+  overlays not precompiled; see `aspec/changes/archive/2026-12-26-vita-native-port/proposal.md`.
 - **`main` at 61.69%**: reference-discovery debt, not lost code.
 
 ## Reproduction

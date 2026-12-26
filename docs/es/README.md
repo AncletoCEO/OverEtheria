@@ -34,6 +34,7 @@ Cada documento incluye cómo reproducir la medición.
 | [`../analysis/07-runtime-nativo.md`](../analysis/07-runtime-nativo.md) | Runtime nativo: build, parches, medición y reproducción |
 | [`../analysis/09-audio-spu2.md`](../analysis/09-audio-spu2.md) | Audio del SPU2: efectos perdidos (issue #16), captura y análisis |
 | [`../analysis/10-validacion.md`](../analysis/10-validacion.md) | Validación del runtime y del juego: tests unitarios, importación de save `.psu`, flujo Load Game y runner de escenarios |
+| [`../portmaster.md`](../portmaster.md) | Port handheld ARM64 / BananaOS / PortMaster (pausado): build, AOT, notas de dispositivo, mediciones y launcher anterior |
 
 ## Formatos
 

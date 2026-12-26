@@ -25,7 +25,7 @@ overlays de misión sin registrar.
 | Cobertura de decomp en overlays | 98,81 % | `decomp/analysis/decompilation-summary.md` |
 | `.text` cubierto | 8.017.984 B | `main` 5.667.968 + `OL.BIN` 2.350.016 |
 | Plataformas publicadas | Windows x86-64, Linux x86-64 | release v0.1.11 |
-| PS Vita | pendiente | `aspec/changes/vita-native-port/` |
+| PS Vita | pendiente | `aspec/changes/archive/2026-12-26-vita-native-port/` |
 
 ## Por plataforma
 
@@ -35,7 +35,7 @@ overlays de misión sin registrar.
 | Linux x86-64 | funciona | `OverEtheria-0.1.11-linux-x86_64.AppImage` (v0.1.11) |
 | PS Vita | pendiente | requiere build 100 % AOT y overlays registrados |
 
-CI: `.github/workflows/release.yml` construye y empaqueta ambas plataformas.
+CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x86-64.
 
 ## Por subsistema del runtime
 
@@ -107,7 +107,7 @@ bytes descubiertos sobre `.text` del ELF).
 - **DIFF conocido**: `vu/lower/efu` (13/223 líneas, últimos bits de aproximaciones EFU)
   queda aceptado en `KNOWN_DIFF`; 54 PASS, 1 DIFF, 0 HANG/FAIL en 55 autotests.
 - **Port a Vita**: bloqueado por el compilador en vivo (`<dlfcn.h>`/`<spawn.h>`) y por
-  overlays sin precompilar; ver `aspec/changes/vita-native-port/proposal.md`.
+  overlays sin precompilar; ver `aspec/changes/archive/2026-12-26-vita-native-port/proposal.md`.
 - **`main` a 61,69 %**: deuda de descubrimiento por referencias, no código perdido.
 
 ## Reproducción

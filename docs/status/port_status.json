@@ -295,7 +295,7 @@
     {
       "name": "PS Vita",
       "status": "pending",
-      "evidence": "aspec/changes/vita-native-port/proposal.md",
+      "evidence": "aspec/changes/archive/2026-12-26-vita-native-port/proposal.md",
       "note": "bloqueada por el compilador en vivo (se requiere 100 % AOT) y por los overlays no registrados"
     }
   ],
