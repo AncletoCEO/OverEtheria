@@ -92,6 +92,18 @@ enum class Key {
     GameClosedEarly,
     GameOpenHint,
 
+    // Launcher updates
+    UpdateCheck,
+    UpdateChecking,
+    UpdateAvailableFmt,
+    UpdateUpToDateFmt,
+    UpdateInstall,
+    UpdateDownloading,
+    UpdateApplying,
+    UpdateRestarting,
+    UpdateErrorFmt,
+    UpdateUnsupported,
+
     // Command line
     CliGameStarted,
     CliPrepareLaunchFailed,

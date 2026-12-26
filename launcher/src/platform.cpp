@@ -30,16 +30,8 @@ std::string narrow(const std::wstring &w);
 #endif
 
 std::string exe_dir() {
-#ifdef _WIN32
-    wchar_t buffer[32768];
-    const DWORD n = GetModuleFileNameW(nullptr, buffer, 32768);
-    if (!n) return ".";
-    return narrow(fs::path(std::wstring(buffer, n)).parent_path().wstring());
-#else
-    std::error_code ec;
-    const fs::path p = fs::read_symlink("/proc/self/exe", ec);
-    return ec ? "." : p.parent_path().string();
-#endif
+    const std::string path = exe_path();
+    return path.empty() ? "." : fs::path(path).parent_path().string();
 }
 
 bool writable(const fs::path &dir) {
@@ -103,6 +95,19 @@ int g_prepare_status = 0;
 #endif
 
 }  // namespace
+
+std::string exe_path() {
+#ifdef _WIN32
+    wchar_t buffer[32768];
+    const DWORD n = GetModuleFileNameW(nullptr, buffer, 32768);
+    if (!n) return {};
+    return narrow(fs::path(std::wstring(buffer, n)).wstring());
+#else
+    std::error_code ec;
+    const fs::path p = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? std::string() : p.string();
+#endif
+}
 
 std::string data_dir() {
     static const std::string dir = [] {

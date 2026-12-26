@@ -17,6 +17,10 @@ juego. Pide tu ISO en el primer arranque y construye el juego **en tu equipo**.
   del mouse y escribe `keys.ini` del runtime.
 - **Guardado**: memory card de 8 MB; si el archivo no existe, el juego la formatea al
   guardar. Podés abrir la carpeta o restablecer la tarjeta.
+- **Actualización integrada**: «Buscar actualizaciones» consulta el último release de
+  GitHub; si hay una versión nueva, «Descargar y actualizar» baja el paquete de la
+  plataforma y reemplaza/reinicia el launcher solo (paquete de Windows o AppImage de
+  Linux; necesita `curl` o `wget` en el `PATH`).
 
 ## Contenido extraído
 
@@ -83,8 +87,8 @@ resolución interna 1×–6×, filtro de presentación (entero, bilineal o CAS),
 completa, 16:9 con Hor+ y HUD `safe`/`wide`, y PAL/NTSC; el selector de ISO en Linux es
 propio (ImGui, sin `zenity`). El progreso de preparación se refresca por frame y los
 errores muestran la última línea útil del registro. `launcher.ini` persiste rutas,
-escala, filtro, video, `hud` y controles (`config_test` 26 PASS; `i18n_test` 114 claves;
-ctest 2/2 en Windows y WSL). El guardado real y la recarga desde el save 100 % están
+escala, filtro, video, `hud` y controles (`config_test` 26 PASS; `i18n_test` 124 claves;
+`update_test` helpers de versión/JSON; ctest 3/3 en Windows y WSL). El guardado real y la recarga desde el save 100 % están
 verificados en el runtime; faltan el guardado desde partida nueva/tutorial y el de `Oz`,
 y las pruebas visuales manuales del modal/fallo. El flujo de instalación limpia
 (validar ISO + MD5 → preparar → lanzar) está verificado por CLI con el paquete limpio, el

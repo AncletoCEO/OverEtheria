@@ -44,6 +44,7 @@ struct IsoCheck {
 };
 
 std::string data_dir();                 // where settings, the card and saves live
+std::string exe_path();                 // full path of the running launcher executable
 std::string config_path();              // <data>/launcher.ini
 std::string default_memcard();          // <data>/memcard.ps2
 std::string default_assets();           // <data>/game/disc (the ISO extracted)

@@ -56,7 +56,8 @@ endif()
 add_executable(overetheria-launcher
     src/main.cpp
     src/config.cpp
-    src/platform.cpp)
+    src/platform.cpp
+    src/update.cpp)
 target_link_libraries(overetheria-launcher PRIVATE oe_i18n imgui SDL2::SDL2)
 if(TARGET SDL2::SDL2main AND NOT OE_CONSOLE)
     target_link_libraries(overetheria-launcher PRIVATE SDL2::SDL2main)
@@ -102,6 +103,18 @@ if(BUILD_TESTING)
         target_compile_options(config_test PRIVATE -Wall -Wextra)
     endif()
     add_test(NAME config_roundtrip COMMAND config_test)
+
+    add_executable(update_test tests/update_test.cpp src/update.cpp src/platform.cpp)
+    target_link_libraries(update_test PRIVATE oe_i18n)
+    if(WIN32)
+        target_link_libraries(update_test PRIVATE comdlg32 shell32)
+    endif()
+    if(MSVC)
+        target_compile_options(update_test PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(update_test PRIVATE -Wall -Wextra)
+    endif()
+    add_test(NAME update_helpers COMMAND update_test)
 endif()
 
 # SDL2 as a shared library must sit next to the launcher (also when it comes from FetchContent).

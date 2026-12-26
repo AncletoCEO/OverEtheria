@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "update.hpp"
 
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
@@ -215,6 +216,12 @@ std::string format_message(i18n::Key key, int code) {
     const std::string value = std::to_string(code);
     char buffer[512];
     std::snprintf(buffer, sizeof buffer, i18n::tr(key), value.c_str());
+    return buffer;
+}
+
+std::string format_message(i18n::Key key, const std::string &first, const std::string &second = {}) {
+    char buffer[512];
+    std::snprintf(buffer, sizeof buffer, i18n::tr(key), first.c_str(), second.c_str());
     return buffer;
 }
 
@@ -685,8 +692,10 @@ int main(int argc, char **argv) {
             ImGui::EndTabBar();
         }
 
+        const oe::UpdateStatus update = oe::update_status();
+        const bool update_running = oe::update_busy();
         ImGui::Separator();
-        ImGui::BeginDisabled(running || !ready);
+        ImGui::BeginDisabled(running || !ready || update_running);
         if (ImGui::Button(i18n::tr(i18n::Key::Play), ImVec2(160, 40))) {
             play_error.clear();
             play_closed_early = false;
@@ -708,6 +717,40 @@ int main(int argc, char **argv) {
             const std::string log = oe::game_log(config);
             oe::open_path(log.empty() ? (fs::path(oe::data_dir()) / "game.log").string() : log);
         }
+        ImGui::SameLine();
+        const bool can_install = update.phase == oe::UpdatePhase::Available;
+        ImGui::BeginDisabled(running || preparing || update_running);
+        if (ImGui::Button(i18n::tr(can_install ? i18n::Key::UpdateInstall : i18n::Key::UpdateCheck))) {
+            if (can_install) oe::update_install();
+            else oe::update_check(kVersion);
+        }
+        ImGui::EndDisabled();
+        std::string update_message;
+        ImVec4 update_color(0.72f, 0.76f, 0.82f, 1.0f);
+        switch (update.phase) {
+        case oe::UpdatePhase::Idle: break;
+        case oe::UpdatePhase::Checking: update_message = i18n::tr(i18n::Key::UpdateChecking); break;
+        case oe::UpdatePhase::Available:
+            update_message = format_message(i18n::Key::UpdateAvailableFmt, update.latest, kVersion);
+            update_color = ImVec4(0.4f, 0.9f, 0.5f, 1.0f);
+            break;
+        case oe::UpdatePhase::UpToDate:
+            update_message = format_message(i18n::Key::UpdateUpToDateFmt, kVersion);
+            update_color = ImVec4(0.4f, 0.9f, 0.5f, 1.0f);
+            break;
+        case oe::UpdatePhase::Downloading: update_message = i18n::tr(i18n::Key::UpdateDownloading); break;
+        case oe::UpdatePhase::Applying: update_message = i18n::tr(i18n::Key::UpdateApplying); break;
+        case oe::UpdatePhase::Restarting: update_message = i18n::tr(i18n::Key::UpdateRestarting); break;
+        case oe::UpdatePhase::Error:
+            update_message = format_message(i18n::Key::UpdateErrorFmt, update.error);
+            update_color = ImVec4(0.95f, 0.55f, 0.45f, 1.0f);
+            break;
+        case oe::UpdatePhase::Unsupported:
+            update_message = i18n::tr(i18n::Key::UpdateUnsupported);
+            update_color = ImVec4(0.95f, 0.75f, 0.3f, 1.0f);
+            break;
+        }
+        if (!update_message.empty()) ImGui::TextColored(update_color, "%s", update_message.c_str());
         if (!play_error.empty()) {
             ImGui::SameLine();
             ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), "%s", play_error.c_str());
@@ -765,6 +808,7 @@ int main(int argc, char **argv) {
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
         SDL_RenderPresent(renderer);
+        if (oe::update_take_restart()) quit = true;
     }
 
     if (running) oe::stop_game();

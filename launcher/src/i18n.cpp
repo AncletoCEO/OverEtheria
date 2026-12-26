@@ -96,6 +96,17 @@ constexpr Catalog kEn = {
     /* GameClosedEarly */ "The game closed on start. Open «Game log» to see why.",
     /* GameOpenHint */ "The game is open in its own window.",
 
+    /* UpdateCheck */ "Check for updates",
+    /* UpdateChecking */ "Checking for updates...",
+    /* UpdateAvailableFmt */ "Version %s is available (you have %s).",
+    /* UpdateUpToDateFmt */ "Launcher %s is up to date.",
+    /* UpdateInstall */ "Download and update",
+    /* UpdateDownloading */ "Downloading update...",
+    /* UpdateApplying */ "Installing update...",
+    /* UpdateRestarting */ "Restarting launcher...",
+    /* UpdateErrorFmt */ "Update failed: %s",
+    /* UpdateUnsupported */ "Automatic updates work in the Windows package and the Linux AppImage.",
+
     /* CliGameStarted */ "game started",
     /* CliPrepareLaunchFailed */ "could not launch the preparation",
     /* HelpText */
@@ -240,6 +251,17 @@ constexpr Catalog kEs = {
     /* GameLogButton */ "Registro del juego",
     /* GameClosedEarly */ "El juego se cerró al empezar. Abrí «Registro del juego» para ver el motivo.",
     /* GameOpenHint */ "El juego está abierto en su propia ventana.",
+
+    /* UpdateCheck */ "Buscar actualizaciones",
+    /* UpdateChecking */ "Buscando actualizaciones...",
+    /* UpdateAvailableFmt */ "Hay una versión %s disponible (tenés %s).",
+    /* UpdateUpToDateFmt */ "El launcher %s está actualizado.",
+    /* UpdateInstall */ "Descargar y actualizar",
+    /* UpdateDownloading */ "Descargando actualización...",
+    /* UpdateApplying */ "Instalando actualización...",
+    /* UpdateRestarting */ "Reiniciando el launcher...",
+    /* UpdateErrorFmt */ "Falló la actualización: %s",
+    /* UpdateUnsupported */ "La actualización automática funciona en el paquete de Windows y en el AppImage de Linux.",
 
     /* CliGameStarted */ "juego iniciado",
     /* CliPrepareLaunchFailed */ "no se pudo lanzar la preparación",
