@@ -3,7 +3,7 @@
 #
 #   bash scripts/prepare-game.sh --iso "/path/Sword of Etheria.iso" [--game-id sword|oz] [--data DIR]
 #
-# Requires Git, bash and the native toolchain (clang, ninja, cmake, python3) in PATH.
+# Requires Git, bash and the native toolchain (clang, cmake, python3, and ninja or make) in PATH.
 # In the AppImage the program lives on a read-only mount: --data (and the runtime clone)
 # go to a writable user folder, never to the mount.
 set -euo pipefail
@@ -51,6 +51,21 @@ python_bin="python3"
 progress 1 "validating the ISO"
 say "validating the ISO MD5"
 "$python_bin" "$repo/scripts/check-iso-md5.py" "$iso" || { say "unsupported ISO (MD5 not recognized); the launcher lists the supported discs"; exit 1; }
+
+# Native build prerequisites: fail early with an actionable message instead of a CMake error.
+missing=()
+for tool in git cmake python3; do command -v "$tool" > /dev/null 2>&1 || missing+=("$tool"); done
+if [ -z "${CXX:-}" ] && ! command -v clang++ > /dev/null 2>&1 && ! compgen -c clang++- 2> /dev/null | grep -Eq '^clang\+\+-[0-9]+$'; then
+    missing+=("clang++")
+fi
+if ! command -v ninja > /dev/null 2>&1 && ! command -v make > /dev/null 2>&1; then missing+=("ninja or make"); fi
+if [ ${#missing[@]} -gt 0 ]; then
+    say "missing build prerequisites: ${missing[*]}"
+    say "  Debian/Ubuntu: sudo apt-get install -y clang cmake ninja-build python3 git"
+    say "  Fedora: sudo dnf install -y clang cmake ninja-build python3 git"
+    say "  Ninja is optional when make is installed; the runtime also builds with Unix Makefiles."
+    exit 1
+fi
 
 # Exact commit against which patches/ps2-native-recomp-sword.patch was generated.
 recomp_commit="263508314076fda7837b51434222578331047273"

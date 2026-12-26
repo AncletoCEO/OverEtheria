@@ -79,9 +79,12 @@ Validación y harness de pruebas: [`docs/analysis/10-validacion.md`](docs/analys
 ### Requisitos
 
 - Windows o Linux, Git, 7-Zip o `bsdtar`.
-- Tu copia del juego: PAL (`SLES_537.68`) o japonesa (`SLPM_660.33`).
+- Tu copia del juego: PAL (`SLES_537.68`) o japonés (`SLPM_660.33`).
   El parche *undub* PAL funciona porque usa el mismo ejecutable.
-- El toolchain portable en `tools/` (ignorado): llvm-mingw UCRT, Ninja, CMake, Python.
+- Windows: el toolchain portable en `tools/` (ignorado): llvm-mingw UCRT, Ninja, CMake, Python.
+- Linux: un compilador Clang C++20 con `<format>`, CMake ≥ 3.20, Python 3, Git y Ninja o
+  GNU Make (por ejemplo `sudo apt-get install -y clang cmake python3 git ninja-build`;
+  si no hay Ninja, CMake compila con Unix Makefiles).
 
 ### Pasos
 
