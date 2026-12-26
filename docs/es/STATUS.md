@@ -24,15 +24,15 @@ overlays de misión sin registrar.
 | Overlays `MWo` | 25 (24 con código) | `decomp/modules.json` |
 | Cobertura de decomp en overlays | 98,81 % | `decomp/analysis/decompilation-summary.md` |
 | `.text` cubierto | 8.017.984 B | `main` 5.667.968 + `OL.BIN` 2.350.016 |
-| Plataformas publicadas | Windows x86-64, Linux x86-64 | release v0.1.10 |
+| Plataformas publicadas | Windows x86-64, Linux x86-64 | release v0.1.11 |
 | PS Vita | pendiente | `aspec/changes/vita-native-port/` |
 
 ## Por plataforma
 
 | Plataforma | Estado | Evidencia |
 |---|---|---|
-| Windows x86-64 | funciona | `OverEtheria-0.1.10-windows-x86_64.zip` (v0.1.10) |
-| Linux x86-64 | funciona | `OverEtheria-0.1.10-linux-x86_64.AppImage` (v0.1.10) |
+| Windows x86-64 | funciona | `OverEtheria-0.1.11-windows-x86_64.zip` (v0.1.11) |
+| Linux x86-64 | funciona | `OverEtheria-0.1.11-linux-x86_64.AppImage` (v0.1.11) |
 | PS Vita | pendiente | requiere build 100 % AOT y overlays registrados |
 
 CI: `.github/workflows/release.yml` construye y empaqueta ambas plataformas.

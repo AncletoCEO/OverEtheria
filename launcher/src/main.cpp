@@ -30,7 +30,7 @@ namespace {
 
 constexpr const char *kTitle = "OverEtheria";
 #ifndef OE_VERSION
-#define OE_VERSION "0.1.10"
+#define OE_VERSION "0.1.11"
 #endif
 constexpr const char *kVersion = OE_VERSION;
 

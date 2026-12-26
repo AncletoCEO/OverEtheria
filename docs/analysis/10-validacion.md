@@ -837,7 +837,7 @@ redirigidos, así que `--version`/`--data-dir`/`--print-paths` salían vacíos e
 CI; ahora sólo se reengancha si `GetFileType(stdout) == FILE_TYPE_UNKNOWN`.
 
 Versión: `kVersion` estaba fijo en `0.1.0`; ahora sale de `OE_VERSION` (CMake, default
-`0.1.10`) que `release.yml` fija desde el tag (`v*` → versión sin la `v`; otros →
+`0.1.11`) que `release.yml` fija desde el tag (`v*` → versión sin la `v`; otros →
 `dev`). Verificado: `-DOE_VERSION=0.1.11-test` imprime
 `OverEtheria launcher 0.1.11-test`. El default con dígitos mantiene el regex del smoke de
 `launcher.yml`.
