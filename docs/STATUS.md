@@ -24,15 +24,15 @@ galleries and the mission overlays not yet registered are still pending.
 | `MWo` overlays | 25 (24 with code) | `decomp/modules.json` |
 | Decomp coverage in overlays | 98.81% | `decomp/analysis/decompilation-summary.md` |
 | `.text` covered | 8,017,984 B | `main` 5,667,968 + `OL.BIN` 2,350,016 |
-| Published platforms | Windows x86-64, Linux x86-64 | release v0.1.12 |
+| Published platforms | Windows x86-64, Linux x86-64 | release v0.1.13 |
 | PS Vita | pending | `aspec/changes/archive/2026-12-26-vita-native-port/` |
 
 ## By platform
 
 | Platform | Status | Evidence |
 |---|---|---|
-| Windows x86-64 | working | `OverEtheria-0.1.12-windows-x86_64.zip` (v0.1.12) |
-| Linux x86-64 | working | `OverEtheria-0.1.12-linux-x86_64.AppImage` (v0.1.12) |
+| Windows x86-64 | working | `OverEtheria-0.1.13-windows-x86_64.zip` (v0.1.13) |
+| Linux x86-64 | working | `OverEtheria-0.1.13-linux-x86_64.AppImage` (v0.1.13) |
 | PS Vita | pending | requires a 100% AOT build and registered overlays |
 
 CI: `.github/workflows/release.yml` builds and packages both x86-64 platforms.
