@@ -43,6 +43,9 @@ Copy-Item (Join-Path $repo 'scripts') (Join-Path $stage 'scripts') -Recurse
 Copy-Item (Join-Path $repo 'patches') (Join-Path $stage 'patches') -Recurse
 New-Item -ItemType Directory -Force (Join-Path $stage 'docs\analysis') | Out-Null
 Copy-Item (Join-Path $repo 'docs\analysis\07-runtime-nativo.md') (Join-Path $stage 'docs\analysis')
+New-Item -ItemType Directory -Force (Join-Path $stage 'docs\es') | Out-Null
+Copy-Item (Join-Path $repo 'docs\widescreen.md') (Join-Path $stage 'docs')
+Copy-Item (Join-Path $repo 'docs\es\widescreen.md') (Join-Path $stage 'docs\es')
 
 $zip = Join-Path $Out "OverEtheria-$Version-windows-x86_64.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue

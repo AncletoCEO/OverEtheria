@@ -27,6 +27,9 @@ cp -r "$repo/scripts" "$appdir/usr/bin/scripts"
 cp -r "$repo/patches" "$appdir/usr/bin/patches"
 cp "$repo/README.md" "$appdir/usr/bin/README.md"
 cp "$repo/launcher/README.md" "$appdir/usr/bin/LAUNCHER.md"
+mkdir -p "$appdir/usr/bin/docs/es"
+cp "$repo/docs/widescreen.md" "$appdir/usr/bin/docs/"
+cp "$repo/docs/es/widescreen.md" "$appdir/usr/bin/docs/es/"
 
 # The launcher looks for scripts/ next to the executable: in the AppImage the binary
 # lives in usr/bin and so do the scripts, so the relative lookup works.

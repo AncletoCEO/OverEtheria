@@ -582,6 +582,210 @@ Pendiente de la línea base: cubierto por §Widescreen Hor+ y capa 2D 4:3 (par
 determinista 4:3/16:9 del FMV en `work\horplus\movie-state-43` vs
 `movie-state3-169`; objetos laterales y círculos en las capturas de misión).
 
+### Costuras en la malla del FMV al escalar (2026-12-26)
+
+`work\barkley-crops\fmv_zoom.png` y `lines in streched fmv.png` (16:9 a ancho completo)
+mostraban líneas diagonales punteadas sobre el video. Medido desde
+`work\state-movie.state` (frame 8860, headless, `--widescreen --hud-wide`): en
+`work\barkley-repro\scale3-movie\frame_08860.ppm` (1536×1341, `PS2_SCALE=3`) hay 85
+píxeles exactamente 0 sobre el fondo brillante, todos en los subpíxeles (1,2)/(2,1) de su
+píxel lógico y con `(x+y) mod 192 = 189`; a 6× hay 382; a 1×/2×/4× ninguno. El `DISPFB2`
+que se presenta tiene `DBY=1` (`disp-movie.log`), así que esos puntos caen en
+`x_fb + y_fb = 64·k`, la diagonal compartida de los 112 triángulos de 64×64 del `.PSS`
+(`PS2_TRACE_DRAWS=8860`: prim 5 `#206–317`, textura 512×512; vértices en
+`work\barkley-repro\trace-movie.log` y `trace-movie-v.log`).
+
+Causa: con Direct3D 12 + DXC (`EXPLICIT_FMA=true`) `cross2(a,b,c,d) = fma(a,b,-(c*d))` no
+es antisimétrico entre los dos triángulos que comparten una arista; en una escala que no
+es potencia de dos (3, 5, 6) las coordenadas subpíxel no son binarias exactas y un punto
+sobre la arista puede quedar fuera de ambos (hueco, 0) o dentro de ambos (doble mezcla).
+Una simulación en `f32`/FMA de la malla da un error máximo `|w| = 2,46e-7`. El rasterizador
+CPU no aplica `PS2_SCALE`: con `PS2_GS=cpu` y `PS2_SCALE=3` la captura sigue siendo 512×447
+(`work\barkley-repro\cpu-scale3-movie\`), así que la ruta escalada es sólo GPU.
+
+Fix en `runtime/src/gs/gpu/gs.wgsl` (`edge_in`): en escalas que no son potencia de dos la
+arista propietaria (`inclusive`) acepta `w >= -1e-6` y la otra exige `w > 1e-6`; en
+1×/2×/4× queda la regla top-left original y el CPU no cambia.
+`patches/ps2-native-recomp-sword.patch` regenerado (27 archivos; añade `gs.wgsl`, `git apply
+--check` OK sobre el commit pineado `2635083`).
+
+Medido tras el fix (scans y capturas en `work\barkley-repro\fix4-movie-s*`, JSON del
+scenario en `work\barkley-repro\`):
+
+| Caso | Antes | Después |
+|---|---:|---:|
+| FMV ancho completo 3×, píxeles 0 en diagonales | 85 | **0** |
+| FMV ancho completo 6×, píxeles 0 en diagonales | 382 | **0** |
+| FMV ancho completo 1×/2×/4×/5×, píxeles 0 | 0 / 0 / 0 / — | **0** en todos |
+| FMV 4:3 (squeeze ×0,75) 3×, vs shader original | — | **0 px** de diferencia |
+| Menú principal 3×, vs shader original | — | **0 px** de diferencia |
+| Menú, stage select y gameplay 1×, vs shader original | — | **idénticos** (SHA-256) |
+| Diálogo de dos retratos 1×, vs shader original | — | **idéntico** (SHA-256 `A0598392…`) |
+| Gameplay con HUD 3×, vs shader original | — | 18 px de 2,06 M (SSIM 1.00000, RMSE 0.00) |
+| FMV ancho completo 3×, vs shader original | — | 758 px de frontera, SSIM 0.99997, RMSE 0.51 |
+| Ventana 16:9 ancho completo 3×, CAS (`winfix3.png`) | líneas diagonales | sin líneas |
+| FMV 3× headless, fps (62 frames) | 17,39 | 18,6 (sin regresión) |
+
+Comandos reproducibles:
+
+```powershell
+# matriz de escalas ([[--hud-wide]] para ancho completo)
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-movie.state --frames 8862 --frame-at 8860 `
+  --frames-dir work\barkley-repro\fix4-movie-s3 --frame-every 0 --widescreen --hud-wide `
+  --env PS2_SCALE=3 --log work\barkley-repro\fix4-movie-s3.log --out work\barkley-repro\fix4-movie-s3.json
+# traza de la malla del FMV
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-movie.state --frames 8862 --frame-at 8860 --widescreen --hud-wide `
+  --env PS2_TRACE_DRAWS=8860 --env PS2_TRACE_VERTS=206,317 `
+  --log work\barkley-repro\trace-movie-v.log --out work\barkley-repro\trace-movie-v.json
+# A/B contra el shader original (work\barkley-repro\orig-gs.wgsl extraído de git HEAD)
+... --env PS2_GS_SHADER=C:\repos\etheria\work\barkley-repro\orig-gs.wgsl
+```
+
+### Líneas del diálogo 2D en 16:9 (2026-12-26)
+
+`line in textbox when 16＞9 wuth 4＞3 hud.png` mostraba una línea vertical en el centro del
+cuadro de texto y una horizontal sobre el borde de un panel. Medido desde `state-modes`
+(frames 9000/10000, pulsos documentados) en las cuatro combinaciones 4:3/16:9 ×
+headless/ventana:
+
+- `work\horplus\dialog-43` (4:3 headless) y `work\barkley-repro\dialog-43-win` (4:3 ventana,
+  idéntico byte a byte) muestran **las mismas dos líneas** que 16:9
+  (`work\barkley-repro\dialog-169-hl` headless, `work\horplus\dialog-169` ventana): banda
+  vertical en x=255–265 (luma media 78,4 vs flancos 64,8/71,8) y fila 286 con desviación
+  +91,6 (4:3) / +84,9 (16:9). El área 2D 4:3 comprimida ×0,75 contra el área segura 16:9
+  difiere 2,33/255 de media (1.448 px >30 de 130.560, remuestreo/texto); métricas en
+  `work\barkley-repro\dialog-seam-metrics.json`.
+- Traza del frame 10000 (`PS2_TRACE_DRAWS=9999,3`, `work\barkley-repro\trace-dialog.log`,
+  vértices y textura en `trace-dialog2.log` / `panel_*`): los paneles son 60 quads de 64 px
+  (`#14362–14481` y `#14531–14650`, `prim 4`, path 1/VU1, `q=1`, TBP 3700 PSMT8 64×64) con
+  `u` 0→1 en cada mitad de 256 px y reset en x≈256,5; la línea horizontal es una tira de
+  1 px del propio juego (`#14663–14671`, 9 prims, bbox −5,286 a 409,287, misma textura, alfa
+  degradada 0x3F→0x00); la vertical es el haz de luz 3D `#7599–13807` (path 1, bbox 234,−32
+  a 312,259, núcleo en x 255–263, ya visible sobre el panel en la escena) visto a través del
+  panel translúcido (alfa 0x65). Las copias de framebuffer (`#14060–14083`, TBP `E00` CT32
+  512×512) ya las excluye del squeeze el guard `reads_framebuffer`.
+
+Causa descartada como costura del widescreen: las dos líneas son contenido del juego
+presentes en 4:3 y el `squeeze_2d` las reproduce fielmente (los vértices 256,438/256,5 sólo
+pasan a 256,33/256,375 px, sin grieta). Sin cambios en `runtime/src/gs/` ni en
+`patches/ps2-native-recomp-sword.patch`. Queda abierta la comparación con PCSX2 y el
+diálogo de un retrato de Fiel (línea subpíxel ~0,6 px en el borde de tile), que no está en
+`state-modes` y necesita un savestate reproducible; decisión `dialogue-seam-game-content` y
+change `fix-dialogue-textbox-seams`.
+
+Comandos reproducibles:
+
+```powershell
+# matriz 4:3/16:9 x headless/ventana: añadir --widescreen (16:9) o --window según el caso;
+# pulsos: --press 5600:cross:8 y --press 7000:cross:5 cada 140 frames hasta 9940
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-modes.state --frames 10000 --frame-at 9000 --frame-at 10000 `
+  --frames-dir work\horplus\dialog-43 --frame-every 0 `
+  --log work\horplus\dialog-43.log --out work\horplus\dialog-43.json
+# traza (vértices y textura en trace-dialog2.log; PS2_DUMP_TEXAT con ruta absoluta)
+... --env PS2_TRACE_DRAWS=9999,3 --env PS2_TRACE_VERTS=14531,14650 `
+  --env PS2_DUMP_TEXAT=14362,C:\repos\etheria\work\barkley-repro\panel
+```
+
+### HUD 2D duplicado en 16:9 con área segura 4:3 (2026-12-27)
+
+`hud 2d duplicate when 4：3 hub in 16：9 windows.png` y `hud dupluicated in 16＞9 with 4＞3 hud.png`
+mostraban el HUD de gameplay dos veces: la copia nítida en el área segura 4:3 y un fantasma
+en `x·0,5625`. Reproducido en headless (env `PS2_EE_LIVE=1 PS2_VU_LIVE=1`) desde
+`state-chapter1` (13080), `state-aventura` (6905, ver transitorio) y `state-chapter2`
+(13060): 4:3, `--widescreen` y `--hud-wide`, GPU y CPU; capturas y JSON en
+`work\hudfix\{before,after}\`.
+
+**Traza** (`PS2_TRACE_DRAWS=13079,2`, `work\hudfix\trace-ch1-169.log`, con
+`PS2_TRACE_DISPLAY=1`): DISPFB1/2 alternan `0x1000`/`0x1070` → campo FBP 0/`0x70` → TBP
+0/`E00`. El frame 13079 tiene 245 grupos de dibujo; los únicos muestreos `PSMCT32` 512×512
+son:
+
+- `#20166–20181` (16 prims, box 0,0–384,458) y `#20182–20189` (8 prims, box
+  256,0–512,458): prim 5, path 1, `q=2`, `TEX0 tbp 0` (DISPFB), destino `fbp E00`, blend
+  aditivo — copia a pantalla completa del framebuffer de display (frame anterior, HUD ya
+  comprimido ×0,75). `is_2d_layer` los clasifica como 2D (`q` uniforme) y `squeeze_2d` los
+  comprime otra vez → HUD a `x·0,5625` y bandas laterales vacías.
+- `#84–85` y `#20194–20219` (`TEX0 tbp E00`, `q=2/1000`): reducción 128×128 del frame
+  actual al buffer de brillo `3F00`, que `#20380–20403` vuelve a dibujar a pantalla
+  completa; también lecturas de framebuffer.
+
+El mismo patrón aparece en `state-aventura` (`#26636–26669`), `state-chapter2`
+(`#18878–18901`) y en el diálogo (`#14060–14083`, ya documentado arriba). En menú y
+selección de etapa no hay ninguna textura CT32 ≥512×512; en el FMV la única CT32 512×512
+es la del vídeo (`tbp 3200`), que no es DISPFB → sin falsos positivos.
+
+**Guard** (`runtime/src/gs/gs.cpp`, `reads_framebuffer(s)`): dentro de
+`ps2::hud_safe_area()`, un pase `is_2d_layer` que muestrea el framebuffer no se comprime y
+se queda en coordenadas de pantalla. Criterio: atributo efectivo (PRIM o PRMODE según
+PRMODECONT) con TME, `TEX0.PSM = PSMCT32`, `TW/TH >= 512` y `TBP` igual al campo FBP de
+DISPFB1 o DISPFB2 (`(dispfb & 0x1FF) * 32`), cubriendo los dos circuitos de display.
+
+**Métrica del fantasma** (`scripts/hud-ghost-metrics.py`): NCC de magnitudes de borde
+entre el frame y la referencia 4:3 comprimida `hud_scale·0,75` alrededor de x=256 sobre el
+footprint del fantasma (fuera de la máscara nítida dilatada), en dos recortes de HUD
+(filas 8–130 y 356–446); umbral 0,20 sobre el máximo:
+
+| Caso (JSON) | Recorte | 16:9 antes | 16:9 después | 4:3 / `--hud-wide` |
+|---|---|---:|---:|---:|
+| Chapter 1 13080 (`ghost-ch1-gpu.json`, `-cpu.json`) | top / bottom | 0,3592 / 0,3038 | −0,1038 / −0,0095 | −0,2036 / −0,0511 |
+| Chapter 2 13060 (`ghost-ch2-gpu.json`, `-cpu.json`) | top / bottom | 0,0180 / 0,5509 | 0,0276 / 0,1235 | 0,0322 / −0,0072 |
+| Arena 6920 (`ghost-av-gpu.json`, `-cpu.json`) | top / bottom | 0,5361 / 0,2465 | 0,0815 / −0,0152 | 0,0055 / −0,1059 |
+| Diálogo 10000 (`ghost-dialog-gpu.json`, recorte `dialog` 40,55–460,380) | dialog | 0,1692 | 0,0647 | 0,0624 |
+
+En el diálogo los paneles ocupan casi todo el ancho, así que el fantasma se solapa con la
+capa nítida y su puntaje queda por debajo del umbral de gameplay (0,20); aun así baja 2,6×
+y el diff antes/después del frame 10000 (4,66 de media, 14,4 % de píxeles >10) muestra las
+copias fantasma de «Cain», los textos, los retratos y «Avance rápido» eliminadas, sin
+costuras nuevas.
+
+`work\horplus\play-169\frame_13080.png`, `gpu-ch1.png` y `cpu-ch1.png` dan el mismo 0,3592
+que el build sin guard; `play-43` y `wide-ch1.png` dan −0,0511 (sin fantasma). En
+`state-aventura` frame 6905 el savestate se cargó en 4:3 y sus framebuffers alimentan la
+copia de pantalla durante los primeros frames: con el guard el HUD del estado queda a
+escala 1,0 y se desvanece (media en la máscara del escudo 163,0 → 60,0 → 42,5 → 39,4 →
+38,7 → 38,6 en 6901–6912; `ghost-av-6905-gpu.json` 0,0396/0,0547 sin fantasma 0,5625 en
+ninguno); desde ~6910 el frame es estable y el fantasma 0,5625 aparece sin el guard (0,5361
+a 6920).
+
+**Regresión** (`work\hudfix\regression-metrics.json`): capítulo 1, arena y capítulo 2 en
+4:3 y `--hud-wide` son idénticos byte a byte antes/después (SHA-256) en GPU y CPU; menú,
+selección de etapa y FMV en 16:9 también son idénticos byte a byte antes/después (el guard
+no cambia esos frames), conservan bandas negras (máx. 0, fracción no negra 0,0) y SSIM del
+área 4:3 0,99979 / 0,99316 / 0,99901–0,99902 contra el 4:3 comprimido ×0,75 (GPU y CPU);
+diálogo de dos retratos (10000) SSIM 0,95056 GPU / 0,95063 CPU; gameplay con bandas
+laterales al 100 % no negras (escena 3D). Las barras/emblema del HUD mantienen la escala
+exacta: runs de tinta 4:3 `[24..155]` → 16:9 `[82..180]` (×0,75). fps antes/después
+(mismos escenarios, headless) dentro del ruido: ch1 16:9 GPU 12,33 → 11,81, ch2 16:9 GPU
+10,95 → 11,27, arena 6920 GPU 5,68 → 5,36.
+
+**Parche y tests**: `patches/ps2-native-recomp-sword.patch` regenerado desde el commit
+pineado `2635083` en un worktree limpio (27 archivos; `git apply --check` exit 0). Tests del
+runtime de CI compilados desde el parche y en verde: `ps2spu2test`, `ps2disctest`,
+`ps2vuregtest`, `ps2savetest`, `ps2thbasetest`, `ps2sifcmdtest`, `ps2iopboundstest`,
+`ps2discinputtest`. `scripts/port.sh sword games/sword/disc.iso --native-only --no-explore`
+corrió completo (exit 0, `work\hudfix\port-verify.log`) y el `ps2run.exe` reconstruido
+produce un frame 13080 idéntico byte a byte al build previo (métrica −0,0095).
+
+Comandos reproducibles:
+
+```powershell
+# captura determinista (--env PS2_GS=cpu para CPU; PS2_EE_LIVE=1 y PS2_VU_LIVE=1 en headless)
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-chapter1.state --frames 13085 --frame-at 13080 `
+  --frames-dir work\hudfix\after\ch1-169-gpu --frame-every 0 --widescreen `
+  --env PS2_EE_LIVE=1 --env PS2_VU_LIVE=1 `
+  --log work\hudfix\after\ch1-169-gpu.log --out work\hudfix\after\ch1-169-gpu.json
+# traza de primitivas y registros de display
+... --frames 13081 --env PS2_TRACE_DRAWS=13079,2 --env PS2_TRACE_DISPLAY=1
+# métrica del fantasma (--hud-scale 1.0 para 4:3 y --hud-wide)
+tools\python\python.exe scripts\hud-ghost-metrics.py --reference work\horplus\play-43\frame_13080.png `
+  --case before=work\hudfix\before\ch1-169-gpu\frame_13080.ppm:0.75 `
+  --case after=work\hudfix\after\ch1-169-gpu\frame_13080.ppm:0.75 --json work\hudfix\ghost-ch1-gpu.json
+```
+
 ## Hor+ (Fase 1): parche widescreen de PCSX2 validado en PAL
 
 Referencia externa: `patches/SLES-53768_88E95888.pnach` del repo

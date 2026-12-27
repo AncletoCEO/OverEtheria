@@ -708,8 +708,32 @@ index c99d52d..49502c4 100644
      return true;
  }
  
+diff --git a/runtime/src/gs/gpu/gs.wgsl b/runtime/src/gs/gpu/gs.wgsl
+index ce35d44..0999c5b 100644
+--- a/runtime/src/gs/gpu/gs.wgsl
++++ b/runtime/src/gs/gpu/gs.wgsl
+@@ -1008,8 +1008,18 @@ fn z_at(p: u32, d: f32) -> u32 {
+     return z0 - u32(min(-step, f32(z0)));
+ }
+ 
++const EDGE_EPS: f32 = 1e-6;
++
+ fn edge_in(w: f32, inclusive: u32) -> bool {
+-    return w > 0.0 || (w == 0.0 && inclusive != 0u);
++    // A sample point exactly on a shared edge must belong to exactly the triangle that owns the edge in the top-left
++    // rule. With fused multiply-add the edge value of the two triangles sharing an edge can differ by a few ulps; at
++    // a non-power-of-two SCALE (3, 5, 6) a sub-pixel sample can fall exactly on such an edge and be rejected by both
++    // (a crack) or accepted by both (a double blend). The owning edge takes the boundary plus a tiny tolerance on its
++    // side, the other leaves it out. Power-of-two scales give exact sub-pixel coordinates, so the plain rule stands.
++    if ((SCALE & (SCALE - 1u)) == 0u) {
++        return w > 0.0 || (w == 0.0 && inclusive != 0u);
++    }
++    return w > EDGE_EPS || (inclusive != 0u && w >= -EDGE_EPS);
+ }
+ 
+ fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
 diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
-index fca1849..b4de513 100644
+index fca1849..7d36fe3 100644
 --- a/runtime/src/gs/gs.cpp
 +++ b/runtime/src/gs/gs.cpp
 @@ -16,6 +16,7 @@
@@ -772,7 +796,7 @@ index fca1849..b4de513 100644
      if (g_count && state == g_state && n == g_first + g_count) {
          ++g_count;
          g_x0 = std::min(g_x0, x0), g_y0 = std::min(g_y0, y0), g_x1 = std::max(g_x1, x1), g_y1 = std::max(g_y1, y1);
-@@ -703,6 +728,100 @@ void transfer(const State &s, std::uint64_t dir) {
+@@ -703,6 +728,116 @@ void transfer(const State &s, std::uint64_t dir) {
  
  }
  
@@ -788,6 +812,22 @@ index fca1849..b4de513 100644
 +    for (int i = 1; i < needed; ++i)
 +        if (std::fabs(v[i].q - q0) > 1e-4f) return false;
 +    return true;
++}
++
++// The 2D pass also draws the screen-space tiles that copy the frame buffer (a glow/blend of the whole picture), in
++// 512x512 CT32 tiles whose texture is one of the two display frame buffers (DISPFB1/2): squeezing the tiles would
++// squeeze the picture they sample again (a ghost HUD at x*0.5625 and bare bands at the sides).
++static bool reads_framebuffer(const State &s) {
++    std::uint64_t attr = s.prim;
++    if (!(s.prmodecont & 1u)) attr = (s.prim & 7u) | (s.prmode & ~7ull);
++    if (!(attr & 0x10u)) return false;  // TME: texture mapping is off, no frame buffer is sampled
++    const Context &c = s.ctx[(attr >> 9) & 1u];
++    const std::uint32_t psm = static_cast<std::uint32_t>(c.tex0 >> 20) & 0x3Fu;
++    if (psm != PSMCT32) return false;
++    const std::uint32_t tw = 1u << ((c.tex0 >> 26) & 0xFu), th = 1u << ((c.tex0 >> 30) & 0xFu);
++    if (tw < 512u || th < 512u) return false;
++    const std::uint32_t tbp = static_cast<std::uint32_t>(c.tex0 & 0x3FFFu);
++    return tbp == (static_cast<std::uint32_t>(g_dispfb[0]) & 0x1FFu) * 32u || tbp == (static_cast<std::uint32_t>(g_dispfb[1]) & 0x1FFu) * 32u;
 +}
 +
 +static bool is_scene_3d(const Vertex *v, int needed) {
@@ -873,7 +913,7 @@ index fca1849..b4de513 100644
  static void kick(bool draw) {
      State &s = g_state;
      const std::uint32_t prim = static_cast<std::uint32_t>(s.prim) & 7u;
-@@ -710,9 +829,26 @@ static void kick(bool draw) {
+@@ -710,9 +845,27 @@ static void kick(bool draw) {
      if (s.count < needed) return;
      if (draw) {
          if (!trace::g_any || trace::draw(s, needed)) {
@@ -884,8 +924,9 @@ index fca1849..b4de513 100644
 +                if (is_2d_layer(s.queue, needed)) {
 +                    // Full-screen 2D passes over a 3D scene (darkness/fade/glow layers) belong to the whole picture:
 +                    // squeezing them would leave bare bands at the sides. A pure 2D frame (menu, FMV) does squeeze
-+                    // its full-screen background and gets the black pillarbox.
-+                    if (!(g_3d_in_frame && is_fullscreen_2d(s.queue, needed, s))) {
++                    // its full-screen background and gets the black pillarbox. Screen copies of the frame buffer stay
++                    // at their screen positions as well (the HUD inside them must not move a second time).
++                    if (!reads_framebuffer(s) && !(g_3d_in_frame && is_fullscreen_2d(s.queue, needed, s))) {
 +                        for (int i = 0; i < needed; ++i) q[i] = s.queue[i];
 +                        squeeze_2d(q, s, needed);
 +                        mark_2d_coverage(q, needed, s);
@@ -902,7 +943,7 @@ index fca1849..b4de513 100644
  #endif
          }
          ++g_primitives;
-@@ -1231,6 +1367,14 @@ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32
+@@ -1231,6 +1384,14 @@ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32
          if (std::strcmp(std::getenv("PS2_GS_COMPARE"), "show") == 0) rgba.swap(g_gpu_frame);
      }
  #endif
