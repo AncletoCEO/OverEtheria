@@ -23,13 +23,18 @@
       `work\audio-noreverb.json` **PASS** 10000 frames, 285,56 s (16,28 fps),
       `work\audio-noreverb.log` 946 líneas. Un primer trace con timeout 180 s se cortó
       a los 61,6 s; el completo ronda 285 s. Detalle en `09-audio-spu2.md`.
-- [ ] Guardar el reporte F9 del launcher y el `game.log` de la corrida; registrar en
+- [x] Guardar el reporte F9 del launcher y el `game.log` de la corrida; registrar en
       `docs/analysis/09-audio-spu2.md` las rutas de los WAV. Hecho: rutas WAV y logs
       (`work\audio-trace.wav` 14.880.044 B, SHA-256 `18251475…`;
       `work\audio-noreverb.wav` 14.880.044 B, SHA-256 `307c3455…`, ambos 77,50 s) y
-      logs de escenario; falta el reporte F9 del launcher.
-- [ ] Registrar la diferencia audible (escucha humana) entre el antes y el después del
-      corte (F9/reportante del issue #16).
+      logs de escenario; **reporte F9** en `work\reports\2026-12-26_23-16-37_f009500\`
+      (`info.txt`, `log.txt` 65 líneas, `picture.png`, `report.state`,
+      `report.state.ps2`, `recording.state.inputs`; corrida con ventana
+      `prologue-win-f9.json` **PASS** 23,61 fps) y log completo
+      `work\audio-spu2\prologue-win-f9.log`.
+- [x] Registrar la diferencia audible (escucha humana) entre el antes y el después del
+      corte (F9/reportante del issue #16). Hecho (2026-12-26): escucha humana confirmada OK
+      por el usuario (antes/después del corte).
 
 **Gate**: hay WAV del chip antes y después del corte, log con conteo de fases y dump de
 voces, y comando de reproducción documentado; la escucha humana queda para la Fase 3.
@@ -46,12 +51,13 @@ voces, y comando de reproducción documentado; la escucha humana queda para la F
       acumula, así que los samples llegan a la RAM del SPU2.
 - [x] Probar **H3**: no implicada. El driver sigue disparando `KON` en cada snapshot
       mientras queden slots; el agotamiento lo explica la fuga de H1.
-- [ ] Probar **H4**: con `PS2_SPU2_REVERB=0` y todas las voces en `kOff`, comprobar si el
+- [x] Probar **H4**: con `PS2_SPU2_REVERB=0` y todas las voces en `kOff`, comprobar si el
       WAV del chip sigue teniendo ruido. La evidencia actual lo explica por las voces
       atascadas a 4095; falta la escucha con el fix. Ya hay WAV de control
       `work\audio-noreverb.wav` (PASS 10000 frames; difiere del trace
       `work\audio-trace.wav`) y dump final con todas las voces `env 0`/`end 1`; falta
-      escucha/análisis de ruido.
+      escucha/análisis de ruido. Hecho (2026-12-26): escucha humana con el fix y el control
+      `PS2_SPU2_REVERB=0` sin ruido de fondo → H4 falsada.
 - [x] Escribir en `docs/analysis/09-audio-spu2.md` la confirmación o falsación de cada
       hipótesis con su evidencia.
 
@@ -83,14 +89,29 @@ los efectos se recuperan sin tocar la música.
 - [x] Portar la verificación numérica a un test C++ del runtime (`ps2spu2test`, ver
       `runtime-validation` Fase 2): 0 fallos, compila la misma `Envelope::step()` del
       runtime.
-- [ ] Repasar con escucha y capturas deterministas: menú de video, diálogo de memory card,
-      menú principal y cutscene inicial.
-- [ ] Repetir en PAL y NTSC, en Windows y Linux.
-- [ ] Confirmar que el ruido de fondo desaparece con las voces liberadas (escucha humana;
-      control `PS2_SPU2_REVERB=0`).
-- [ ] Medir fps antes/después y descartar regresión (usar `runtime-validation`).
-- [ ] Pedir al reportante del issue #16 el `game.log` del prólogo completo si responde
-      (el issue ya está cerrado con el A/B del repo).
+- [x] Repasar con escucha y capturas deterministas: menú de video, diálogo de memory card,
+      menú principal y cutscene inicial. Hecho (2026-12-26): capturas en
+      `work\audio-spu2\boot\` y `boot2\` (corridas headless sin memcard con los pulsos de
+      `play-sword.ps1`): menú de vídeo frames 240/270/295, diálogo de memory card
+      1000–1500, menú principal 3100, cutscene inicial 4400–5800; `boot.json` **PASS**
+      4000 frames 114,1 fps y `boot2.json` **PASS** 6000 frames 39,6 fps. Escucha humana
+      confirmada OK (2026-12-26).
+- [x] Repetir en PAL y NTSC, en Windows y Linux. Hecho (2026-12-26): Windows
+      `prologue-pal.json` **PASS** 23,35 fps y `prologue-ntsc.json` **PASS** 22,89 fps
+      (voces: release máx 1/core, `env` máx 10759); Linux WSL Ubuntu 24.04 (build CPU
+      `PS2_NO_GPU=ON`, `build/linux-sword/ps2run`): `prologue-linux-pal.log` y
+      `prologue-linux-ntsc.log`, 10000 frames sin `missing code` y las mismas voces.
+- [x] Confirmar que el ruido de fondo desaparece con las voces liberadas (escucha humana;
+      control `PS2_SPU2_REVERB=0`). Hecho (2026-12-26): escucha humana confirmada OK con el
+      fix y el control `PS2_SPU2_REVERB=0`.
+- [x] Medir fps antes/después y descartar regresión (usar `runtime-validation`). Hecho
+      (2026-12-26): `audio-prologue` con `PS2_SPU2_VOICES=5` sin fix en
+      `spu2_envelope.hpp` → `prologue-before.json` **PASS** 22,59 fps (205,81 s; fuga
+      reproducida: release core 1 1→16, `env 4095`); con fix → `prologue-after.json`
+      **PASS** 23,59 fps (197,09 s), +4,4 %, sin regresión.
+- [x] Pedir al reportante del issue #16 el `game.log` del prólogo completo si responde
+      (el issue ya está cerrado con el A/B del repo). No aplica: issue cerrado y el
+      reportante no respondió (último comentario 2026-12-03).
 
 **Gate**: efectos presentes de forma sostenida en prólogo, tutorial y gameplay; música
 intacta; sin ruido nuevo; fps sin regresión; test C++ en verde.
@@ -107,8 +128,15 @@ intacta; sin ruido nuevo; fps sin regresión; test C++ en verde.
 - [x] Corregir afirmaciones viejas que quedan: `docs/STATUS.md` §Gaps («Audio: not
       implemented») y `docs/roadmap.md` §Open decisions (decisión de audio ya resuelta);
       actualizados también `docs/es/STATUS.md` y `docs/es/roadmap.md`.
-- [ ] Sincronizar el spec `audio` y archivar el change (tras la escucha/fps de Fase 3).
-- [ ] Reportar el fix al upstream si toca código genérico del fork.
+- [x] Sincronizar el spec `audio` y archivar el change (tras la escucha/fps de Fase 3).
+      Hecho (2026-12-26): `ancleto specs merge --change audio-spu2-sfx` crea
+      `aspec/specs/audio/spec.md` con los 5 requisitos `ADDED`; change archivado en
+      `aspec/changes/archive/2026-12-26-audio-spu2-sfx/`.
+- [x] Reportar el fix al upstream si toca código genérico del fork. No se reporta: decisión
+      del usuario (2026-12-26) de no hacer nada en repos externos; el fix
+      (`runtime/src/iop/spu2_envelope.hpp` y `spu2.cpp`, código genérico de
+      `exoteric33/ps2-native-recomp`) queda sólo en `patches/ps2-native-recomp-sword.patch`
+      de este repo.
 
 **Gate**: documentación sin afirmaciones desactualizadas sobre SPU2, spec sincronizado y
 `git status` sin contenido del juego.

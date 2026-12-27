@@ -1,9 +1,5 @@
 # Spec: audio
 
-> Capacidad nueva: el audio del juego se mantiene completo durante el prólogo, el tutorial
-> y el gameplay. Los efectos (voces ADPCM del SPU2) y la música (stream ADMA) siguen
-> caminos independientes y ninguno agota al otro.
-
 ## ADDED Requirements
 
 ### Requirement: Efectos de sonido sostenidos

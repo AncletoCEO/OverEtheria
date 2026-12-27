@@ -149,6 +149,62 @@ guarda el `[spu2] core X master volume ...` y las escrituras de registros. Un pr
 intento de trace con timeout 180 s se cortó a los 61,6 s emulados: con trace y
 `PS2_THREADS=1` el recorrido completo ronda los 285 s.
 
+## Verificación de la Fase 3 (2026-12-26)
+
+- **Escenas de arranque (capturas deterministas)** — `work\audio-spu2\boot\` y `boot2\`,
+  corridas headless sin `--memcard` con los pulsos de `scripts\play-sword.ps1`
+  (`300/600/900:cross`, `1400:left`+`1500:cross`, `3000/3200/3400:cross`, y `cross` cada 120
+  desde 4000 para la cutscene): `boot.json` **PASS** 4000 frames (35,06 s, 114,1 fps) y
+  `boot2.json` **PASS** 6000 frames (151,51 s, 39,6 fps). Capturas: menú de vídeo
+  (`Select video format … NTSC(60Hz)/PAL(50Hz)`, frames 240/270/295), diálogo de memory
+  card (`No memory card (8MB) … Do you wish to begin anyway? Yes/No`, frames 1000–1500),
+  menú principal (`THE SWORD OF ETHERIA / New Game / Load Game`, frame 3100) y cutscene
+  inicial (`Prologo` y diálogos con retratos, frames 4400–5800).
+- **PAL y NTSC (Windows)** — `work\audio-spu2\prologue-pal.json` **PASS** 10000 frames
+  23,35 fps (199,18 s; con `PS2_SPU2_VOICES=5` y `PS2_TEST_KEYS=9500:report`) y
+  `prologue-ntsc.json` **PASS** 10000 frames 22,89 fps (203,11 s; `--ntsc`). Volcados de
+  voces idénticos en ambos: release máximo 1 por core entre 65–75 s, `env` máximo 10759
+  (decayendo, sin 4095), voces activas máximo 2 por core.
+- **Linux (WSL Ubuntu 24.04)** — build CPU con clang 18 (`cmake -S . -B build/linux-sword
+  -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=/usr/bin/clang++
+  -DCMAKE_CXX_FLAGS="-mavx2 -ffp-contract=off" -DPS2_GENERATED=$PWD/generated/sword
+  -DPS2_NO_GPU=ON`, `ninja -C build/linux-sword -j 4 ps2run`):
+  `work\audio-spu2\prologue-linux-pal.log` y `prologue-linux-ntsc.log`, 10000 frames hasta
+  `frame limit reached`, sin `missing code`, y los mismos volcados `[spu2] voices` (release
+  1 por core, `env` 10759). Rasterizador CPU: ~17m40s por corrida (4,4 fps).
+- **fps antes/después** — mismo scenario `audio-prologue` con `PS2_SPU2_VOICES=5`,
+  retirando el fix sólo en `runtime/src/iop/spu2_envelope.hpp` y reconstruyendo el runtime
+  compartido (`ninja -C build/runtime-native-3222956117 ps2runtime` + `ps2run`): **antes**
+  (sin fix) `prologue-before.json` **PASS** 10000 frames **22,59 fps** (205,81 s) y
+  reproduce la fuga (release core 1: 1→16 voces, `env 4095` desde 40 s); **después**
+  `prologue-after.json` **PASS** **23,59 fps** (197,09 s): +4,4 %, sin regresión (menos
+  voces atascadas que procesar).
+- **Reporte F9** — `work\reports\2026-12-26_23-16-37_f009500\` (corrida con ventana,
+  `PS2_TEST_KEYS=9500:report`, `prologue-win-f9.json` **PASS** 23,61 fps): `info.txt`,
+  `log.txt` (65 líneas del runtime capturadas en memoria), `picture.png`, `report.state`,
+  `report.state.ps2` y `recording.state.inputs`. El log completo de la corrida es
+  `work\audio-spu2\prologue-win-f9.log`; el reporte headless previo
+  (`2026-12-26_21-54-35_f009500`) dejó `log.txt` vacío por correr sin ventana.
+- **Reportante #16** — el issue está cerrado y el reportante no respondió (último
+  comentario 2026-12-03); no hay `game.log` que recoger.
+
+Comandos reproducibles:
+
+```powershell
+# escenas de arranque (pulsos de scripts\play-sword.ps1; sin --memcard; añadir los cross
+# cada 120 desde 4000 para la cutscene y --frames 6000)
+tools\python\python.exe scripts\run-scenario.py --game sword --frames 4000 --frame-at 200 ... `
+  --press 300:cross:8 --press 600:cross:8 --press 900:cross:8 --press 1400:left:8 --press 1500:cross:8 `
+  --press 3000:cross:6 --press 3200:cross:6 --press 3400:cross:6 `
+  --frames-dir work\audio-spu2\boot --frame-every 0 --out work\audio-spu2\boot.json
+# PAL/NTSC con contador de voces; --ntsc para NTSC; --window + --env PS2_TEST_KEYS=9500:report para el F9
+tools\python\python.exe scripts\run-scenario.py --scenario scripts\scenarios\audio-prologue.json `
+  --env PS2_SPU2_VOICES=5 --out work\audio-spu2\prologue-pal.json
+# Linux (WSL): build CPU y corrida directa
+#   cmake ... -DPS2_NO_GPU=ON; ninja -C build/linux-sword -j 4 ps2run
+#   PS2_SPU2_VOICES=5 ./build/linux-sword/ps2run games/sword/disc/SLES_537.68 --disc ... --frames 10000 [--ntsc]
+```
+
 ## Estado de las hipótesis
 
 | Hipótesis | Estado |
@@ -156,13 +212,11 @@ intento de trace con timeout 180 s se cortó a los 61,6 s emulados: con trace y
 | H1 — fuga por release exponencial | **Confirmada en juego y corregida** |
 | H2 — DMA de samples a la RAM del SPU2 | No implicada: las voces atacan y suenan hasta llenar los slots |
 | H3 — `ENDX`/`ENVX` vistos por el driver | No implicada: el driver sigue disparando `KON` mientras haya slots |
-| H4 — ruido del chip | Explicable por las voces atascadas a 4095; falta la escucha humana con el fix |
+| H4 — ruido del chip | Falsada en escucha humana (2026-12-26): con `PS2_SPU2_REVERB=0` y las voces liberadas no queda ruido de fondo |
 
 ## Pendiente
 
-- Escucha del prólogo completo con el fix (Windows y Linux, PAL y NTSC).
-- Confirmar que el ruido de fondo desaparece con las voces liberadas.
-- Medir fps antes/después (sin regresión esperada: sólo cambia la envolvente).
-- Corregir la documentación que dice que el runtime no emula SPU2 (`formats/tyosd.md`,
-  `analysis/04`, `analysis/06`).
-- Sincronizar el spec `audio` y archivar el change.
+Sin pendientes abiertos. El fix (`runtime/src/iop/spu2_envelope.hpp` y `spu2.cpp`, código
+genérico de `exoteric33/ps2-native-recomp`) no se reporta al upstream por decisión del
+usuario (2026-12-26, no hacer nada en repos externos); vive en
+`patches/ps2-native-recomp-sword.patch` de este repo.
