@@ -46,7 +46,12 @@ y menús se ven en 4:3 con barras negras a los costados (pillarbox).
   no se comprimen: copian la imagen ya compuesta, así que comprimirlos volvería a comprimir
   el HUD 4:3 (una copia fantasma en `x·0,5625` y bandas laterales vacías).
 - **Modo ancho completo**: `--hud-wide` desactiva el squeeze y el pillarbox; es opt-in y
-  no re-ancla elementos individuales, así que la capa 2D se estira a todo el ancho 16:9.
+  no re-ancla elementos individuales, así que la capa 2D se estira a todo el ancho 16:9. La
+  composición 2D cubre 25 % más píxeles que el área segura 4:3; las pasadas chicas de blur
+  128×128 de feedback quedan en un batch de GPU por pasada con un solo snapshot, así que el
+  ancho completo cuesta ~1 ms/frame más de chip que el área segura en la GPU de prueba
+  (análisis congelado: `docs/analysis/07-runtime-nativo.md`, §HUD a ancho completo: blur 2D
+  en batch).
 - **Malla del FMV**: el video `.PSS` se dibuja como 112 triángulos de 64×64 píxeles. Cuando
   la resolución interna es una escala que no es potencia de dos (3×, 5×, 6×), el
   rasterizador GS da una tolerancia mínima al triángulo dueño de cada arista compartida para

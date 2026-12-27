@@ -45,7 +45,11 @@ in 4:3 with black pillarbox bars.
   squeezed: they copy the already-composed picture, so squeezing them would compress the
   4:3 HUD a second time (a ghost copy at `x·0.5625` and bare side bands).
 - **Full-width mode**: `--hud-wide` disables the safe-area squeeze and pillarbox; it is
-  opt-in and not edge-anchored, so 2D elements are stretched to the full 16:9 width.
+  opt-in and not edge-anchored, so 2D elements are stretched to the full 16:9 width. Its 2D
+  composite covers 25 % more pixels than the 4:3 safe area; the small 128×128 self-feedback
+  blur passes it draws stay in one GPU batch per pass with a single snapshot, so full width
+  costs about 1 ms/frame more chip time than the safe area on the test GPU (frozen analysis:
+  `docs/analysis/07-runtime-nativo.md`, §HUD a ancho completo: blur 2D en batch).
 - **FMV mesh**: the `.PSS` video is drawn as 112 triangles of 64×64 pixels. When the
   internal resolution is a non-power-of-two scale (3×, 5×, 6×), the GS rasterizer gives the
   triangle that owns each shared edge a tiny tolerance so sub-pixel samples on the diagonal

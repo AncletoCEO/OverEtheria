@@ -786,6 +786,162 @@ tools\python\python.exe scripts\hud-ghost-metrics.py --reference work\horplus\pl
   --case after=work\hudfix\after\ch1-169-gpu\frame_13080.ppm:0.75 --json work\hudfix\ghost-ch1-gpu.json
 ```
 
+### HUD a ancho completo: blur 2D en batch (2026-12-27)
+
+Con `--hud-wide` los fps caen y la música se hace más lenta al pasar de gameplay a un
+diálogo: el `SoundPipe` sigue la velocidad real del juego (`tempo` en `host/stretch.hpp`),
+así que cada frame que baja del tiempo real baja el tempo.
+
+**Causa** (`work/barkley-repro/trace-dialog.log`, frame 9999): el juego dibuja un
+blur/glow en un buffer offscreen 128×128 CT32 (`0x3F00`) con 6 pasadas de 24 triángulos
+(`#14130–14273`, prim 5, path 1, `q=2`, `FRAME fbp 3F00 fbw 2 psm 00`, `TEX0 tbp 3F00
+tbw 2 psm 00 128x128`, `ALPHA a0 b2 c2 d1 fix 80`): 12 tiles de ~31×42 px, cada uno dos
+triángulos complementarios, con copias `q=0.1` `3E00`→`3F00` entre pasadas. Cada tile
+muestrea el buffer entero que escribe (`rect 0,0-127,127`), así que `gpu::draw` lo cerraba
+con `emit_all()` por `drawn-under`: un `raster` y un `snapshot` por triángulo (144 shapes
+por frame). En safe el squeeze 2D mueve y recorta esos quads (x 65–127, 23–24 px) y deja 92
+shapes; en wide se dibujan enteros.
+
+**Fix** (`runtime/src/gs/gpu/gpu.cpp`, bit 16 de `Setup.flags` = `kFlagFeedback`): se marca
+el pase texturado que muestrea su propio framebuffer offscreen chico (TME, `TBP=FBP`,
+`TBW=FBW`, `PSM` igual, `FBW ≤ 2`, `TW/TH ≤ 128`). En `gpu::draw`:
+
+- la pasada queda en un solo batch con un solo `snapshot` de pre-pasada (`snapshot_batch`
+  ya copia la intersección leída/escrita y `gs.wgsl` sirve de `scratch` las lecturas en
+  `[snapshot_lo, snapshot_hi)`) en vez de un corte por triángulo; el `drawn_under` de esos
+  pases no dispara;
+- la pasada siguiente abre batch nuevo: `paints_under` compara triángulos con un test de eje
+  separador (los dos triángulos de un tile comparten caja pero no píxeles) y corta si una
+  shape pinta píxeles que otra del batch ya pintó, así cada pasada lee lo que escribió la
+  anterior (juntar las 6 pasadas en un batch cambia la imagen: 8161 px, máx 35, PSNR 44,8;
+  por pasada: 301 px, máx ±2, PSNR 80,5);
+- un batch marcado no se mezcla con draws no marcados (`kWhyFeedback` en `PS2_BATCH_LOG=1`),
+  `drawn_under` y el resto del batcher no cambian y con el bit apagado el comportamiento es
+  idéntico.
+
+Barrido del predicado sobre las trazas (`work/hudfix/trace-*.log`): sólo los grupos
+`fbp 3F00 fbw 2 psm 00 128x128 tbp 3F00` — diálogo 36/3 frames, ch1 12/2, aventura 24/3,
+ch2 12/3 — y 0 en menú, selección de etapa y FMV.
+
+**Medición** (diálogo desde `work\reports\2026-12-26_21-54-35_f009500\report.state`, 9500 →
+9997, headless GPU D3D12 Intel UHD 620; `work\feedback-batch\`):
+
+Chip del frame 9996 (`PS2_GPU_BENCH=497,2`):
+
+| Métrica | safe antes | safe después | wide antes | wide después |
+|---|---:|---:|---:|---:|
+| comandos | 264 | 182 | 402 | 182 |
+| `raster` | 97 | 56 | 166 | 56 |
+| `snapshot` | 48 | 7 | 117 | 7 |
+| `snapshot only` (ms) | 1,10–1,15 | 1,03 | 1,49–1,71 | 0,94 |
+| `everything` (ms) | 17,25–17,53 | 17,31 | 18,93–20,07 | 17,65 |
+
+Batch log (`PS2_BATCH_LOG=1`, frame 9997 y gameplay 13080):
+
+| Frame | modo | antes | después |
+|---|---|---|---|
+| diálogo 9997 | safe | 97 runs (`drawn-under` 47, 104 shapes) | 56 runs (`feedback` 6, 92 shapes) |
+| diálogo 9997 | wide | 166 runs (`drawn-under` 116, 145 shapes) | 56 runs (`feedback` 6, 122 shapes) |
+| gameplay 13080 | safe | 84 runs (`drawn-under` 47, 104 shapes) | 43 runs (`feedback` 6, 92 shapes) |
+| gameplay 13080 | wide | 153 runs (`drawn-under` 116, 145 shapes) | 43 runs (`feedback` 6, 122 shapes) |
+
+fps de pared A/B en la misma sesión (497 frames, safe vs wide): 1× 37,79/36,60 →
+35,99/36,30 s; 2× 40,83/42,49 → 41,69/41,67 s (brecha 4,1 % → 0 %); 3× 68,15/72,79 →
+66,22/72,06 s (la brecha de 3× no se mueve fuera de ±2–3 %: el +25 % de fill 2D, ~8 ms a
+3×, pesa más que los despachos eliminados); gameplay 3× 11,45/12,28 → 12,05/12,30 s.
+`everything` a 3× en corridas únicas: brecha wide−safe 14,4 → 4,0 ms. La iGPU da ±5–10 %
+entre corridas de bench; los recuentos de comandos y batches son deterministas.
+
+**Imagen y regresión** (`work\feedback-batch\captures-compare.txt`, 5 escenas × 4:3 / safe /
+wide): diálogo 10000, gameplay 13080, menú 4920, selección de etapa 7340 y FMV 8860; todo
+byte a byte igual al build previo salvo el glow del diálogo en 4:3 y wide (301 px, máx
+±2 LSB). `PS2_GS=cpu` sin cambios (el parche conserva la misma sección de `gs.cpp`). Tests
+del runtime de CI 8/8 en verde y `scripts/port.sh sword ... --native-only --no-explore`
+exit 0 (`work\feedback-batch\port-sh.log`).
+
+Comandos reproducibles:
+
+```powershell
+# chip y batches del frame 9996/9997
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\reports\2026-12-26_21-54-35_f009500\report.state.ps2 `
+  --load-state work\reports\2026-12-26_21-54-35_f009500\report.state `
+  --press 9520:cross:5 --press 9660:cross:5 --press 9800:cross:5 --press 9940:cross:5 `
+  --frames 9998 --widescreen --hud-wide --env PS2_EE_LIVE=1 --env PS2_GPU_BENCH=497,2 `
+  --log work\feedback-batch\after\bench-dialog-wide.log --out work\feedback-batch\after\bench-dialog-wide.json
+# batch log (--frames 9997, --env PS2_BATCH_LOG=1) y fps (--frames 9997, --env PS2_SCALE=2|3)
+```
+
+**Seguimiento** (fuera de este cambio): el squeeze 4:3 también mueve y recorta los quads
+`0x3F00` en safe (decisión `hud-wide-offscreen-squeeze`); el fill 2D del ancho completo
+(+25 % de píxeles) no se toca aquí.
+
+### Patrón de cuadros del tutorial a PS2_SCALE > 1 (2026-12-27)
+
+La captura `Checkered pattern in transparency effect.png` (brillo rojo del tutorial con
+Caín) resultó ser un artefacto del **muestreo de texturas GPU con `PS2_SCALE > 1`**, no del
+16:9 ni del blend: con el `report.state` F9 del usuario
+(`C:\Users\tendo\OneDrive\barkley\quick\reports\2026-12-27_15-52-13_f004552\`, frame
+4552; copia en `work\transparency\user4552\`) el frame a `PS2_SCALE=1` es liso y
+`--widescreen --hud-wide` es idéntico a 4:3 byte a byte; a `PS2_SCALE=6` (el `launcher.ini`
+del usuario: `scale = 6, filter = cas`) aparece una rejilla de puntos rojos de período
+`SCALE` subpíxeles (1 píxel de juego) — en 4:3 y 16:9, con `DTHE=0`, `SCANMSK=0`,
+`PABE=0` (`work\transparency\user4552\trace-4553.log`) y también en las capturas de
+ventana presentada (`presentado16x9/` del usuario: a 1× y en CPU no). Aparece a 2–5×
+(amplitud de fase 73,8 a 2× → 134,3 a 6× en la región del glow, `PS2_GS=cpu` no).
+
+**Causa**: la traza del tutorial muestra el brillo como pipeline de texturas renderizadas
+a escala: el ala a `3F00` (128×128 CT32), blur ping-pong `3F00`/`3E00` (`q=0.1`, bilineal),
+6 pasadas de 24 tiles de self-feedback `3F00→3F00` (`q=2`, `a0 b2 c2 d1`) y composición
+aditiva sobre `E00` (`#32024–32047`). En `gs.wgsl`, `sample()` leía las 4 muestras
+bilineales con la capa `k` del subpíxel **de destino** (`k = (sy % SCALE) * SCALE + sx %
+SCALE`). En un buffer renderizado a `SCALE > 1` cada capa del texel es un subpíxel real;
+indexar por `k` suma un subpíxel del origen a la posición que ya da la coordenada de
+textura → sierra de período 1 píxel de juego (bloque de 66→220 en un área que a 1× vale
+~68), amplificada por las pasadas de blur con feedback.
+
+**Fix** (`runtime/src/gs/gpu/gs.wgsl`): `sample()` lee las texturas de la capa de subpíxel
+0 (la muestra del texel en su posición de resolución de juego); las lecturas de destino
+(blend y z, `read_frame`/`load_at`) siguen usando `k`. `raster.cpp` no cambia (el CPU
+ignora `PS2_SCALE`). Descartadas: muestrear la rejilla fina de subpíxeles (residuo de fase
+y peor contra la referencia 1×: glow 20,0 vs 5,9) y la capa central fija (glow 108,4 vs
+68,5).
+
+**Medición** (`work\transparency\user4552\`, tutorial frame 4556; amplitud de fase por
+subpíxel en una ventana de 60 subpíxeles del glow y diferencia media del glow contra la
+captura 1× del mismo estado):
+
+| `PS2_SCALE` | amplitud antes | amplitud después | glow vs 1× antes | glow vs 1× después |
+|---:|---:|---:|---:|---:|
+| 1 | 0,0 | 0,0 | 0,0 | 0,0 (mismo md5) |
+| 2 | 73,8 | 2,25 | 3,1 | 1,0 |
+| 3 | 88,0 | 2,24 | 4,0 | 1,1 |
+| 4 | 108,7 | 2,74 | 6,6 | 1,4 |
+| 5 | 111,6 | 2,33 | 7,4 | 1,4 |
+| 6 | 134,3 | 1,94 | 11,1 | 1,4 |
+
+**Regresión** (`work\transparency\user4552\regress\`): a `PS2_SCALE=1` byte a byte igual
+antes/después en tutorial (4556), ch1 (13080), menú (4920), selección de etapa (7340), FMV
+(8860) y diálogo (10000); a `PS2_SCALE=6` menú, stages y FMV son además idénticos a 6×
+(no muestrean texturas renderizadas), y tutorial y ch1 se acercan a la captura 1× (MAD
+6,52 → 5,44 y 5,42 → 4,79). fps a 6× dentro del ruido (mismos taps; `fps_fix.py`: 6,29/4,49
+y 4,50/4,59 antes/después en dos pares de corridas).
+
+Comandos reproducibles:
+
+```powershell
+# línea base y después (agregar --env PS2_SCALE=6; sin él queda 1×)
+tools\python\python.exe scripts\run-scenario.py --game sword `
+  --memcard work\transparency\user4552\report.state.ps2 --load-state work\transparency\user4552\report.state `
+  --frames 4558 --frame-at 4554 --frame-at 4556 --frames-dir work\transparency\user4552\built-s6 `
+  --frame-every 0 --ntsc --widescreen --hud-wide --env PS2_EE_LIVE=1 --env PS2_SCALE=6 `
+  --log work\transparency\user4552\built-s6.log --out work\transparency\user4552\built-s6.json
+```
+
+**Parche y tests**: `patches\ps2-native-recomp-sword.patch` regenerado (sólo cambia
+`runtime/src/gs/gpu/gs.wgsl` respecto del parche anterior; `git apply --check` exit 0 en
+`2635083`); los 8 tests del runtime de CI en verde. El clon quedó alineado con el parche
+(se quitó el volcado `_alpha.pgm` de `dump_texture`, que no se lleva al parche).
+
 ## Hor+ (Fase 1): parche widescreen de PCSX2 validado en PAL
 
 Referencia externa: `patches/SLES-53768_88E95888.pnach` del repo
