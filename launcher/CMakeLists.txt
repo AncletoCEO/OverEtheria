@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 project(overetheria_launcher LANGUAGES C CXX)
 
 option(OE_CONSOLE "Build the console variant used by CI and smoke tests" OFF)
-set(OE_VERSION "0.1.13" CACHE STRING "Launcher version shown by --version and in the UI")
+set(OE_VERSION "0.1.14" CACHE STRING "Launcher version shown by --version and in the UI")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

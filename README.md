@@ -13,12 +13,12 @@ portable native runtime, without an emulator, that can later be brought to other
 
 ## Downloads
 
-Latest release: **[v0.1.13](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
+Latest release: **[v0.1.14](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
 
 | Platform | File |
 |---|---|
-| Windows (x86-64) | `OverEtheria-0.1.13-windows-x86_64.zip` |
-| Linux (x86-64) | `OverEtheria-0.1.13-linux-x86_64.AppImage` |
+| Windows (x86-64) | `OverEtheria-0.1.14-windows-x86_64.zip` |
+| Linux (x86-64) | `OverEtheria-0.1.14-linux-x86_64.AppImage` |
 
 The package ships the launcher, the scripts and the patches. **It does not include game
 content**: when you open it you pick your ISO, the launcher clones the runtime, builds the
@@ -72,6 +72,7 @@ remaining galleries and the remaining pre-registered mission overlays are still 
 
 Full measurements and patches: [`docs/analysis/07-runtime-nativo.md`](docs/analysis/07-runtime-nativo.md).
 Validation and test harness: [`docs/analysis/10-validacion.md`](docs/analysis/10-validacion.md).
+Widescreen (16:9) and HUD guide: [English](docs/widescreen.md) · [Español](docs/es/widescreen.md).
 
 ## How it is built
 
