@@ -22,6 +22,11 @@
     return res.json();
   });
 
+  // Footer links to the raw JSON resolve the same way in both layouts (repo root or Pages).
+  document.querySelectorAll("a[data-asset]").forEach((a) => {
+    a.href = BASE + a.dataset.asset;
+  });
+
   function fmtInt(n) {
     return new Intl.NumberFormat(locale()).format(Math.round(n));
   }
@@ -397,9 +402,9 @@
         loadJson("modules_tree.json"),
       ]);
 
-      // Runtime status per module: the executable runs and `menu` is the only registered
-      // overlay; the rest stay pending until each MWo is registered (port_status.json).
-      const runtimeByModule = { main: "working", menu: "working", prg_player_0: "pending" };
+      // Runtime status per module: registered overlays per port_status.json are menu and
+      // prg_player_0 (JP, with main); mission rows come from port.missions (partial/pending).
+      const runtimeByModule = { main: "working", menu: "working", prg_player_0: "working" };
       port.missions.forEach((m) => (runtimeByModule[m.name] = m.status));
       window.__portRuntime = runtimeByModule;
 

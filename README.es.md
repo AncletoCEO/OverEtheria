@@ -64,13 +64,14 @@ restantes y los overlays de misión aún no preregistrados.
 | Idiomas | ✅ los 5 (EN/FR/DE/IT/ES) con acentos |
 | Versión japonesa (`Oz`, `SLPM_660.33`) | ✅ 291 unidades/3 overlays; ventana + headless menú/prólogo/gameplay; diferencias PAL/JA documentadas |
 | Memory card | ✅ detectada; guardado/carga real sobre la card 100% (99 page writes, ECC fine, Load Game 36:03); faltan partida nueva/tutorial + JP |
-| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + upscale FMV/HUD, validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
+| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + «Upscale FMV y HUD», validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
 | Misión completa | ⏳ pendiente (fin de misión) |
 | Port a otras consolas | ⏳ pendiente (backends del runtime) |
 
-> El estado de arriba es **declarativo y generado**: la fuente editable es
-> [`docs/status/port_status.json`](docs/status/port_status.json) y los SVG salen de
-> `python scripts/generate-status.py`. No editar los SVG a mano.
+> El dashboard y los SVG de arriba se **generan a partir del estado declarativo**: la fuente
+> editable es [`docs/status/port_status.json`](docs/status/port_status.json) y los SVG salen
+> de `python scripts/generate-status.py`. Mantené la tabla resumen de arriba en sintonía.
+> No editar los SVG a mano.
 
 Medición completa y parches: [`docs/analysis/07-runtime-nativo.md`](docs/analysis/07-runtime-nativo.md).
 Validación y harness de pruebas: [`docs/analysis/10-validacion.md`](docs/analysis/10-validacion.md).
@@ -135,21 +136,19 @@ docs/       análisis, formatos, roadmap y runtime nativo
 scripts/    inspección del disco, preparación, entradas de overlays, captura
 patches/    parches propios sobre ps2-native-recomp
 aspec/      artefactos de cambios spec-driven
+site/       dashboard de GitHub Pages (datos de estado desde docs/status/)
+tests/      pruebas Python de los scripts (fixtures sintéticos)
 work/       artefactos locales (ignorado)
 tools/      herramientas externas (ignorado)
 ```
 
 ## Roadmap
 
-1. **Primera misión**: repetir el método de ventana + entradas en el overlay de misión.
-2. **Resto de overlays**: 25 módulos `MWo`; registrar cada uno al cargarse.
-3. **Persistencia y savestates**: no repetir el arranque en cada corrida.
-4. **Upstream**: reportar los parches (ventana sin `PT_LOAD`, cabecera `MWo3`,
-   prólogos como semillas) a `ps2-native-recomp`.
-5. **Backends portables**: aislar render/audio/input/FS/tiempo y habilitar consolas.
-6. **Release**: tags reproducibles, validación de ISO y cero assets.
+El [reporte técnico](docs/STATUS.md) mantiene el estado medido y las brechas conocidas.
+Trabajo pendiente: cierre de misión, galerías restantes, overlays de misión aún no
+registrados y los backends portables de render/audio.
 
-El desarrollo ocurre en `visual/advance-display-and-main-loop`.
+El desarrollo y las releases ocurren en `main`.
 
 ## Legal
 

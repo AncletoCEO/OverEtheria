@@ -49,7 +49,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x8
 | Overlays de misión | parcial | `menu.bin`, `mission01.bin`/`prg_player_0.bin` JP y `mission12.bin` PAL registrados (`fe73c76`, `10-validacion.md`) |
 | Boot y extracción del ISO | funciona | 87 archivos, 4,5 GB; el ISO se puede borrar (`c7e4f0c`) |
 | Modo carpeta (`--disc`) | funciona | `read(lba,count)` desde el archivo que lo contiene (`c7e4f0c`) |
-| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS; 16:9 Hor+ con HUD área segura 4:3 / `--hud-wide`; FMV/menús con pillarbox; upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`, Catmull-Rom 4×4, apagado = línea base) (`ce4c937`, `c8e70aa`, `10-validacion.md`) |
+| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS; 16:9 Hor+ con HUD área segura 4:3 / `--hud-wide`; FMV/menús con pillarbox; upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`, Catmull-Rom 4×4, apagado = línea base) (`ce4c937`, `c8e70aa`, `f68b3cf`, `10-validacion.md`) |
 | Backend portable de render | pendiente | `docs/roadmap.md` fase 6 |
 | Audio (SPU2) | funciona | música ADMA/efectos; fuga del release corregida, 23 → 1 voces atascadas; `PS2_TRACE_SPU2` + control `REVERB=0` PASS 10000 frames (`09-audio-spu2.md`, `abc243a`) |
 | Input (pad / 26 acciones) | funciona | secuencia de botones medida; `keys.ini` (`5385d82`, `fa17b56`) |
@@ -59,7 +59,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x8
 | Cinco idiomas (EN/FR/DE/IT/ES) | funciona | texto y acentos renderizados (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | funciona | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
 | Versión japonesa (`Oz`) | funciona | 291 unidades / 3 overlays; ventana y headless hasta menú/prólogo/gameplay con combos; diferencias PAL/JA documentadas (`fe73c76`, `4c19cc0`) |
-| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide + upscale FMV/HUD; validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `ce4c937`, `c8e70aa`) |
+| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide + «Upscale FMV y HUD»; validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `ce4c937`, `c8e70aa`, `f68b3cf`) |
 
 ## Módulos `MWo`
 

@@ -42,6 +42,20 @@
       "title": "Release v0.1.1: NTSC/PAL, cinco idiomas, memory card y launcher",
       "metric": "Windows x86-64 y Linux x86-64 publicados",
       "repro": "https://github.com/AncletoCEO/OverEtheria/releases/latest"
+    },
+    {
+      "date": "2026-12-25",
+      "commit": "ce4c937",
+      "title": "Escala interna 1x–6x, filtros de presentación y widescreen Hor+",
+      "metric": "capturas 512×447→3072×2682 y tabla de fps (23,58→3,06 en UHD 620); filtros entero/bilineal/CAS (PS2_LOOK 0/2/5); 16:9 Hor+ con HUD 2D en área segura 4:3 o --hud-wide (SSIM 0,97 menú/etapa, 0,98 FMV, 0,95 diálogo, 0,86 gameplay)",
+      "repro": "docs/analysis/07-runtime-nativo.md §Widescreen Hor+ y capa 2D 4:3"
+    },
+    {
+      "date": "2026-12-27",
+      "commit": "f68b3cf",
+      "title": "Release v1.0.0: upscale opt-in de FMV y HUD 2D en ejecución",
+      "metric": "Catmull-Rom 4×4 + clamp anti-ringing y CLUT expandida; FMV 3× borde +4,6 %, subtítulos +14 %, bloqueo 1,352→1,224, SSIM 0,99992/RMSE 0,82; 108 corridas PASS, apagado/1×/CPU byte-idénticos; coste medido (FMV 2×/3× 27,0→12,4 / 17,3→7,0 fps en UHD 620)",
+      "repro": "https://github.com/AncletoCEO/OverEtheria/releases/latest"
     }
   ]
 }

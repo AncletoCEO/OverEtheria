@@ -63,13 +63,14 @@ the remaining galleries and the remaining pre-registered mission overlays are st
 | Languages | ✅ all 5 (EN/FR/DE/IT/ES) with accents |
 | Japanese version (`Oz`, `SLPM_660.33`) | ✅ 291 units/3 overlays; window + headless menu/prologue/gameplay; PAL/JA differences documented |
 | Memory card | ✅ detected; real save/reload on the 100% card (99 page writes, ECC fine, Load Game 36:03); new-game/tutorial + JP saves pending |
-| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter + HUD mode + FMV/HUD upscale, MD5 validation of the ISO, live progress, exact errors, CLI/config/i18n tests |
+| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter + HUD mode + «Upscale FMV & HUD», MD5 validation of the ISO, live progress, exact errors, CLI/config/i18n tests |
 | Full mission | ⏳ pending (end of mission) |
 | Port to other consoles | ⏳ pending (runtime backends) |
 
-> The status above is **declarative and generated**: the editable source is
-> [`docs/status/port_status.json`](docs/status/port_status.json) and the SVGs come from
-> `python scripts/generate-status.py`. Do not edit the SVGs by hand.
+> The dashboard and SVGs above are **generated from the declarative status**: the editable
+> source is [`docs/status/port_status.json`](docs/status/port_status.json) and the SVGs come
+> from `python scripts/generate-status.py`. Keep the summary table above in sync with it.
+> Do not edit the SVGs by hand.
 
 Full measurements and patches: [`docs/analysis/07-runtime-nativo.md`](docs/analysis/07-runtime-nativo.md).
 Validation and test harness: [`docs/analysis/10-validacion.md`](docs/analysis/10-validacion.md).
@@ -134,21 +135,19 @@ docs/       analysis, formats, roadmap and native runtime
 scripts/    disc inspection, preparation, overlay entries, capture
 patches/    our patches on top of ps2-native-recomp
 aspec/      spec-driven change artifacts
+site/       GitHub Pages dashboard (status data from docs/status/)
+tests/      Python tests for the scripts (synthetic fixtures)
 work/       local artifacts (ignored)
 tools/      external tools (ignored)
 ```
 
 ## Roadmap
 
-1. **First mission**: repeat the window + entries method on the mission overlay.
-2. **Remaining overlays**: 25 `MWo` modules; register each one as it loads.
-3. **Persistence and savestates**: stop repeating the boot on every run.
-4. **Upstream**: report the patches (window without `PT_LOAD`, `MWo3` header,
-   prologues as seeds) to `ps2-native-recomp`.
-5. **Portable backends**: isolate render/audio/input/FS/time and enable consoles.
-6. **Release**: reproducible tags, ISO validation and zero assets.
+The [technical report](docs/STATUS.md) keeps the measured state and the known gaps.
+Remaining work: the end-of-mission flow, the remaining galleries, the mission overlays not
+yet registered and the portable render/audio backends.
 
-Development happens on `visual/advance-display-and-main-loop`.
+Development and releases happen on `main`.
 
 ## Legal
 
