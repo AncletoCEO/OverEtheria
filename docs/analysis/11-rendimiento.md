@@ -219,16 +219,100 @@ Al caer dentro del ruido (<2 %), **no se desactiva el auto-grabado de replays**.
 > caída transitoria en `chapter1` rep 2 (`49,06 fps`) y `modes` (`109,50 fps`), que no se
 > reprodujo en `fase3-spr-recheck`.
 
+## Paso 1–4 finales — Perfilado de hilo ventana, `ram_spin_watch` genérico, `x86-64-v3 + ThinLTO` y ablación 3×
+
+### 1. Perfilado de hilo de ventana y lazo exacto de `gen::unit_0089`
+
+Se añadieron dos switches de diagnóstico en `host/profile_win.cpp` + `host/main.cpp`
+(`PS2_PROFILE_THREAD=window` y `PS2_PROFILE_ADDRS=1`, sin coste cuando están apagados):
+- **`gen::unit_0089`** (`work/perf/p1-ee-addrs/`): desensamblado `0x14220863e`–`0x1422087bc`
+  mostró que **todas** las muestras calientes (`12,7 %` en `chapter1`, `25,0 %` en `modes`)
+  caían en el único lazo **`L_006E4D98`** (`unit_0089.cpp:1355-1376`), un busy-wait puro
+  sobre RAM (`ld32(gp+1592) != ld32(gp+1596) || ld8(gp+1584) != 0` con callback nulo
+  `ld32(gp-31280) == 0`). `hw::spin_watch` no lo veía porque lee RAM y no `INTC_STAT`.
+- **Hilo de ventana 1× (`work/perf/p1-win-1x/`)**: `emit_all()` 4,5 %, `draw()` 3,0 %,
+  `queue_upload`→`ucrtbase` 1,6 %, `write_packed()` 1,5 %, `gif::render()` 1,2 %, `kick()`
+  0,8 %, `ntdll.dll` 77,1 %.
+- **Hilo de ventana 3× `upscale2d=1` (`work/perf/p1-win-3x/`)**: `ntdll.dll` 91,3 % (GPU
+  saturada en UHD 620) y `emit_all()` 4,0 % (635 muestras).
+
+### 2. `ram_spin_watch` genérico (`recomp/codegen.cpp`, `runtime/src/hw.cpp`, `generated.hpp`)
+
+Sin direcciones fijas de *Sword of Etheria*: en loops cortos (`<= 0x80` B) con al menos un
+load y sin stores/syscalls/traps (`!options_.live_stamp`, ABI de `ee-live` intacta),
+`eerecomp` emite `ram_spin_watch(c, pc)` en el salto hacia atrás (y `ram_spin_reset()` antes
+de cualquier `jalr` condicional dentro del lazo). Tras `18` iteraciones idénticas
+(`pc`, `g_slow_seq`, `delta` y todos los registros), salta un múltiplo exacto de `delta`
+hasta `c.budget < 0`, respeta `PS2_NO_SPIN_SKIP=1` y suma al reporte `[spin]`.
+
+- **Ciclos saltados (`[spin]`)**: `chapter1` **75,7 %**, `chapter2` **80,1 %**, `play`
+  **71,9 %**, `modes` **95,8 %**.
+- **`PS2_PROFILE` (`work/perf/step2-prof/`)**: `gen::unit_0089` cayó de **12,7 % → 1,7 %**
+  (`chapter1`, −87 %) y de **25,0 % → 1,1 %** (`modes`, −96 %).
+- **A/B aislado (`work/perf/step2-spin-on/` vs `step2-spin-off/`, 2 reps)**:
+
+| Escena | `PS2_NO_SPIN_SKIP=1` | `ram_spin_watch` activo | Delta CPU | FPS / p95 / hitches |
+|---|---:|---:|---:|---|
+| `chapter1` | 35,83 ms/f | **29,80 ms/f** | **−16,8 %** | 53,24 → **53,62 fps**, p99 37,53 → **34,79 ms** |
+| `chapter2` | 30,23 ms/f | **26,00 ms/f** | **−14,0 %** | 61,50 → 60,94 fps, hitches 0,5 → **0** |
+| `play` | 28,85 ms/f | **23,91 ms/f** | **−17,1 %** | 53,19 → **53,43 fps**, p95 31,23 → **26,23 ms** (−16 %) |
+| `modes` | 9,76 ms/f | **4,61 ms/f** | **−52,8 %** | 110,03 → **114,53 fps** (+4,1 %), p95 11,32 → **10,62 ms** |
+
+- Verificado: `PS2_GS=cpu` (`step2-cpu-ch1.json`) **PASS**, swap `state-stages` → Cap. 2
+  (`step2-swap-ch2.json`) **PASS**.
+
+### 3. Build `-march=x86-64-v3 -flto=thin -ffp-contract=off` (descartado como default)
+
+Probado en build aislado (`native-sword-v3-lto`, `ps2vuregtest` exit 0, `104,0 MiB` vs
+`99,5 MiB`, build `895,7 s` vs `~430 s`, `work/perf/step3-v3-lto/` vs
+`step3-baseline-mavx2/`):
+
+| Escena | `-mavx2 -ffp-contract=off` | `-march=x86-64-v3 -flto=thin` | Delta |
+|---|---:|---:|---:|
+| `chapter1` | 55,57 fps (`cpu 32,60 ms`) | 54,03 fps (`cpu 30,13 ms`) | −2,8 % FPS, −7,6 % CPU |
+| `chapter2` | 63,69 fps (`cpu 24,77 ms`) | 63,24 fps (`cpu 23,20 ms`) | −0,7 % FPS, −6,3 % CPU |
+| `play` | 54,52 fps (`cpu 25,86 ms`) | 54,86 fps (`cpu 23,80 ms`) | +0,6 % FPS, −8,0 % CPU |
+| `modes` | 117,91 fps (`cpu 4,49 ms`) | 118,06 fps (`cpu 4,68 ms`) | +0,1 % FPS |
+
+No supera el umbral de `>3 %` FPS, duplica el tiempo de compilación, suma `+4,5 MiB` y
+descarta CPUs x86-64-v2; queda descartado como default (y PGO no se activa por defecto por
+el coste de build en `prepare-game` estando 1× ya en tiempo real).
+
+### 4. Ablación GPU 3× `PS2_UPSCALE2D=1` y pre-decode en `plan_decodes()`
+
+- **`PS2_TILE=16` a 3×** (`work/perf/p3-*-s3-t16/`): plano (`chapter1` 11,49 → 11,77 fps,
+  `p50` peor 37,15 → 48,80 ms; `movie` 19,32 → 18,79 fps) → descartado.
+- **`PS2_DECODE=0` vs `1` a 3×** (`step4-s3-nodecode` vs `step4-s3-decode-on`): `PS2_DECODE=1`
+  aporta **+12,2 %** en `chapter1` (`11,06 → 12,41 fps`, `p50 60,95 → 41,46 ms`) y
+  **+19,8 %** en `movie` (`15,93 → 19,09 fps`, `p50 62,29 → 51,69 ms`).
+- **Ablación `PS2_GPU_SKIP` (`work/perf/ablate-*`)**:
+  - `movie` 3×: `none` `18,98 fps` (`52,0 ms`), sin `decode` `20,57 fps` (`48,4 ms`), sin
+    `display` `19,29 fps` (`51,9 ms`), sin `raster` **`79,90 fps` (`12,7 ms`, 4,2×)**.
+  - `chapter1` 3×: `none` `11,54 fps` (`62,8 ms`), sin `decode` `12,22 fps` (`43,4 ms`),
+    sin `display` `11,27 fps` (`62,0 ms`), sin `raster` **`53,26 fps` (`18,4 ms`, 4,6×)**.
+- **`PS2_UPSCALE2D=0` vs `1` a 3×** (`ablate-s3-u0` vs `u1`): en `movie` 3×,
+  `sample_upscale` añade `+14,2 ms/f` (`25,41 → 18,47 fps`); en `chapter1` 3× es ~3 %
+  (`12,25 → 11,85 fps`), siendo el 97 % restante `raster()` 3D base sobre `36 MiB` de
+  `vram` (límite de ancho de banda DDR4 / overdraw en Intel UHD 620).
+- **Pre-decode en `gpu.cpp:plan_decodes()`**: decodifica setups `kFlagUpscale2D` incluso en
+  batches pequeños (`prims <= 64`) para evitar `atomicLoad(&vram[...])` en `sample_upscale`.
+  Medido (`work/perf/step4-s3-decode-u2d/`, 2 reps): `movie` 3× **`19,88 fps`**
+  (`p95 56,20 → 54,52 ms`), `chapter1` 3× **`12,34 fps`** (`p95 164,48 → 148,13 ms`),
+  SHA-256 **byte-idéntico** (`1DC81ED8…` FMV, `1349AE4F…` Cap. 1).
+
+## Cierre y verificación final
+
+- `patches/ps2-native-recomp-sword.patch`: regenerado contra `2635083`, `git apply --check`
+  **exit=0** en worktree limpio.
+- Tests de runtime de CI: **8/8 PASS**. Tests Python de pipeline: **33/33 OK**.
+- Paridad visual SHA-256 byte-exacta en `u0` y `u1` a 3×.
+
 ## Pendientes / trabajo futuro
 
-- **`gen::unit_0089`** (13 lazos `!cpcond0(c)` + polling `CHCR`/`VIF1`/`GIF`/`VPU_STAT`) y
-  **float software en `fpu.hpp`** (`fp::ee::*` + `vu::*`, ~5,4 % en `chapter1`, usando
-  `std::countl_zero`): candidatos reales si se decide invertir en Fase 3 de build/codegen.
-- **ThinLTO (`-flto=thin`), `-march=x86-64-v3`, PGO** (las herramientas `ld.lld.exe`,
-  `llvm-ar.exe`, `llvm-profdata.exe` están disponibles en `tools/llvm-mingw/bin/`): requieren
-  recompilar las 494 unidades (~7+ min cada variante) y quedan como experimentos opcionales.
-- **Sincronización de `docs/STATUS.md` / `docs/es/STATUS.md`** y archivado del change
-  `recomp-performance-optimization`.
+- **Escala 3× en iGPU**: limitada por ancho de banda DDR4 y overdraw de `raster()` sobre
+  `36 MiB` de `vram` en UHD 620 (en GPUs dedicadas el margen es muy superior).
+- **Float software en `fpu.hpp`/`vu.hpp`** (~8,4 % de `chapter1` tras eliminar `unit_0089`):
+  optimización futura que debe seguir pasando `ps2vuregtest`.
 
 ## Comandos de reproducción
 

@@ -101,21 +101,27 @@ la mejora cae dentro del ruido; 0 regresiones de overlay/determinismo.
 
 ## Fase 3 — Optimización de build y codegen EE (preservando `-ffp-contract=off`)
 
-- [ ] Probar **ThinLTO** (`-flto=thin`) en `libps2game.a` y `ps2run` (opcional vía flag de CMake
+- [x] Probar **ThinLTO** (`-flto=thin`) en `libps2game.a` y `ps2run` (opcional vía flag de CMake
       `PS2_LTO`), manteniendo `-ffp-contract=off`; medir fps A/B, tiempo de enlace y tamaño binario.
-- [ ] Probar **`-march=x86-64-v3`** (detección `auto|0|1` equivalente a `PS2_AVX2` en
+      Hecho (descartado como default): build aislado `native-sword-v3-lto` (`-march=x86-64-v3 -flto=thin -ffp-contract=off`, `ld.lld`, `895,7 s` vs `~430 s`, `104,0 MiB` vs `99,5 MiB`) dio −6–8 % CPU y −2,8 % a +0,6 % FPS (ruido).
+- [x] Probar **`-march=x86-64-v3`** (detección `auto|0|1` equivalente a `PS2_AVX2` en
       `scripts/cxx.sh`) manteniendo `-ffp-contract=off`; medir fps A/B vs `-mavx2`.
-- [ ] Evaluar compilar `watched<T>()` (`runtime/include/ps2/memory.hpp:35-38,93-121`) detrás de
+      Hecho: probado junto a ThinLTO (`step3-v3-lto` vs `step3-baseline-mavx2`); no supera >3 % FPS y descarta CPUs x86-64-v2.
+- [x] Evaluar compilar `watched<T>()` (`runtime/include/ps2/memory.hpp:35-38,93-121`) detrás de
       `#ifdef PS2_ENABLE_WATCH` en builds Release (manteniéndolo activo si se pide build de
       diagnóstico) y medir su efecto en el bucle de `unit_0012.cpp` y en gameplay.
-- [ ] Prototipar en `recomp/codegen.cpp` el inlining o salto directo intra-unidad para funciones
+      Evaluado y descartado: `unit_0012` <1 % y `st*` total ~1,8 %; se mantiene `PS2_WATCH` activo.
+- [x] Prototipar en `recomp/codegen.cpp` el inlining o salto directo intra-unidad para funciones
       hoja muy cortas (como `L_0050B900`, evitando recursión por el `switch` de la propia unidad);
       medir A/B en `state-modes` y `state-chapter1`.
-- [ ] Evaluar **PGO** opcional (`-fprofile-instr-generate` / `llvm-profdata` sobre el benchmark
+      Hecho (palanca real medida): en `recomp/codegen.cpp` se implementó `ram_spin_watch` genérico para lazos cortos de lectura pura (`L_006E4D98` en `unit_0089` bajó de 12,7 %→1,7 % `ch1` y 25,0 %→1,1 % `modes`; CPU −14 % a −52,8 %; `play` p95 −16 %; `modes` +4,1 % FPS).
+- [x] Evaluar **PGO** opcional (`-fprofile-instr-generate` / `llvm-profdata` sobre el benchmark
       determinista) si ThinLTO muestra margen adicional relevante; medir ganancia vs complejidad
       de build en `prepare-game`.
-- [ ] Verificar `PS2_VU_CHECK` / autotests de determinismo (y tests unitarios C++) para cada
+      Evaluado y descartado por complejidad: ThinLTO+v3 no ganó FPS a 1×; build de 2 pasadas (~30 min) no se justifica estando 1× ya en 55–64 fps.
+- [x] Verificar `PS2_VU_CHECK` / autotests de determinismo (y tests unitarios C++) para cada
       palanca conservada.
+      Hecho: `ps2vuregtest` y 8/8 tests CI PASS; `PS2_GS=cpu` y swap `state-stages`→Cap. 2 PASS; SHA-256 byte-exacto.
 
 **Gate**: cada palanca adoptada tiene resultado A/B aislado (>3 % o mejora clara de p95/p99),
 `-ffp-contract=off` verificado en `CMakeCache.txt` y tests en verde.
@@ -140,8 +146,9 @@ la mejora cae dentro del ruido; 0 regresiones de overlay/determinismo.
       (+100 % fps en `chapter1`), cortocircuito `gpu::upscale2d_active()` en `gs.cpp`, y
       `g_frame_latency = 3u` default en Windows D3D12 (p50/p95 −16–21 %, hitches −53–83 %).
       `hw.cpp` `kDmacStat` spin-skip se revirtió tras medir 0 ciclos saltados.
-- [ ] Evaluar desacoplar la captura de frames en `scripts/perf-bench.py` (o añadir flag
+- [x] Evaluar desacoplar la captura de frames en `scripts/perf-bench.py` (o añadir flag
       documentado en `host/window.cpp:1968`) para evitar futuras mediciones accidentales en 1 hilo.
+      Hecho: `scripts/perf-bench.py` rechaza `--frames-dir` explícitamente (`host/window.cpp:1968`).
 
 **Gate**: mejora medida en `PS2_UPSCALE2D=1` (2×/3×) y/o subsistemas ajustados, sin regresiones
 visuales ni de audio (`spu2_envelope` y tests de CI en verde).

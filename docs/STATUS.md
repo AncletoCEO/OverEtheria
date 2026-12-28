@@ -46,7 +46,8 @@ CI: `.github/workflows/release.yml` builds and packages both x86-64 platforms.
 | `MWo3` header | working | `menu.bin` loaded verbatim; executable text only (`5385d82`) |
 | Prologues as seeds | working | every `addiu sp,sp,-N` seeded as an entry (`5385d82`) |
 | Live translation | working | 480 s without `missing code`, 36–50 fps (`docs/analysis/07-runtime-nativo.md`) |
-| Mission overlays | partial | `menu.bin`, `mission01.bin`/`prg_player_0.bin` JP and `mission12.bin` PAL registered (`fe73c76`, `10-validacion.md`) |
+| Mission overlays | working | 24/24 `MWo` code overlays registered AOT from `OL.BIN` (35 `.bin`, 192,111 entries); 7/7 headless scenes + `state-stages`→Ch. 2 PASS with `PS2_EE_LIVE=0` (`9e99179`, `11-rendimiento.md`) |
+| Native runtime performance | working | 1×: `chapter1` 27.54→55.80 fps (2.03×), `chapter2` 35.35→63.67 fps, `play` 30.70→57.28 fps, `modes` 108.28→116.84 fps; 3× `UPSCALE2D=1`: `movie` 11.28→19.88 fps (1.76×), `chapter1` 7.75→12.34 fps; generic `ram_spin_watch` −14 to −53 % CPU (`unit_0089` 12.7→1.7 % `ch1`, 25.0→1.1 % `modes`); 8/8 CI tests, 33/33 Python tests (`30311ed`, `9e99179`, `98a29cf`, `11-rendimiento.md`) |
 | ISO boot and extraction | working | 87 files, 4.5 GB; the ISO can be deleted (`c7e4f0c`) |
 | Folder mode (`--disc`) | working | `read(lba,count)` from the file that contains it (`c7e4f0c`) |
 | Video and presentation | working | 3D scene, portraits/dialogue; internal resolution 1×–6×, filters integer/bilinear/CAS; 16:9 Hor+ with HUD 4:3 safe area / `--hud-wide`; FMV/menus pillarbox; opt-in FMV/HUD 2D upscale (`PS2_UPSCALE2D`, Catmull-Rom 4×4, off = baseline) (`ce4c937`, `c8e70aa`, `f68b3cf`, `10-validacion.md`) |

@@ -41,10 +41,17 @@
             },
             {
               "name": "Overlays de misión (25 módulos MWo)",
-              "status": "partial",
-              "evidence": "commit fe73c76; docs/analysis/07-runtime-nativo.md",
-              "measured": "PAL: menu.bin y mission12.bin (Aventura de secuaces); JP: menu.bin, mission01.bin y prg_player_0.bin (291 unidades, 3 overlays); boot y gameplay JP headless PASS sin ee-live",
-              "note": "se registran con scripts/register-overlay.py + eerecomp; faltan las demás misiones y sus overlays"
+              "status": "working",
+              "evidence": "commit 9e99179; docs/analysis/11-rendimiento.md",
+              "measured": "24/24 overlays MWo con código registrados AOT desde OL.BIN (35 .bin, 192.111 entradas con decomp/symbols); 7/7 escenas headless y swap state-stages→Cap. 2 PASS con PS2_EE_LIVE=0 (missing=0, ee-live=0, vu-live=0)",
+              "note": "scripts/register-overlay.py --all --symbols-dir decomp/symbols; mission98 es stub de 192 B"
+            },
+            {
+              "name": "Rendimiento del runtime nativo",
+              "status": "working",
+              "evidence": "commits 30311ed, 9e99179, 98a29cf; docs/analysis/11-rendimiento.md",
+              "measured": "1×: chapter1 27,54→55,80 fps (2,03×), chapter2 35,35→63,67 fps, play 30,70→57,28 fps, modes 108,28→116,84 fps, menu 141 fps; 3× UPSCALE2D=1: movie 11,28→19,88 fps (1,76×), chapter1 7,75→12,34 fps; ram_spin_watch genérico reduce CPU −14 a −53 % (unit_0089 12,7→1,7 % ch1, 25,0→1,1 % modes); 8/8 tests CI PASS, 33/33 Python OK, SHA-256 byte-exacto",
+              "note": "gif cursor O(1), getenv cacheado, upscale2d fast path + pre-decode, frame_latency=3 en Windows D3D12, dispatch cache 256 slots, spr_to_ram memcpy, ram_spin_watch genérico; x86-64-v3+ThinLTO descartado como default (build 2×, FPS dentro del ruido)"
             }
           ]
         },

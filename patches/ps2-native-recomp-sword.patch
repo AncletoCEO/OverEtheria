@@ -107,7 +107,7 @@ index 3d53298..f23038c 100644
  
  // The picture looks the F2 key goes through. The number is also the video option bits (ps2/video.hpp): bit 0 smooth edges, bit 1 soft, bit 2 sharp (look 4: cubic enlargement + light sharpening; look 5 = sharp + smooth edges).
 diff --git a/host/main.cpp b/host/main.cpp
-index f13f208..0f30276 100644
+index f13f208..ee0462e 100644
 --- a/host/main.cpp
 +++ b/host/main.cpp
 @@ -62,7 +62,7 @@ int usage() {
@@ -158,6 +158,110 @@ index f13f208..0f30276 100644
          else if (a == "--patches" && i + 1 < argc) {
              if (!ps2::load_patches(argv[++i])) return usage();
          }
+@@ -756,6 +781,10 @@ int main(int argc, char **argv) {
+     };
+ #ifdef PS2_WINDOW
+     if (window) {
++#if defined(PS2_PROFILE) && defined(_WIN32)
++        extern void profile_register_window_thread();
++        profile_register_window_thread();
++#endif
+         log_machine();
+         return run_window(emulate);
+     }
+diff --git a/host/profile_win.cpp b/host/profile_win.cpp
+index 25fa3d0..aef3163 100644
+--- a/host/profile_win.cpp
++++ b/host/profile_win.cpp
+@@ -38,6 +38,7 @@ struct Sample {
+ 
+ constexpr std::size_t kMaxSamples = 1'000'000;  // 16 MB; about 15 minutes of sampling, later samples are dropped
+ HANDLE g_target = nullptr;
++HANDLE g_window_thread = nullptr;
+ std::atomic<bool> g_running{false};
+ std::thread g_thread;
+ std::vector<Sample> g_samples;
+@@ -76,11 +77,17 @@ void sampler() {
+ void arm() {
+     if (g_armed) return;
+     g_armed = true;
+-    // a real handle of the calling (emulation) thread: GetCurrentThread() is only a placeholder
+-    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_target,
+-                         THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0)) {
+-        std::fprintf(stderr, "[profile] cannot open the emulation thread (error %lu)\n", GetLastError());
+-        return;
++    const char *which = std::getenv("PS2_PROFILE_THREAD");
++    if (which && std::strcmp(which, "window") == 0 && g_window_thread) {
++        g_target = g_window_thread;
++        g_window_thread = nullptr;
++    } else {
++        // a real handle of the calling (emulation) thread: GetCurrentThread() is only a placeholder
++        if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_target,
++                             THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0)) {
++            std::fprintf(stderr, "[profile] cannot open the emulation thread (error %lu)\n", GetLastError());
++            return;
++        }
+     }
+     g_samples.assign(kMaxSamples, Sample{});
+     g_running.store(true);
+@@ -176,6 +183,12 @@ std::string describe(std::uintptr_t address, std::uintptr_t image_begin, std::ui
+ 
+ }
+ 
++void profile_register_window_thread() {
++    if (g_window_thread) return;
++    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_window_thread,
++                    THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0);
++}
++
+ void start_profile(std::uint64_t from_frame) {
+     g_from = from_frame;
+     if (!g_from) {
+@@ -204,11 +217,14 @@ void write_profile(const char *path) {
+     const std::vector<Symbol> symbols = load_symbols();
+     std::unordered_map<std::uintptr_t, std::string> names;
+     std::map<std::string, std::uint64_t> self, outside, callers;
++    std::map<std::uint32_t, std::uint64_t> addrs;
++    const bool want_addrs = std::getenv("PS2_PROFILE_ADDRS") != nullptr;
+     std::uint64_t in_program = 0;
+     for (std::size_t i = 0; i < total; ++i) {
+         const Sample &s = g_samples[i];
+         if (s.pc >= begin && s.pc < end) {
+             ++self[describe(s.pc, begin, end, symbols, names)];
++            if (want_addrs) ++addrs[static_cast<std::uint32_t>(s.pc - begin)];
+             ++in_program;
+         } else {
+             ++outside[describe(s.pc, begin, end, symbols, names)];
+@@ -221,7 +237,9 @@ void write_profile(const char *path) {
+         return v;
+     };
+     const auto percent = [&](std::uint64_t n) { return total ? 100.0 * static_cast<double>(n) / static_cast<double>(total) : 0.0; };
+-    std::fprintf(f, "# %zu samples of the emulation thread (about one per millisecond of wall time), %llu of them inside ps2run.exe\n", total,
++    const char *which = std::getenv("PS2_PROFILE_THREAD");
++    const char *tname = (which && std::strcmp(which, "window") == 0) ? "window" : "emulation";
++    std::fprintf(f, "# %zu samples of the %s thread (about one per millisecond of wall time), %llu of them inside ps2run.exe\n", total, tname,
+                  static_cast<unsigned long long>(in_program));
+     std::fprintf(f, "# percent of all samples, samples, function\n\n# where the thread was, in ps2run.exe\n");
+     std::size_t shown = 0;
+@@ -235,5 +253,18 @@ void write_profile(const char *path) {
+     shown = 0;
+     for (const auto &[name, hits] : sorted(callers))
+         if (shown++ < 20) std::fprintf(f, "%5.1f%% %7llu  %s\n", percent(hits), static_cast<unsigned long long>(hits), name.c_str());
++    if (want_addrs) {
++        std::vector<std::pair<std::uint32_t, std::uint64_t>> av(addrs.begin(), addrs.end());
++        std::sort(av.begin(), av.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
++        std::fprintf(f, "\n# hottest instruction addresses (rva, symbol+offset)\n");
++        shown = 0;
++        for (const auto &[rva, hits] : av) {
++            if (shown++ >= 40) break;
++            const auto it = std::upper_bound(symbols.begin(), symbols.end(), rva, [](std::uint32_t v, const Symbol &s) { return v < s.rva; });
++            const std::uint32_t sym_rva = it != symbols.begin() ? std::prev(it)->rva : 0u;
++            const std::string sym = describe(begin + rva, begin, end, symbols, names);
++            std::fprintf(f, "%5.1f%% %7llu  0x%08x  %s+0x%x\n", percent(hits), static_cast<unsigned long long>(hits), rva, sym.c_str(), rva - sym_rva);
++        }
++    }
+     std::fclose(f);
+ }
 diff --git a/host/quickmenu.hpp b/host/quickmenu.hpp
 index f1e34ce..684dae6 100644
 --- a/host/quickmenu.hpp
@@ -223,6 +327,95 @@ index 69cc793..6cfdc5e 100644
      g_scale_next = g_scale_locked ? g_scale_now : (g_keys.scale >= 1 ? g_keys.scale : g_scale_now);
      Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0u);
  #ifdef __APPLE__
+diff --git a/recomp/codegen.cpp b/recomp/codegen.cpp
+index bd05e71..30422b7 100644
+--- a/recomp/codegen.cpp
++++ b/recomp/codegen.cpp
+@@ -191,6 +191,7 @@ private:
+     void write_unit(std::uint32_t u) {
+         base_ = layout_.base_of(u);
+         labels_.clear();
++        poll_call_pcs_.clear();
+         for (const auto &[a, id] : ids_[u]) labels_.insert(a);
+         const std::uint32_t end = base_ + layout_.size();
+         for (std::uint32_t a = base_; a < end; a += 4) {
+@@ -200,6 +201,7 @@ private:
+             if ((fl == Flow::Branch || fl == Flow::BranchLikely || fl == Flow::Jump) && !dynamic_jump(a)) {
+                 const std::uint32_t t = i.branch_target_of();
+                 if (in_unit(t) && p_.is_code(t)) labels_.insert(t);
++                if (!options_.live_stamp && t <= a && a - t <= 0x80u && in_unit(t)) collect_poll_calls(t, a);
+             }
+             if (has_delay_slot(i.op) && p_.is_code(a + 4) && complex_slot(at(a + 4))) {
+                 reach_of(i);
+@@ -305,8 +307,47 @@ private:
+         }
+     }
+ 
++    bool is_poll_loop(std::uint32_t t, std::uint32_t from) const {
++        if (options_.live_stamp || t > from || from - t > 0x80u || !in_unit(t)) return false;
++        bool has_load = false;
++        for (std::uint32_t a = t; a <= from + 4; a += 4) {
++            if (!p_.is_code(a)) return false;
++            const Insn i = at(a);
++            if (i.op == Invalid) return false;
++            if (dynamic_jump(a)) return false;
++            switch (i.op) {
++            case Lb: case Lbu: case Lh: case Lhu: case Lw: case Lwu: case Ld:
++            case Ldl: case Ldr: case Lwl: case Lwr: case Lq: case Lwc1: case Lqc2:
++                has_load = true;
++                break;
++            case Sb: case Sh: case Sw: case Sd: case Sdl: case Sdr: case Swl: case Swr: case Sq:
++            case Swc1: case Sqc2:
++            case Syscall: case Break: case Eret: case Di: case Ei:
++            case Tge: case Tgeu: case Tlt: case Tltu: case Teq: case Tne:
++            case Tgei: case Tgeiu: case Tlti: case Tltiu: case Teqi: case Tnei:
++            case Mtc0: case Ctc1: case Ctc2: case Mthi: case Mtlo: case Mthi1: case Mtlo1:
++            case Vcallms: case Vcallmsr:
++            case Jal: case Bltzal: case Bgezal: case Bltzall: case Bgezall:
++                return false;
++            default:
++                break;
++            }
++        }
++        return has_load;
++    }
++
++    void collect_poll_calls(std::uint32_t t, std::uint32_t from) {
++        if (!is_poll_loop(t, from)) return;
++        for (std::uint32_t a = t; a <= from + 4; a += 4)
++            if (flow(at(a).op) == Flow::CallRegister) poll_call_pcs_.insert(a);
++    }
++
+     std::string jump(std::uint32_t t, std::uint32_t from) {
+-        std::string check = t <= from ? std::format("if (c.budget < 0 && preempt(c)) {{ c.pc = {} | kUnwind; return; }} ", pc(t)) : "";
++        std::string check;
++        if (t <= from) {
++            if (is_poll_loop(t, from)) check = std::format("ram_spin_watch(c, {}); ", pc(t));
++            check += std::format("if (c.budget < 0 && preempt(c)) {{ c.pc = {} | kUnwind; return; }} ", pc(t));
++        }
+         if (in_unit(t) && p_.is_code(t)) return check + "goto " + label(t) + ";";
+         if (p_.is_code(t))
+             return check + std::format("{}[[clang::musttail]] return {}(c, {}u, depth);", rebase(), unit_name(layout_.unit_of(t)), id_of(t));
+@@ -540,8 +581,9 @@ private:
+             break;
+         case Flow::CallRegister: {
+             const std::string set = i.rd() ? std::format("c.r[{}].sd[0] = static_cast<std::int32_t>({});", i.rd(), pc(ret)) : "";
+-            line(std::format("{{ const std::uint32_t t = {}; {} {} c.pc = t; call(c, t, depth + 1u); if (c.pc != {}) [[unlikely]] return; }}",
+-                             w(i.rs()), set, slot, pc(ret)));
++            const std::string reset = poll_call_pcs_.contains(a) ? "ram_spin_reset(); " : "";
++            line(std::format("{{ const std::uint32_t t = {}; {} {} {}c.pc = t; call(c, t, depth + 1u); if (c.pc != {}) [[unlikely]] return; }}",
++                             w(i.rs()), set, slot, reset, pc(ret)));
+             break;
+         }
+         default:
+@@ -965,6 +1007,7 @@ private:
+     std::vector<bool> has_code_;
+     std::uint32_t base_{};
+     std::set<std::uint32_t> labels_;
++    std::set<std::uint32_t> poll_call_pcs_;
+     std::string *capture_{};
+     bool collecting_{};
+     std::set<std::uint32_t> reached_, called_, resumes_;
 diff --git a/recomp/elf.cpp b/recomp/elf.cpp
 index ffa234b..c617cef 100644
 --- a/recomp/elf.cpp
@@ -332,17 +525,21 @@ index e7ebcb1..034d5b1 100644
              overlay_code += code_size(programs.back());
              translations.push_back({&images.back(), &programs.back(), nullptr, "m_" + o.name + "_", false, o.name, o.size,
 diff --git a/runtime/include/ps2/generated.hpp b/runtime/include/ps2/generated.hpp
-index ff0489b..6d02eeb 100644
+index ff0489b..9602fe7 100644
 --- a/runtime/include/ps2/generated.hpp
 +++ b/runtime/include/ps2/generated.hpp
-@@ -44,6 +44,7 @@ bool window_module_in_place(std::uint32_t pc);
+@@ -44,8 +44,11 @@ bool window_module_in_place(std::uint32_t pc);
  
  void dispatch(Cpu &c, std::uint32_t entry, std::uint32_t depth);
  void call(Cpu &c, std::uint32_t target, std::uint32_t depth);
 +bool widescreen_horplus();  // --widescreen: generated projection code widens the horizontal FOV
  void bad_entry(Cpu &c, std::uint32_t unit_base);
  bool preempt(Cpu &c);
++void ram_spin_watch(Cpu &c, std::uint32_t pc);
++void ram_spin_reset();
  
+ void syscall(Cpu &c, std::uint32_t pc);
+ void breakpoint(Cpu &c, std::uint32_t pc);
 diff --git a/runtime/include/ps2/system.hpp b/runtime/include/ps2/system.hpp
 index caf4151..9a8951c 100644
 --- a/runtime/include/ps2/system.hpp
@@ -773,7 +970,7 @@ index ae5f346..82e67cc 100644
      if ((blit.options & 4u) != 0u) {
          c = sharp_scene(in.uv);
 diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
-index c99d52d..0c07fd4 100644
+index c99d52d..3d95676 100644
 --- a/runtime/src/gs/gpu/gpu.cpp
 +++ b/runtime/src/gs/gpu/gpu.cpp
 @@ -29,6 +29,7 @@ extern const char kBlitShader[];
@@ -784,7 +981,17 @@ index c99d52d..0c07fd4 100644
  }
  
  namespace ps2::gs::gpu {
-@@ -74,10 +75,16 @@ struct Overlay {
+@@ -45,6 +46,9 @@ constexpr std::uint32_t kPrimWords = 28;
+ constexpr std::uint32_t kSetupWords = 40;  // 25 fields, then the texture, frame and depth formats as the shader needs them (fmt_words)
+ constexpr std::uint32_t kDecodedWords = 4u << 20;
+ constexpr std::uint32_t kDecodePrims = 64;
++// Setup.flags bit 17: a 2D layer shape (FMV, HUD, dialogues, menus; is_2d_layer in gs.cpp) when PS2_UPSCALE2D is on and
++// PS2_SCALE > 1. Declared early so plan_decodes() can pre-decode 2D upscale textures even for small batches (FMV/HUD).
++constexpr std::uint32_t kFlagUpscale2D = 1u << 17;
+ 
+ 
+ Mode g_mode = Mode::off;
+@@ -74,10 +78,16 @@ struct Overlay {
  std::uint32_t g_field = 0, g_last_width = 0, g_last_height = 0;
  bool g_have_previous = false;
  std::uint32_t g_scale = 1, g_copy_words = 1u << 20, g_field_words = 1u << 19;
@@ -801,7 +1008,7 @@ index c99d52d..0c07fd4 100644
  WGPUQuerySet g_queries = nullptr;
  WGPUBuffer g_query_resolve = nullptr, g_query_read = nullptr;
  bool g_query_pending = false, g_query_ready = false;
-@@ -141,8 +148,8 @@ std::vector<BenchInfo> g_bench_info;
+@@ -141,8 +151,8 @@ std::vector<BenchInfo> g_bench_info;
  std::uint64_t g_vblanks = 0;
  
  // PS2_BATCH_LOG=1: once per frame, why the drawing batches ended (docs/speed.md, "The arena dip")
@@ -812,7 +1019,7 @@ index c99d52d..0c07fd4 100644
  Why g_why = kWhyFlush;
  std::uint32_t g_why_runs[kWhys] = {}, g_why_prims[kWhys] = {};
  const bool g_batch_log = std::getenv("PS2_BATCH_LOG") != nullptr;
-@@ -232,6 +239,7 @@ struct Batch {
+@@ -232,6 +242,7 @@ struct Batch {
      int minx = 1 << 30, miny = 1 << 30, maxx = -1, maxy = -1;
      std::uint32_t fbp = 0, fbw = 0, fpsm = 0, zbp = 0, zpsm = 0;
      bool zte = false, zwrite = false;
@@ -820,7 +1027,7 @@ index c99d52d..0c07fd4 100644
      std::uint32_t texflushes = 0;
      int rx0 = 0, ry0 = 0, rx1 = -2, ry1 = -2;
      Range fb_range, z_range;
-@@ -244,6 +252,7 @@ struct SetupCache {
+@@ -244,6 +255,7 @@ struct SetupCache {
      std::uint32_t flags = 0;
      std::uint64_t key = 0;
      Range tex;
@@ -828,7 +1035,25 @@ index c99d52d..0c07fd4 100644
  } g_setup_cache;
  
  struct PreOp {
-@@ -676,6 +685,7 @@ void flush_batch() {
+@@ -574,12 +586,16 @@ std::vector<Decode> g_decodes;
+ void plan_decodes(std::uint32_t prims) {
+     Batch &b = g_batch;
+     g_decodes.clear();
+-    if (!g_decode || prims <= kDecodePrims) return;
++    const bool small_batch = prims <= kDecodePrims;
++    if (!g_decode || (small_batch && !g_upscale2d)) return;
+     const std::uint32_t setups = static_cast<std::uint32_t>(b.setups.size() / kSetupWords);
+     static const int kKey[] = {12, 13, 14, 15, 16, 17, 20, 22};
+     for (std::uint32_t i = 0; i < setups; ++i) {
+         std::uint32_t *w = b.setups.data() + i * kSetupWords;
+         if (!(w[0] & 2u)) continue;
++        // For small batches (e.g. FMV quads, large HUD/dialogue sprites), decode only PS2_UPSCALE2D setups
++        // so sample_upscale reads linear non-atomic decoded[] instead of 16 atomicLoad(&vram[swizzled]) per pixel.
++        if (small_batch && !(w[0] & kFlagUpscale2D)) continue;
+         bool shared = false;
+         for (const Decode &d : g_decodes) {
+             const std::uint32_t *o = b.setups.data() + d.setup * kSetupWords;
+@@ -676,6 +692,7 @@ void flush_batch() {
      Batch &b = g_batch;
      if (b.prims.empty()) {
          b.key = ~0ull;
@@ -836,7 +1061,7 @@ index c99d52d..0c07fd4 100644
          return;
      }
      const std::uint32_t prims = static_cast<std::uint32_t>(b.prims.size() / kPrimWords);
-@@ -775,6 +785,7 @@ void flush_batch() {
+@@ -775,6 +792,7 @@ void flush_batch() {
      b.setup_serial = 0;
      g_batch_reads.clear();
      b.key = ~0ull;
@@ -844,7 +1069,7 @@ index c99d52d..0c07fd4 100644
      b.minx = b.miny = 1 << 30;
      b.maxx = b.maxy = -1;
  }
-@@ -1035,8 +1046,10 @@ void profile_submit() {
+@@ -1035,8 +1053,10 @@ void profile_submit() {
          std::size_t info = 0;
          for (std::uint32_t i = 0; t && i < n; ++i) {
              while (info < g_command_info.size() && g_command_info[info].index < i) ++info;
@@ -856,7 +1081,7 @@ index c99d52d..0c07fd4 100644
              if (info < g_command_info.size() && g_command_info[info].index == i)
                  for (std::uint32_t v : g_command_info[info].values) std::fprintf(g_profile_out, " %u", v);
              std::fprintf(g_profile_out, "\n");
-@@ -1087,7 +1100,8 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1087,7 +1107,8 @@ void submit(WGPUTextureView present_view = nullptr) {
              std::uint64_t t[2];
              std::memcpy(t, mapped, sizeof t);
              if (t[1] > t[0]) {
@@ -866,7 +1091,7 @@ index c99d52d..0c07fd4 100644
                  ++g_measured;
              }
          }
-@@ -1178,6 +1192,25 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1178,6 +1199,25 @@ void submit(WGPUTextureView present_view = nullptr) {
  #else
      wgpuDevicePoll(g_device, false, nullptr);
  #endif
@@ -892,7 +1117,7 @@ index c99d52d..0c07fd4 100644
      g_commands.clear();
      g_command_info.clear();
      ++g_serial;
-@@ -1486,7 +1519,16 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
+@@ -1486,7 +1526,12 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
      out[4] = mask;
  }
  
@@ -902,15 +1127,11 @@ index c99d52d..0c07fd4 100644
 +// snapshot instead of flushing for every tile, whose read rect covers the whole buffer.
 +constexpr std::uint32_t kFlagFeedback = 1u << 16;
 +
-+// Setup.flags bit 17: a 2D layer shape (FMV, HUD, dialogues, menus; is_2d_layer in gs.cpp) when PS2_UPSCALE2D is on and
-+// PS2_SCALE > 1. gs.wgsl samples its texture with the high-quality filter instead of nearest/bilinear.
-+constexpr std::uint32_t kFlagUpscale2D = 1u << 17;
-+
 +std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w, bool upscale2d) {
      const Context &c = st.ctx[(attr >> 9) & 1u];
      std::uint32_t flags = 0;
      if (attr & 0x8u) flags |= 1u;
-@@ -1534,6 +1576,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
+@@ -1534,6 +1579,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
      w[22] = g_clut_slot;
      w[23] = z_max(zpsm);
      w[24] = 0xFFFFFFFFu;
@@ -925,7 +1146,7 @@ index c99d52d..0c07fd4 100644
      fmt_words(w[14], w[12], w[13], w + 25);
      fmt_words(w[3], w[1], w[2], w + 30);
      fmt_words(w[6], w[5], w[2], w + 35);
-@@ -1608,6 +1658,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
+@@ -1608,6 +1661,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
      return false;
  }
  
@@ -975,7 +1196,7 @@ index c99d52d..0c07fd4 100644
  void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *color) {
      const Vertex &c = color ? *color : v;
      rec[12 + n] = c.r | (static_cast<std::uint32_t>(c.g) << 8) | (static_cast<std::uint32_t>(c.b) << 16) | (static_cast<std::uint32_t>(c.a) << 24);
-@@ -1724,6 +1817,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+@@ -1724,6 +1820,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
      dd.requiredLimits = &limits;
      const WGPUFeatureName timestamp_feature = WGPUFeatureName_TimestampQuery;
      g_timestamps = wgpuAdapterHasFeature(adapter, WGPUFeatureName_TimestampQuery);
@@ -983,7 +1204,7 @@ index c99d52d..0c07fd4 100644
      if (g_timestamps) {
          dd.requiredFeatureCount = 1;
          dd.requiredFeatures = &timestamp_feature;
-@@ -1769,7 +1863,9 @@ bool init(Mode m) {
+@@ -1769,7 +1866,9 @@ bool init(Mode m) {
          for (char &c : backend) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
          if (backend == "vulkan") order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"}), forced = true;
          else if (backend == "dx12" || backend == "d3d12") order.push_back({WGPUInstanceBackend_DX12, "Direct3D 12"}), forced = true;
@@ -994,7 +1215,7 @@ index c99d52d..0c07fd4 100644
      }
      if (order.empty()) {
  #ifdef _WIN32
-@@ -1777,6 +1873,9 @@ bool init(Mode m) {
+@@ -1777,6 +1876,9 @@ bool init(Mode m) {
          order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"});
  #else
          order.push_back({WGPUInstanceBackend_Primary, "the best API"});
@@ -1004,7 +1225,7 @@ index c99d52d..0c07fd4 100644
  #endif
      }
  #endif
-@@ -1809,6 +1908,12 @@ bool init(Mode m) {
+@@ -1809,6 +1911,12 @@ bool init(Mode m) {
      else if (order.size() > 1) std::fprintf(stderr, "[gpu] graphics API: %s (%s could not be used, see above)\n", chosen->name, order[0].name);
      if (g_dx12_compiler) std::fprintf(stderr, "[gpu] Direct3D 12 shader compiler: %s (PS2_DX12_COMPILER=fxc|dxc picks)\n", g_dx12_compiler);
      g_queue = wgpuDeviceGetQueue(g_device);
@@ -1017,7 +1238,7 @@ index c99d52d..0c07fd4 100644
  
      if (const std::string spec = os::env("PS2_GPU_PROFILE"); !spec.empty()) {
          char path[512] = {};
-@@ -1827,7 +1932,15 @@ bool init(Mode m) {
+@@ -1827,7 +1935,15 @@ bool init(Mode m) {
              g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
          }
      }
@@ -1034,7 +1255,7 @@ index c99d52d..0c07fd4 100644
      g_copy_words = (1u << 20) * g_scale * g_scale;
      if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
      g_tiles_per_row = (2048 * static_cast<int>(g_scale) + g_tile - 1) / g_tile;
-@@ -1932,20 +2045,22 @@ bool init(Mode m) {
+@@ -1932,20 +2048,22 @@ bool init(Mode m) {
      return true;
  }
  
@@ -1060,7 +1281,7 @@ index c99d52d..0c07fd4 100644
          cache.key = static_cast<std::uint64_t>(w[1]) | (static_cast<std::uint64_t>(w[2]) << 14) | (static_cast<std::uint64_t>(w[3]) << 20) |
                      (static_cast<std::uint64_t>(w[5]) << 26) | (static_cast<std::uint64_t>(w[6]) << 40);
          if (cache.flags & 2u) {
-@@ -2062,6 +2177,16 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2062,6 +2180,16 @@ void draw(const State &st, const Vertex *v, int count) {
          g_why = kWhyKey;
          emit_all();
      }
@@ -1077,7 +1298,7 @@ index c99d52d..0c07fd4 100644
      const Range &tex = cache.tex;
      if (flags & 2u) {
          if (!b.prims.empty()) {
-@@ -2086,7 +2211,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2086,7 +2214,7 @@ void draw(const State &st, const Vertex *v, int count) {
                      const bool small = rect[2] - rect[0] < 64 && rect[3] - rect[1] < 64;
                      const bool cached = b.texflushes == g_texflushes && small && shares_frame(setup, b);
                      const bool same = shares_frame(setup, b);
@@ -1086,7 +1307,7 @@ index c99d52d..0c07fd4 100644
                      if (frame || (b.zwrite && !z_untouched && used.overlaps(b.z_range.lo, b.z_range.hi))) {
                          if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) {
                              int hit = -1;
-@@ -2116,6 +2241,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2116,6 +2244,7 @@ void draw(const State &st, const Vertex *v, int count) {
          b.zpsm = setup[6];
          b.zte = false;
          b.zwrite = false;
@@ -1094,7 +1315,7 @@ index c99d52d..0c07fd4 100644
          b.rx1 = -2;
      }
      b.zte = b.zte || zte;
-@@ -2368,6 +2494,10 @@ void stats() {
+@@ -2368,6 +2497,10 @@ void stats() {
      std::fprintf(stderr, "[gpu] %llu submits, dispatches:", static_cast<unsigned long long>(g_submits));
      for (int i = 0; i < kPipelines; ++i) std::fprintf(stderr, " %s %llu", kEntryPoints[i], static_cast<unsigned long long>(g_dispatches[i]));
      std::fprintf(stderr, "\n");
@@ -1105,7 +1326,7 @@ index c99d52d..0c07fd4 100644
  }
  
  void configure_surface() {
-@@ -2462,6 +2592,10 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2462,6 +2595,10 @@ bool attach_surface(const SurfaceTarget &target) {
          else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
      }
      if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
@@ -1116,7 +1337,7 @@ index c99d52d..0c07fd4 100644
      {
          std::string offers;
          for (std::size_t i = 0; i < caps.presentModeCount; ++i) offers += std::string(i ? ", " : "") + present_mode_name(caps.presentModes[i]);
-@@ -2646,7 +2780,8 @@ bool present(const DisplaySource &src) {
+@@ -2646,7 +2783,8 @@ bool present(const DisplaySource &src) {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -1126,7 +1347,7 @@ index c99d52d..0c07fd4 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
      ++g_field;
      g_have_previous = true;
-@@ -2826,7 +2961,8 @@ bool present_again() {
+@@ -2826,7 +2964,8 @@ bool present_again() {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -1136,7 +1357,7 @@ index c99d52d..0c07fd4 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 20, tail, sizeof tail);
      WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g_surface, &st);
-@@ -2876,6 +3012,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
+@@ -2876,6 +3015,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
              std::memcpy(rgba.data(), mapped, bytes);
              width = newest->width;
              height = newest->height;
@@ -1151,7 +1372,7 @@ index c99d52d..0c07fd4 100644
          }
          for (Copy &c : g_copies)
              if (c.ready && c.order <= newest->order) {
-@@ -2930,6 +3074,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
+@@ -2930,6 +3077,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
      height = src.height * g_scale;
      rgba.resize(static_cast<std::size_t>(width) * height);
      read_back(g_scratch, rgba.size() * 4, rgba.data());
@@ -1617,6 +1838,73 @@ index a1ad294..27bf394 100644
  std::uint8_t *memory();
  
  void init();
+diff --git a/runtime/src/hw.cpp b/runtime/src/hw.cpp
+index 0c53072..f64cc5c 100644
+--- a/runtime/src/hw.cpp
++++ b/runtime/src/hw.cpp
+@@ -274,6 +274,62 @@ void spin_watch(std::uint32_t value) {
+ 
+ std::uint64_t spin_skipped_cycles() { return g_spin.skipped; }
+ 
++namespace {
++struct RamSpinWatch {
++    std::uint32_t pc = 0, streak = 0;
++    std::uint64_t seq = 0, at = 0, delta = 0;
++    RegSnapshot regs;
++};
++RamSpinWatch g_ram_spin;
++constexpr std::uint32_t kRamSpinAfter = 16;
++}  // namespace
++
++void ram_spin_reset_impl() { g_ram_spin.streak = 0; }
++
++void ram_spin_watch_impl(Cpu &c, std::uint32_t pc) {
++    if (g_spin.off) return;
++    RamSpinWatch &w = g_ram_spin;
++    const std::uint64_t t = now();
++    if (pc != w.pc || g_slow_seq != w.seq || t < w.at) {
++        w.pc = pc;
++        w.seq = g_slow_seq;
++        w.streak = 0;
++        w.at = t;
++        return;
++    }
++    const std::uint64_t delta = t - w.at;
++    w.at = t;
++    if (++w.streak < kRamSpinAfter) return;
++    if (w.streak == kRamSpinAfter) {
++        snapshot(w.regs);
++        w.delta = delta;
++        return;
++    }
++    if (delta != w.delta || delta == 0 || !same_registers(w.regs)) {
++        snapshot(w.regs);
++        w.delta = delta;
++        w.streak = kRamSpinAfter;
++        return;
++    }
++    if (w.streak < kRamSpinAfter + 2) return;
++    const std::int64_t left = c.budget;
++    if (left <= 0) return;
++    const std::uint64_t skip = (static_cast<std::uint64_t>(left) + delta) / delta * delta;
++    c.budget = static_cast<std::int32_t>(left - static_cast<std::int64_t>(skip));
++    g_spin.skipped += skip;
++    w.at = now();
++    w.streak = 0;
++}
++
++}  // namespace ps2::hw
++
++namespace ps2 {
++void ram_spin_reset() { hw::ram_spin_reset_impl(); }
++void ram_spin_watch(Cpu &c, std::uint32_t pc) { hw::ram_spin_watch_impl(c, pc); }
++}  // namespace ps2
++
++namespace ps2::hw {
++
+ std::uint32_t read_intc_stat() {
+     const std::uint32_t value = g_intc_stat | (kernel::interruptible() ? g_intc_latched : 0u);
+     spin_watch(value);
 diff --git a/runtime/src/iop/spu2.cpp b/runtime/src/iop/spu2.cpp
 index c0cce07..174382b 100644
 --- a/runtime/src/iop/spu2.cpp
