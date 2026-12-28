@@ -545,6 +545,134 @@ index 340aba7..d9568b5 100644
      std::FILE *file = os::open(path, "rb");
      if (!file) return false;
  #if defined(_WIN32)
+diff --git a/runtime/src/dispatch.cpp b/runtime/src/dispatch.cpp
+index ed357db..22e4b4e 100644
+--- a/runtime/src/dispatch.cpp
++++ b/runtime/src/dispatch.cpp
+@@ -37,8 +37,24 @@ struct Instance {
+     const ModuleInfo *module;
+     int rank;
+     const SoftIndex *soft = nullptr;
++    mutable std::uint32_t spot = 0;
+ };
+ 
++struct OvCacheEntry {
++    std::uint32_t pc = ~0u;
++    std::uint32_t base = 0;
++    const UnitInfo *unit = nullptr;
++    const ModuleInfo *mod = nullptr;
++    std::uint16_t entry = 0;
++    std::uint8_t valid = 0;
++    std::uint8_t spot = 0;
++};
++constexpr std::uint32_t kOvCacheSize = 256u;
++OvCacheEntry g_ov_cache[kOvCacheSize];
++void clear_ov_cache() {
++    for (OvCacheEntry &e : g_ov_cache) e.valid = 0;
++}
++
+ // Every module there is: the ones the build was translated with and the ones translated while the game ran (ee_live.cpp, added by
+ // add_modules). A deque, so that an Instance can point at a module while more are added.
+ std::deque<ModuleInfo> g_modules;
+@@ -65,13 +81,13 @@ bool loaded_at(const ModuleInfo &m, std::uint32_t base) {
+ // The word a call checks turns with each call, so every translated code word
+ // is proven again within check_count calls: one word per call keeps calls
+ // cheap while even a one word change of the image is caught in time.
+-std::uint32_t g_spot_cursor = 0;
+-
+ const Instance *in_place(const Instance &i) {
+     static const bool full = std::getenv("PS2_WINDOW_FULL") != nullptr;
+     if (full || !i.module->fixed_base) return loaded_at(*i.module, i.base) ? &i : nullptr;
+     if (!i.module->check_count) return &i;
+-    const std::uint32_t c = g_spot_cursor++ % i.module->check_count;
++    std::uint32_t c = i.spot + 1u;
++    if (c >= i.module->check_count) c = 0u;
++    i.spot = c;
+     return ld32(i.base + i.module->checks[2 * c]) == i.module->checks[2 * c + 1] ? &i : nullptr;
+ }
+ 
+@@ -84,6 +100,16 @@ Instance *add_instance(std::uint32_t base, const ModuleInfo *m, int rank, const
+ }
+ 
+ const UnitInfo *module_unit(const ModuleInfo &m, std::uint32_t offset) {
++    if (m.count > 4) {
++        std::uint32_t lo = 0, hi = m.count;
++        while (lo < hi) {
++            const std::uint32_t mid = lo + (hi - lo) / 2;
++            const UnitInfo &u = m.units[mid];
++            if (offset < u.base) hi = mid;
++            else if (offset - u.base >= u.size) lo = mid + 1;
++            else return &u;
++        }
++    }
+     for (std::uint32_t k = 0; k < m.count; ++k)
+         if (offset - m.units[k].base < m.units[k].size) return &m.units[k];
+     return nullptr;
+@@ -115,6 +141,7 @@ const Instance *instance_for(std::uint32_t pc, bool needs_entry = false) {
+         if (pc - i.base >= i.module->size) continue;
+         if (!in_place(i)) {
+             g_instances.erase(g_instances.begin() + static_cast<std::ptrdiff_t>(k));
++            clear_ov_cache();
+             --k;
+             continue;
+         }
+@@ -174,6 +201,7 @@ void record_miss(std::uint32_t pc) {
+ }
+ 
+ void register_units(const UnitInfo *units, std::uint32_t count) {
++    clear_ov_cache();
+     g_units.assign(units, units + count);
+     if (g_units.empty()) return;
+     std::sort(g_units.begin(), g_units.end(), [](const UnitInfo &a, const UnitInfo &b) { return a.base < b.base; });
+@@ -184,6 +212,7 @@ void register_units(const UnitInfo *units, std::uint32_t count) {
+ }
+ 
+ void register_modules(const ModuleInfo *modules, std::uint32_t count) {
++    clear_ov_cache();
+     g_modules.assign(modules, modules + count);
+     g_ranks.assign(count, 0);
+     g_soft.assign(count, SoftIndex{});
+@@ -196,6 +225,7 @@ void register_modules(const ModuleInfo *modules, std::uint32_t count) {
+ void add_modules(const ModuleInfo *modules, std::uint32_t count) { add_modules_ranked(modules, count, 0); }
+ 
+ void add_modules_ranked(const ModuleInfo *modules, std::uint32_t count, int rank, const SoftChecks *soft) {
++    clear_ov_cache();
+     for (std::uint32_t k = 0; k < count; ++k) {
+         g_modules.push_back(modules[k]);
+         g_ranks.push_back(rank);
+@@ -255,11 +285,32 @@ void dispatch(Cpu &c, std::uint32_t, std::uint32_t depth) {
+     const UnitInfo *u = unit_for(pc);
+     const std::uint16_t id = u ? u->entries[(pc - u->base) >> 2] : 0;
+     if (!id) {
++        static const bool full_window = std::getenv("PS2_WINDOW_FULL") != nullptr;
++        OvCacheEntry &ce = g_ov_cache[(pc >> 2) & (kOvCacheSize - 1u)];
++        if (!full_window && ce.valid && ce.pc == pc) {
++            const ModuleInfo *cm = ce.mod;
++            bool ok = true;
++            if (cm->check_count) {
++                std::uint32_t idx = ce.spot;
++                ok = ld32(ce.base + cm->checks[2 * idx]) == cm->checks[2 * idx + 1];
++                if (++idx >= cm->check_count) idx = 0;
++                ce.spot = static_cast<std::uint8_t>(idx);
++            }
++            if (ok) {
++                c.base = ce.base;
++                ce.unit->function(c, ce.entry, depth);
++                return;
++            }
++            clear_ov_cache();
++        }
+         for (bool translated = false;; translated = true) {
+             if (const Instance *m = instance_for(pc, true)) {
+                 const std::uint32_t base = m->base;
+                 const UnitInfo *mu = nullptr;
+                 const std::uint16_t entry = module_entry(*m, pc, mu);
++                if (!full_window && !m->soft && mu && entry && m->module->fixed_base && m->module->check_count <= 255u) {
++                    ce = OvCacheEntry{pc, base, mu, m->module, entry, 1u, 0u};
++                }
+                 c.base = base;
+                 mu->function(c, entry, depth);
+                 return;
 diff --git a/runtime/src/gs/gif.cpp b/runtime/src/gs/gif.cpp
 index d7b8189..294f63f 100644
 --- a/runtime/src/gs/gif.cpp
@@ -1676,6 +1804,25 @@ index 3441cb9..4e4b50f 100644
      ap.add_argument("--seconds", type=float, help="seconds measured (default: 30 or 35, depends on the scene)")
      ap.add_argument("--warmup", type=float, help="seconds to let the scene settle first (default: 4 to 10, depends on the scene)")
      ap.add_argument("--frames", type=int, help="end the run at this frame by itself instead of after --seconds (for PS2_PROFILE runs)")
+diff --git a/scripts/windows.py b/scripts/windows.py
+index 6c4ba1b..c171395 100644
+--- a/scripts/windows.py
++++ b/scripts/windows.py
+@@ -109,6 +109,14 @@ def trim(folder, entries=None, keep=None):
+     kept, per_base, total, size = [], {}, 0, 0
+     removed = []
+     for o in images:
++        # Registered AOT MWo3 overlays (e.g. OL.BIN missions sharing base 0x154000) are never evicted by the dynamic-window limits.
++        try:
++            with open(o[4], 'rb') as f:
++                if f.read(4) == b'MWo3':
++                    kept.append(o)
++                    continue
++        except OSError:
++            pass
+         if o[0] == keep or (per_base.get(o[1], 0) < PER_BASE and total < TOTAL and size + o[2] <= TOTAL_BYTES):
+             per_base[o[1]] = per_base.get(o[1], 0) + 1
+             total += 1
 diff --git a/tests/disc_folder.cpp b/tests/disc_folder.cpp
 new file mode 100644
 index 0000000..b8a5110

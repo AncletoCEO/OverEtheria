@@ -107,11 +107,11 @@ def host_metadata():
     if os.name == "nt":
         try:
             ps = (
-                "$c=Get-CimInstance Win32_Processor|Select -First 1 Name,NumberOfCores,NumberOfLogicalProcessors;"
+                "$c=Get-CimInstance Win32_Processor|Select -First 1 Name,NumberOfCores,NumberOfLogicalProcessors,CurrentClockSpeed,LoadPercentage;"
                 "$g=(Get-CimInstance Win32_VideoController|Select -ExpandProperty Name) -join '; ';"
                 "$b=Get-CimInstance Win32_Battery|Select -First 1 BatteryStatus,EstimatedChargeRemaining;"
                 "$m=[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB,1);"
-                "@{cpu=$c.Name;cores=$c.NumberOfCores;threads=$c.NumberOfLogicalProcessors;gpu=$g;ram_gb=$m;"
+                "@{cpu=$c.Name;cores=$c.NumberOfCores;threads=$c.NumberOfLogicalProcessors;clock_mhz=$c.CurrentClockSpeed;cpu_load_pct=$c.LoadPercentage;gpu=$g;ram_gb=$m;"
                 "battery_status=$b.BatteryStatus;battery_pct=$b.EstimatedChargeRemaining}|ConvertTo-Json -Compress"
             )
             out = subprocess.check_output(

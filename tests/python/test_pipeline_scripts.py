@@ -141,6 +141,37 @@ class OverlayScriptsTest(unittest.TestCase):
             done = run("register-overlay.py", ol_path, "mission01.bin", Path(work) / "out")
             self.assertNotEqual(done.returncode, 0)
 
+    def test_register_overlay_all_with_symbols_dir(self):
+        menu = mwo3(0x100000, 0x140, 0x20, name="menu.bin")
+        mission = mwo3(0x154000, 0x200, 0x20, name="mission02.bin")
+        stub = mwo3(0x154000, 0x80, 0x0, name="mission98.bin")
+        with tempfile.TemporaryDirectory(prefix="ovl-") as work:
+            ol_path = Path(work) / "OL.BIN"
+            out_dir = Path(work) / "overlays"
+            sym_dir = Path(work) / "symbols"
+            sym_dir.mkdir()
+            ol_path.write_bytes(menu + b"\x00" * 16 + mission + b"\x00" * 16 + stub)
+            (sym_dir / "mission02.csv").write_text(
+                "address,name\n0x00154080,func_a\n0x00154100,func_b\n",
+                encoding="utf-8",
+            )
+            done = run("register-overlay.py", ol_path, "--all", out_dir, "--symbols-dir", sym_dir)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            files = sorted(p.name for p in out_dir.glob("*.bin"))
+            self.assertEqual(len(files), 2)  # menu + mission02; stub (text <= 256) skipped
+            lines = done.stdout.strip().splitlines()
+            menu_img = next(p for p in out_dir.glob("00100000_*.bin"))
+            miss_img = next(p for p in out_dir.glob("00154000_*.bin"))
+            menu_entries = [l for l in lines if l.startswith(menu_img.stem + ":")]
+            miss_entries = [l for l in lines if l.startswith(miss_img.stem + ":")]
+            # menu.bin keeps full-word seeding; mission02.bin uses CSV + :40
+            self.assertEqual(len(menu_entries), 0x140 // 4)
+            self.assertEqual(sorted(miss_entries), sorted([
+                f"{miss_img.stem}:80",
+                f"{miss_img.stem}:100",
+                f"{miss_img.stem}:40",
+            ]))
+
     def test_make_overlay_entries(self):
         blob = mwo3(0x100000, 0x20, 0x10)
         with tempfile.TemporaryDirectory(prefix="ovl-") as work:

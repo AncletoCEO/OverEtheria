@@ -97,18 +97,77 @@ También se descartó lo que **no** pesaba en el camino crítico actual:
   - `PS2_UPSCALE2D=1` Cap. 1 3× (`work/upscale2d/final-ch1-on-s3/frame_13080.ppm` vs
     `work/perf/verify-ch1-s3-u1/frame_13080.ppm`): `1349AE4F5D387ADC671E9A3589B12F89C6F975164023BDA815F5DE2FC76055A1` (idéntico).
 
+## Fase 1 y Fase 2 — Cobertura AOT de overlays `MWo` y fast path de `dispatch()`
+
+### Fase 1: 24/24 overlays `MWo` con código registrados AOT
+
+- Se inventariaron los 25 módulos `MWo` en `work/game/disc/OL.BIN` (24 con código; `mission98`
+  es un stub de 192 bytes en cero) y se registraron los 20 faltantes (`mission02`–`mission25`,
+  salvo `mission12` ya existente) más sus imágenes `_static_init`: **35 archivos `.bin`** en
+  `tools/ps2-native-recomp/games/sword/overlays/` (34 generados por `register-overlay.py --all`
+  + `00100000_2CB57FEF.bin` conservado).
+- Se siembran **3.285 entradas verificadas** desde `decomp/symbols/*.csv` (+ `:40` y
+  `_static_init:0`), manteniendo word-seeding completo sólo en los 4 overlays originales
+  (`menu`, `prg_player_0`, `mission01`, `mission12`): **`entries.txt` = 192.111 líneas**
+  (frente a 398.729 al sembrar palabra a palabra, que hacía inviable compilar con Clang `-O3`).
+- `scripts/windows.py` (`trim()`): ahora omite imágenes con cabecera `MWo3`, evitando que los
+  límites de ventana dinámica (`PER_BASE=8`, `TOTAL=32`, `TOTAL_BYTES=16 MiB`) expulsen
+  overlays de misión AOT que comparten base `0x154000`.
+- `scripts/register-overlay.py`: soporta `--all`, `--symbols-dir` y `--full-words-for`
+  (manteniendo compatibilidad con `register-overlay.py OL.BIN menu.bin <out_dir>`).
+  `scripts/prepare-game.ps1` y `scripts/prepare-game.sh` ahora invocan `--all` con
+  `--symbols-dir decomp/symbols`.
+- **Tests de pipeline**: `tests/python` **33/33 OK** (incluye nuevo test de `--all --symbols-dir`).
+  Smoke test real sobre `work/game/disc/OL.BIN`: `--all` → 34 `.bin`, 192.022 líneas;
+  `menu.bin` → 2 `.bin`, 92.241 líneas.
+- **Delta de build**: `eerecomp` + `patch-horplus.py` en **7,8 s** (494 unidades, 636.654
+  instrucciones de overlay = 2.486 KiB); build completo en **429,5 s**; `ps2run.exe` pasó de
+  **82,0 → 99,47 MiB** (104.306.688 bytes).
+- **Verificación headless con `PS2_EE_LIVE=0`** (`work/perf/f2-aot-*.json` y
+  `work/perf/f2-swap-ch2.json`): **7/7 PASS** (`menu`, `modes`, `movie`, `chapter1`,
+  `chapter2`, `play` y transición `state-stages` → Capítulo 2 en f12200), todos con
+  **`missing code = 0`** y **`[ee-live] = 0`** (antes `chapter1` abortaba en `0x0015A400`).
+
+### Fase 2: fast path en `runtime/src/dispatch.cpp`
+
+- Cursor circular por instancia `i.spot` en `in_place()`, eliminando `% i.module->check_count`.
+- Búsqueda binaria en `module_unit()` cuando `m.count > 4` (con fallback lineal).
+- Caché direct-mapped de **256 entradas** (`g_ov_cache[(pc >> 2) & 255]`) para hits de
+  overlays con `fixed_base`, `!soft`, `check_count <= 255` y sin `PS2_WINDOW_FULL`. Cada hit
+  revalida en RAM la palabra rotatoria `cm->checks[2 * idx]` y limpia la caché ante mismatch;
+  también se invalida en `register_units`, `register_modules`, `add_modules_ranked` y al
+  expulsar una instancia en `instance_for()`.
+- Tests de runtime de CI: **8/8 PASS** tras el rebuild de `libps2runtime.a` y `ps2run.exe`.
+
+### Medición ventana con `PS2_EE_LIVE=0` (`work/perf/fase2-dispatch-check/`)
+
+`perf-bench.py` ahora registra `cpu_load_pct` y `clock_mhz` en `meta.host`. En la corrida de
+Fase 1 (`work/perf/fase1-aot-no-live/`) había carga externa elevada (OneDrive/Orca ~67–77 %);
+en `fase2-dispatch-check` (1 rep, `cpu_load_pct = 7`, `clock_mhz = 1696`, batería 100 %):
+
+| Escena | `final-v1` (2 reps, `ee=4`) | `fase1-aot-no-live` (2 reps, con carga) | `fase2-dispatch-check` (1 rep, `cpu=7 %`, `ee=0`) | p50 / p95 ms | Hitches | `missing` / `ee-live` / `vu-live` |
+|---|---:|---:|---:|---:|---:|---:|
+| `chapter1` | 55,80 fps | 42,64 fps | **53,24 fps** | 18,44 / 32,61 | 13 | 0 / 0 / 2 |
+| `chapter2` | 63,67 fps | 50,74 fps | **55,56 fps** | 18,88 / 29,16 | 4 | 0 / 0 / 2 |
+| `play` | 57,28 fps | 45,95 fps | **56,04 fps** | 16,84 / 30,20 | 11 | 0 / 0 / 2 |
+| `movie` | 78,23 fps† | 60,98 fps | **83,55 fps** | 12,56 / 19,77 | 0 | 0 / 0 / 2 |
+
+Lectura honesta: `dispatch()` representaba sólo **0,3–1,1 %** del tiempo en los perfiles
+previos y `ps2run.exe` creció +17,5 MiB con los 20 overlays AOT. `fase2-dispatch-check`
+confirma que las 4 escenas se mantienen por encima de los **50 Hz PAL** con **`ee-live = 0`**
+y **`missing code = 0`** (sin stalls de traducción EE en vivo), pero no se atribuye una
+ganancia neta de FPS aislada al caché de `dispatch()` (1 rep sin repetir `fase1` a igual
+`cpu_load_pct`).
+
 ## Pendientes / trabajo futuro
 
-- **Fase 1 (AOT completo de overlays y VU1)**: quedan 20 overlays con código en `OL.BIN`
-  sin registrar AOT (`mission02`–`mission25`, excepto `mission12`; `mission98` es stub) y
-  35 DLLs en `vu1-live/`. `state-chapter1` headless sin `PS2_EE_LIVE=1` todavía detiene en
-  `missing code at 0x0015A400`. Nota: `scripts/windows.py:39` tiene `PER_BASE = 8`, que
-  recortaría los 22 `mission*.bin` en `0x154000` si no se ajusta.
+- **Microprogramas VU1 AOT**: `games/sword/vu1-live/` guarda 35 `.dll` compiladas (4,5 MiB),
+  no `.bin` crudos. Para incorporarlos AOT en `games/sword/vu1/` habría que grabarlos con
+  `PS2_VU_RECORD=<dir>` durante gameplay (`vu-live = 2` eventos en las corridas actuales).
 - **`gen::unit_0089`**: sigue siendo el símbolo EE principal (11 % en `chapter1`, 30 % en
   `modes`), pero ya no impide tiempo real 50/60 Hz a 1×.
-- **Fase 2/3 (cache de `dispatch()`, ThinLTO, `-march=x86-64-v3`, PGO, `watched<T>()`)**:
-  de baja prioridad inmediata tras alcanzar 55–64 fps en gameplay a 1×; quedan como
-  experimentos opcionales en el change.
+- **Fase 3 (ThinLTO, `-march=x86-64-v3`, PGO, `watched<T>()`, inlining intra-unidad)**:
+  experimentos opcionales de baja prioridad inmediata tras superar 50–60 fps a 1×.
 - **Escala de timestamps GPU en D3D12**: `gpu.cpp:1045` escribe ticks crudos sin
   multiplicar por `wgpuQueueGetTimestampPeriod` (por eso `PS2_GPU_PROFILE` reportó 0,18 ms
   en `play`).
@@ -127,6 +186,21 @@ tools\python\python.exe scripts\perf-bench.py --all --repeat 2 --no-limit `
 tools\python\python.exe scripts\perf-bench.py --scene chapter1 --scene movie `
   --scale 3 --upscale2d --repeat 1 --no-limit `
   --out work\perf\final-v1-s3-u1 --timeout 180
+
+# Fase 1/2: verificación headless PS2_EE_LIVE=0 y swap state-stages -> Capítulo 2
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-stages.state --frames 12200 `
+  --press 7500:down:5 --press 7700:cross:8 --press 8000:cross:8 `
+  --press 8800:cross:8 --press 9600:cross:8 --press 10400:cross:8 `
+  --env PS2_EE_LIVE=0 --log work\perf\f2-swap-ch2.log --out work\perf\f2-swap-ch2.json --timeout 180
+
+# Fase 2: benchmark ventana con PS2_EE_LIVE=0 y metadatos cpu_load_pct/clock_mhz
+tools\python\python.exe scripts\perf-bench.py --scene chapter1 --scene chapter2 `
+  --scene play --scene movie --repeat 1 --no-limit --env PS2_EE_LIVE=0 `
+  --out work\perf\fase2-dispatch-check --timeout 180
+
+# Tests de pipeline Python (incluye register-overlay --all --symbols-dir)
+tools\python\python.exe -m unittest discover -s tests\python -v
 
 # Meseta state-modes headless
 tools\python\python.exe scripts\run-scenario.py --game sword `

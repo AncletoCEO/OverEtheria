@@ -44,36 +44,57 @@ ranking medido de cuellos de botella (CPU vs VU1 vs GPU vs sincronización vs `s
 
 ## Fase 1 — Cobertura AOT de overlays `MWo` y programas VU1
 
-- [ ] Automatizar el inventario y registro AOT de los 20 overlays `MWo` faltantes de `OL.BIN`
+- [x] Automatizar el inventario y registro AOT de los 20 overlays `MWo` faltantes de `OL.BIN`
       (sumados a `menu`, `mission01`, `mission12`, `prg_player_0`) usando
       `scripts/register-overlay.py` / `decomp/modules.json`, cuidando el límite actual de
       `kOverlaysTotal` / `windows.py trim` si aplica.
+      Hecho: `register-overlay.py --all --symbols-dir decomp/symbols` (3.285 entradas CSV,
+      192.111 líneas en `entries.txt`), `prepare-game.{ps1,sh}` actualizados, `windows.py`
+      `trim()` exime cabeceras `MWo3`, `tests/python` 33/33 OK.
 - [ ] Recolectar e incorporar a `games/sword/vu1/` los 35 microprogramas actualmente en
       `games/sword/vu1-live/` para compilarlos AOT en el build del juego.
-- [ ] Reconstruir `ps2run.exe`, registrar delta de tiempo de build y tamaño binario, y probar
+      Pendiente: `vu1-live/` guarda `.dll` compiladas, no `.bin` crudos; requiere regrabar
+      con `PS2_VU_RECORD=<dir>` durante gameplay.
+- [x] Reconstruir `ps2run.exe`, registrar delta de tiempo de build y tamaño binario, y probar
       `PS2_EE_LIVE_OPT=-O2`/`-O3` sólo para el caso residual de código traducido en vivo.
-- [ ] Verificar con `scripts/perf-bench.py` (escenas `state-chapter2`, `state-movie`,
+      Hecho: `eerecomp` + `patch-horplus.py` 7,8 s; build completo 429,5 s; `ps2run.exe`
+      82,0 → 99,47 MiB. No hizo falta `PS2_EE_LIVE_OPT` porque las 6 escenas corren con
+      `PS2_EE_LIVE=0`.
+- [x] Verificar con `scripts/perf-bench.py` (escenas `state-chapter2`, `state-movie`,
       `state-chapter1`) que desaparecen los marcadores `fast` en `ee-live/`, se eliminan los
       stalls de compilación en vivo y disminuyen los hitches/fps de transición.
+      Hecho: 7/7 headless (`f2-aot-*.json` + `f2-swap-ch2.json`) y `fase2-dispatch-check`
+      (4 escenas ventana, `cpu_load_pct=7`) con `missing code = 0` y `ee-live = 0`.
 
 **Gate**: 0 `missing code` y 0 stalls `[ee-live]`/`[vu-live]` en las escenas validadas, con
-comparativa A/B frente a `work/perf/baseline/`.
+comparativa A/B frente a `work/perf/baseline/`. (EE 100 % cumplido; VU1 AOT pendiente de
+grabación `PS2_VU_RECORD`).
 
 ## Fase 2 — Fast path de `dispatch()` y lookup de overlays
 
-- [ ] Implementar caché MRU / direct-mapped `(pc >> 2) -> {UnitInfo*, entry, base, gen}` en
+- [x] Implementar caché MRU / direct-mapped `(pc >> 2) -> {UnitInfo*, entry, base, gen}` en
       `runtime/src/dispatch.cpp` para `dispatch()`/`call()`, con invalidación explícita en
       `register_units()`, `register_modules()`, `add_modules_ranked()` y expulsión en
       `instance_for()`.
-- [ ] Reemplazar la búsqueda lineal en `module_unit()` (`dispatch.cpp:86-90`) por búsqueda
+      Hecho: caché `g_ov_cache[256]` con revalidación rotatoria `cm->checks[2 * idx]` en RAM
+      y `clear_ov_cache()` en todos los puntos de mutación/mismatch.
+- [x] Reemplazar la búsqueda lineal en `module_unit()` (`dispatch.cpp:86-90`) por búsqueda
       binaria / tabla cuando `m.count > 4`, y sustituir el operador módulo en `in_place()`
       (`dispatch.cpp:74`) por máscara potencia de dos o muestreo periódico cada N llamadas
       (manteniendo intacto `PS2_WINDOW_FULL=1`).
-- [ ] Medir A/B con `scripts/perf-bench.py` (incluyendo `state-modes` / `sub_0050b7e0`,
+      Hecho: búsqueda binaria con fallback lineal en `module_unit()` y cursor circular
+      `i.spot` por instancia en `in_place()`.
+- [x] Medir A/B con `scripts/perf-bench.py` (incluyendo `state-modes` / `sub_0050b7e0`,
       `state-chapter1` y `state-chapter2`) y revisar `PS2_PROFILE` para confirmar reducción del
       tiempo en `dispatch`/`instance_for`.
-- [ ] Verificar transiciones de overlays (menú → Cap. 1 → Cap. 2 → extra stages) y pruebas de
+      Hecho: `work/perf/fase2-dispatch-check/` (`cpu_load_pct=7`, `ee-live=0`): `chapter1`
+      53,24 fps, `chapter2` 55,56 fps, `play` 56,04 fps, `movie` 83,55 fps (0 hitches).
+      Sin ganancia neta de FPS atribuida de forma aislada (`dispatch()` sólo pesaba 0,3–1,1 %
+      y `ps2run.exe` creció +17,5 MiB con los overlays AOT).
+- [x] Verificar transiciones de overlays (menú → Cap. 1 → Cap. 2 → extra stages) y pruebas de
       runtime de CI sin `missing code`.
+      Hecho: `f2-swap-ch2.json` (`state-stages` → Cap. 2, `PS2_EE_LIVE=0`) PASS y 8/8 tests
+      de runtime de CI PASS.
 
 **Gate**: ganancia medida en escenas con llamadas virtuales/overlays o descarte documentado si
 la mejora cae dentro del ruido; 0 regresiones de overlay/determinismo.

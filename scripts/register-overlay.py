@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
-"""Registers an `MWo` overlay from OL.BIN for ps2-native-recomp.
+"""Registers `MWo` overlays from OL.BIN for ps2-native-recomp.
 
     python scripts/register-overlay.py OL.BIN menu.bin games/oz/overlays
+    python scripts/register-overlay.py OL.BIN --all games/sword/overlays [--symbols-dir decomp/symbols]
 
 Does what was done by hand for the PAL version:
 
-1. finds the module by name in `OL.BIN` and copies the full blob
-   (header + text + data) to `<overlays>/<base>_<crc>.bin`, which the runtime
-   loads exactly as it sits in RAM;
+1. finds the module(s) by name in `OL.BIN` (or all non-stub modules with `--all`)
+   and copies each full blob (header + text + data) to `<overlays>/<base>_<crc>.bin`,
+   which the runtime loads exactly as it sits in RAM;
 2. also writes a small image at the `_static_init` address, because that code lives
    in the data area and the translator only analyzes the text range;
 3. prints to stdout the entries for `entries.txt`:
-   - one per word of the text range,
-   - one for the `_static_init` module.
+   - with `--symbols-dir`, seeds the verified function starts from `<symbols>/<stem>.csv`
+     plus offset `0x40` (much smaller switches and faster builds for mission overlays);
+   - otherwise seeds one entry per word of the text range (preserving menu.bin behavior);
+   - plus one entry (`:0`) for each `_static_init` image.
 
 The MWo3 header is used by the runtime patch to know where the text starts and ends;
 no size has to be passed by hand.
 """
+import argparse
 import binascii
+import csv
 import os
 import struct
 import sys
@@ -49,14 +54,7 @@ def modules(data):
         at += 1
 
 
-def main():
-    if len(sys.argv) != 4:
-        sys.exit(__doc__)
-    ol_path, wanted, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
-    data = open(ol_path, 'rb').read()
-    module = next((m for m in modules(data) if m['name'].lower() == wanted.lower()), None)
-    if not module:
-        sys.exit('%s is not in %s' % (wanted, ol_path))
+def register_one(data, module, out_dir, symbols_dir=None, full_words=True):
     size = HEADER + module['text'] + module['data']
     blob = data[module['at']:module['at'] + size]
     if len(blob) != size:
@@ -66,8 +64,8 @@ def main():
     crc = binascii.crc32(blob) & 0xFFFFFFFF
     image = '%08X_%08X.bin' % (module['base'], crc)
     open(os.path.join(out_dir, image), 'wb').write(blob)
-    print('# image %s: base 0x%x, text 0x%x, data 0x%x' %
-          (image, module['base'], module['text'], module['data']), file=sys.stderr)
+    print('# image %s (%s): base 0x%x, text 0x%x, data 0x%x' %
+          (image, module['name'], module['base'], module['text'], module['data']), file=sys.stderr)
 
     init_names = []
     start, end = module['static_init'], module['static_init_end']
@@ -95,10 +93,70 @@ def main():
             init_names.append(init_name)
             print('# static init 0x%x: %s' % (target, init_name), file=sys.stderr)
 
-    for offset in range(HEADER, HEADER + module['text'], 4):
-        print('%s:%x' % (image[:-4], offset))
+    stem = os.path.splitext(module['name'])[0]
+    csv_path = os.path.join(symbols_dir, stem + '.csv') if symbols_dir else None
+    lines = []
+    if not full_words and csv_path and os.path.isfile(csv_path):
+        with open(csv_path, encoding='utf-8') as f:
+            for row in csv.DictReader(f):
+                off = int(row['address'], 16) - module['base']
+                if HEADER <= off < HEADER + module['text'] and (off & 3) == 0:
+                    lines.append('%s:%x' % (image[:-4], off))
+        lines.append('%s:%x' % (image[:-4], HEADER))
+    else:
+        for offset in range(HEADER, HEADER + module['text'], 4):
+            lines.append('%s:%x' % (image[:-4], offset))
     for init_name in init_names:
-        print('%s:0' % init_name)
+        lines.append('%s:0' % init_name)
+    return lines
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Register MWo overlay(s) from OL.BIN')
+    ap.add_argument('ol_path')
+    ap.add_argument('wanted_or_out',
+                    help='module name (e.g. menu.bin), or out_dir when --all is given')
+    ap.add_argument('out_dir', nargs='?', default=None,
+                    help='output directory when registering a single module')
+    ap.add_argument('--all', action='store_true',
+                    help='register all non-stub MWo code modules (text > 256 bytes)')
+    ap.add_argument('--symbols-dir', default=None,
+                    help='folder with <module>.csv verified function starts')
+    ap.add_argument('--full-words-for', default='menu.bin,prg_player_0.bin,mission01.bin,mission12.bin',
+                    help='comma-separated modules that keep full-word seeding in --all mode')
+    args = ap.parse_args()
+
+    if args.all:
+        if args.out_dir is not None:
+            ap.error('unexpected extra argument %r with --all' % (args.out_dir,))
+        out_dir = args.wanted_or_out
+    else:
+        if args.out_dir is None:
+            ap.error('out_dir is required unless --all is given')
+        out_dir = args.out_dir
+
+    data = open(args.ol_path, 'rb').read()
+    found = list(modules(data))
+    if args.all:
+        keep_full = {x.strip().lower() for x in args.full_words_for.split(',') if x.strip()}
+        selected = [m for m in found if m['text'] > 256]
+        if not selected:
+            sys.exit('no code MWo modules found in %s' % args.ol_path)
+        seen = set()
+        for m in selected:
+            use_full = (m['name'].lower() in keep_full) or not args.symbols_dir
+            for line in register_one(data, m, out_dir, args.symbols_dir, full_words=use_full):
+                if line not in seen:
+                    seen.add(line)
+                    print(line)
+        return
+
+    wanted = args.wanted_or_out
+    module = next((m for m in found if m['name'].lower() == wanted.lower()), None)
+    if not module:
+        sys.exit('%s is not in %s' % (wanted, args.ol_path))
+    for line in register_one(data, module, out_dir, args.symbols_dir, full_words=True):
+        print(line)
 
 
 if __name__ == '__main__':

@@ -122,9 +122,11 @@ registered="$overlays/.registered"
 if ! ls "$overlays"/*.bin > /dev/null 2>&1 || [ ! -f "$registered" ]; then
     progress 62 "preparing the game menu"
     ol="$data/$game_id-OL.BIN"
-    say "reading and registering the game menu"
+    say "reading and registering game overlays"
     "$pattern" "$repo/scripts/extract-disc.py" "$iso" "$ol" --pick OL.BIN
-    "$pattern" "$repo/scripts/register-overlay.py" "$ol" menu.bin "$overlays" >> "$game/games/$game_id/entries.txt"
+    sym_args=()
+    [ -d "$repo/decomp/symbols" ] && sym_args=(--symbols-dir "$repo/decomp/symbols")
+    "$pattern" "$repo/scripts/register-overlay.py" "$ol" --all "$overlays" "${sym_args[@]}" >> "$game/games/$game_id/entries.txt"
     progress 65 "finishing the build"
     (cd "$game" && bash scripts/port.sh "$game_id" "$iso" --native-only)
     mkdir -p "$overlays"

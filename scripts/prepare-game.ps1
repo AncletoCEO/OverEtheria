@@ -162,8 +162,11 @@ if (-not $have_overlay) {
     $ol = Join-Path $Data "$GameId-OL.BIN"
     RunStep 'reading the game menu' "cd '$repo_posix' && '$python' scripts/extract-disc.py '$iso_posix' '$($ol -replace '\\','/')' --pick OL.BIN" 62 63
     if ($script:last_code -ne 0) { Say 'could not read the game menu'; exit 1 }
-    Say 'registering the game menu'
-    $tokens = & $python (Join-Path $repo 'scripts\register-overlay.py') $ol 'menu.bin' $overlays
+    Say 'registering game overlays'
+    $reg_args = @((Join-Path $repo 'scripts\register-overlay.py'), $ol, '--all', $overlays)
+    $sym_dir = Join-Path $repo 'decomp\symbols'
+    if (Test-Path $sym_dir) { $reg_args += @('--symbols-dir', $sym_dir) }
+    $tokens = & $python @reg_args
     if ($LASTEXITCODE -ne 0) { Say 'could not register the game menu'; exit 1 }
     if ($tokens) {
         Add-Content -Path $entries -Value $tokens
