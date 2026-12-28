@@ -60,6 +60,8 @@ enum class Key {
     FilterBilinear,
     FilterCas,
     FilterHint,
+    UpscaleFmvHud,
+    UpscaleFmvHudHint,
 
     // Controls tab
     ControlsIntro,

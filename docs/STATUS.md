@@ -15,8 +15,9 @@ entries) and the extra stages (`Soldados de OZ!`, `Caín`) from the 100% save, J
 `Oz` (windowed and headless), music and sound effects, plus a real memory-card save and
 reload. Widescreen 16:9 uses real Hor+ FOV with the 2D HUD/dialogue in a 4:3 safe area
 (or full-width HUD mode) and FMV/menus with a clean black pillarbox; the launcher exposes
-the HUD mode. It is not yet playable end to end: the end-of-mission flow, the remaining
-galleries and the mission overlays not yet registered are still pending.
+the HUD mode and an opt-in runtime upscale of FMV/HUD 2D sampling (off by default). It is
+not yet playable end to end: the end-of-mission flow, the remaining galleries and the
+mission overlays not yet registered are still pending.
 
 | Metric | Value | Evidence |
 |---|---:|---|
@@ -48,7 +49,7 @@ CI: `.github/workflows/release.yml` builds and packages both x86-64 platforms.
 | Mission overlays | partial | `menu.bin`, `mission01.bin`/`prg_player_0.bin` JP and `mission12.bin` PAL registered (`fe73c76`, `10-validacion.md`) |
 | ISO boot and extraction | working | 87 files, 4.5 GB; the ISO can be deleted (`c7e4f0c`) |
 | Folder mode (`--disc`) | working | `read(lba,count)` from the file that contains it (`c7e4f0c`) |
-| Video and presentation | working | 3D scene, portraits/dialogue; internal resolution 1×–6×, filters integer/bilinear/CAS; 16:9 Hor+ with HUD 4:3 safe area / `--hud-wide`; FMV/menus pillarbox (`ce4c937`, `c8e70aa`, `10-validacion.md`) |
+| Video and presentation | working | 3D scene, portraits/dialogue; internal resolution 1×–6×, filters integer/bilinear/CAS; 16:9 Hor+ with HUD 4:3 safe area / `--hud-wide`; FMV/menus pillarbox; opt-in FMV/HUD 2D upscale (`PS2_UPSCALE2D`, Catmull-Rom 4×4, off = baseline) (`ce4c937`, `c8e70aa`, `10-validacion.md`) |
 | Portable render backend | pending | `docs/roadmap.md` phase 6 |
 | Audio (SPU2) | working | ADMA music/effects; release leak fixed, 23 → 1 stuck voices; `PS2_TRACE_SPU2` + `REVERB=0` control PASS 10000 frames (`09-audio-spu2.md`, `abc243a`) |
 | Input (pad / 26 actions) | working | measured button sequence; `keys.ini` (`5385d82`, `fa17b56`) |
@@ -58,7 +59,7 @@ CI: `.github/workflows/release.yml` builds and packages both x86-64 platforms.
 | Five languages (EN/FR/DE/IT/ES) | working | text and accents rendered (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | working | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
 | Japanese version (`Oz`) | working | 291 units / 3 overlays; window and headless menu/prologue/gameplay with combos; PAL/JA differences documented (`fe73c76`, `4c19cc0`) |
-| Launcher | working | prepares/launches from ISO; Linux ISO picker; Video tab 1×–6× + filter + HUD safe/wide; MD5 validation of the user ISO; progress/exact error; CLI smoke tests (`58834ce`, `ce4c937`, `c8e70aa`) |
+| Launcher | working | prepares/launches from ISO; Linux ISO picker; Video tab 1×–6× + filter + HUD safe/wide + FMV/HUD upscale; MD5 validation of the user ISO; progress/exact error; CLI smoke tests (`58834ce`, `ce4c937`, `c8e70aa`) |
 
 ## MWo modules
 

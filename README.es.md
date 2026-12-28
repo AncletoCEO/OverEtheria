@@ -32,9 +32,10 @@ menú principal, la cutscene inicial, el Prólogo, los Capítulos 1–20 (Capít
 entradas) y las dos etapas extra desde el save 100 % y el japonés `Oz` (ventana y
 headless) funcionan y responden a input; música/efectos, guardado/carga real en memory
 card, escala interna 1×–6×, filtros de presentación y panorámico (FOV Hor+, HUD/diálogo 2D
-en área segura 4:3 o HUD a ancho completo, pillarbox de FMV/menús) están medidos. Todavía
-no es jugable de punta a punta: faltan el cierre de misión, las galerías restantes y los
-overlays de misión aún no preregistrados.
+en área segura 4:3 o HUD a ancho completo, pillarbox de FMV/menús) están medidos, además
+de un upscale opt-in en ejecución del muestreo 2D de FMV y HUD (Catmull-Rom, apagado por
+defecto). Todavía no es jugable de punta a punta: faltan el cierre de misión, las galerías
+restantes y los overlays de misión aún no preregistrados.
 
 - **[Dashboard interactivo](https://ancletoceo.github.io/OverEtheria/)** (GitHub Pages).
 - **[Reporte técnico](docs/STATUS.md)**: por plataforma, subsistema y módulo.
@@ -56,14 +57,14 @@ overlays de misión aún no preregistrados.
 | Menú principal | ✅ `Story Mode / Start New` |
 | Cutscene inicial | ✅ escena 3D, retrato y diálogo, ~33 fps |
 | Gameplay (Prólogo, Capítulos 1–20, etapas extra, Aventura de secuaces) | ✅ HUD, combate, movimiento, cámara, tick 50/60 Hz y pausa/reanudación medidos |
-| Escala interna / filtros | ✅ 1×–6× (capturas 512×447→3072×2682, tabla de fps) y filtros entero/bilineal/CAS |
+| Escala interna / filtros | ✅ 1×–6× (capturas 512×447→3072×2682, tabla de fps), filtros entero/bilineal/CAS y upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`, Catmull-Rom; apagado = byte-idéntico) |
 | Presentación 16:9 | ✅ FOV Hor+, HUD/diálogo en área segura 4:3 (o HUD a ancho completo), pillarbox de FMV/menús |
 | Audio (SPU2) | ✅ música (ADMA) y efectos; fuga del release corregida (#16); `PS2_TRACE_SPU2` + control `REVERB=0` PASS 10000 frames |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` y 60.0 fps |
 | Idiomas | ✅ los 5 (EN/FR/DE/IT/ES) con acentos |
 | Versión japonesa (`Oz`, `SLPM_660.33`) | ✅ 291 unidades/3 overlays; ventana + headless menú/prólogo/gameplay; diferencias PAL/JA documentadas |
 | Memory card | ✅ detectada; guardado/carga real sobre la card 100% (99 page writes, ECC fine, Load Game 36:03); faltan partida nueva/tutorial + JP |
-| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD, validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
+| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + upscale FMV/HUD, validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
 | Misión completa | ⏳ pendiente (fin de misión) |
 | Port a otras consolas | ⏳ pendiente (backends del runtime) |
 

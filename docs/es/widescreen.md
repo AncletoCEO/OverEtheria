@@ -23,6 +23,8 @@ y menús se ven en 4:3 con barras negras a los costados (pillarbox).
   - **4:3 segura (centrada)** — default recomendado, sin estirar (ver tabla).
   - **Ancho completo** — extiende la capa 2D a los bordes, sin el área segura 4:3.
   Se persiste en `launcher.ini` (`widescreen = 1`, `hud = safe|wide`).
+  La casilla **Upscale FMV y HUD** (apagada por defecto) activa el upscale en ejecución del
+  muestreo 2D descrito abajo; es independiente de panorámico y de la resolución/filtro.
 - **Runtime directo**:
   - `--widescreen` activa el FOV Hor+ y el área segura 4:3 del HUD.
   - `--hud-wide` (solo con `--widescreen`) desactiva el área segura y usa ancho completo.
@@ -57,6 +59,15 @@ y menús se ven en 4:3 con barras negras a los costados (pillarbox).
   rasterizador GS da una tolerancia mínima al triángulo dueño de cada arista compartida para
   que las muestras subpíxel de la diagonal no se pierdan (costuras) ni se dibujen dos veces;
   1×, 2× y 4× conservan la regla top-left original.
+- **Upscale de FMV/HUD 2D** (`PS2_UPSCALE2D=1`, launcher `upscale2d = 1`): las primitivas
+  de la capa 2D cuya textura es un asset (video y overlays del FMV, subtítulos, HUD,
+  paneles de diálogo, menús; capa 2D `q` uniforme con TME) muestrean su textura con un
+  Catmull-Rom 4×4 con clamp a los cuatro texeles más cercanos (anti-ringing) en lugar de
+  nearest/bilineal; las texturas con paleta se expanden por CLUT antes de filtrar. Las
+  copias del framebuffer de display y los buffers offscreen de glow/blur escritos en el
+  mismo frame (0x3F00/0x3E00) quedan excluidos, la escena 3D no se toca, y la opción es
+  no-op documentado a `PS2_SCALE=1` y con el rasterizador CPU. El video a pantalla completa
+  cuesta GPU a escalas altas (ver el análisis congelado, §Upscale opt-in de FMV y HUD 2D).
 
 ## Mediciones
 
@@ -91,5 +102,8 @@ congelado: [`docs/analysis/07-runtime-nativo.md`](../analysis/07-runtime-nativo.
   dibuja en 4:3 (un haz de luz 3D visto a través del cuadro de diálogo translúcido, una tira
   de borde de 1 px de un panel) se ven idénticas en 16:9; el squeeze no las corrige ni añade
   costuras.
-- El panorámico es independiente de la resolución interna (`1×–6×`) y de los filtros de
-  presentación (entero/bilineal/CAS) de la pestaña Video.
+- El panorámico es independiente de la resolución interna (`1×–6×`), de los filtros de
+  presentación (entero/bilineal/CAS) y de la opción **Upscale FMV y HUD** de la pestaña Video.
+- **Upscale FMV y HUD** reconstruye las texturas 2D a la resolución interna; no inventa
+  detalle ni reemplaza assets/video (el `.PSS` sigue siendo 512×448), y está apagado por
+  defecto para conservar el aspecto PS2 original (apagado = byte-idéntico).

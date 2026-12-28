@@ -65,6 +65,8 @@ constexpr Catalog kEn = {
     /* FilterBilinear */ "Bilinear (soft)",
     /* FilterCas */ "CAS (sharp)",
     /* FilterHint */ "Filters the picture shown in the window; the internal frame does not change.",
+    /* UpscaleFmvHud */ "Upscale FMV & HUD",
+    /* UpscaleFmvHudHint */ "Runtime upscale of the 2D sampling of FMV video, HUD, dialogues and menus; 3D keeps the internal resolution. Off keeps the original look; it needs a resolution above 1x and costs GPU on full-screen video.",
 
     /* ControlsIntro */ "Press «Change» and then the key or mouse button. It is saved for the "
                         "game; you can also rebind with F1 inside the game.",
@@ -221,6 +223,8 @@ constexpr Catalog kEs = {
     /* FilterBilinear */ "Bilineal (suave)",
     /* FilterCas */ "CAS (nítido)",
     /* FilterHint */ "Filtra la imagen mostrada en la ventana; el cuadro interno no cambia.",
+    /* UpscaleFmvHud */ "Upscale FMV y HUD",
+    /* UpscaleFmvHudHint */ "Upscale en ejecución del muestreo 2D del video FMV, el HUD, los diálogos y los menús; el 3D usa la resolución interna. Apagado conserva el aspecto original; requiere resolución mayor que 1x y cuesta GPU en el video a pantalla completa.",
 
     /* ControlsIntro */ "Pulsá «Cambiar» y después la tecla o el botón del mouse. Se guarda para el juego; "
                         "también podés reasignar con F1 dentro del juego.",

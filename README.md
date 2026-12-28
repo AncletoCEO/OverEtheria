@@ -32,8 +32,9 @@ opening cutscene, Prologue, Chapters 1–20 (Chapter 19 with three entries) and 
 stages from the 100% save and Japanese `Oz` (windowed and headless) work and respond to
 input; music/effects, a real memory-card save/reload, internal 1×–6× scaling, presentation
 filters and widescreen (Hor+ FOV, 4:3 HUD/dialogue safe area or full-width HUD, FMV/menus
-pillarbox) are measured. It is not yet playable end to end: the end-of-mission flow, the
-remaining galleries and the remaining pre-registered mission overlays are still pending.
+pillarbox) are measured, plus an opt-in runtime upscale of the FMV and HUD 2D sampling
+(Catmull-Rom, off by default). It is not yet playable end to end: the end-of-mission flow,
+the remaining galleries and the remaining pre-registered mission overlays are still pending.
 
 - **[Interactive dashboard](https://ancletoceo.github.io/OverEtheria/)** (GitHub Pages).
 - **[Technical report](docs/STATUS.md)**: by platform, subsystem and module.
@@ -55,14 +56,14 @@ remaining galleries and the remaining pre-registered mission overlays are still 
 | Main menu | ✅ `Story Mode / Start New` |
 | Opening cutscene | ✅ 3D scene, portrait and dialogue, ~33 fps |
 | Gameplay (Prologue, Chapters 1–20, extra stages, Aventura de secuaces) | ✅ HUD, combat, movement, camera, 50/60 Hz tick and pause/resume measured |
-| Internal scaling / filters | ✅ 1×–6× (512×447→3072×2682 captures, fps table) and integer/bilinear/CAS filters |
+| Internal scaling / filters | ✅ 1×–6× (512×447→3072×2682 captures, fps table), integer/bilinear/CAS filters and opt-in FMV/HUD 2D upscale (`PS2_UPSCALE2D`, Catmull-Rom; off = byte-identical) |
 | Presented as 16:9 | ✅ Hor+ FOV, HUD/dialogue in 4:3 safe area (or full-width HUD), FMV/menus pillarbox |
 | Audio (SPU2) | ✅ music (ADMA) and effects; release leak fixed (#16); `PS2_TRACE_SPU2` + `REVERB=0` control PASS 10000 frames |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` and 60.0 fps |
 | Languages | ✅ all 5 (EN/FR/DE/IT/ES) with accents |
 | Japanese version (`Oz`, `SLPM_660.33`) | ✅ 291 units/3 overlays; window + headless menu/prologue/gameplay; PAL/JA differences documented |
 | Memory card | ✅ detected; real save/reload on the 100% card (99 page writes, ECC fine, Load Game 36:03); new-game/tutorial + JP saves pending |
-| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter + HUD mode, MD5 validation of the ISO, live progress, exact errors, CLI/config/i18n tests |
+| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter + HUD mode + FMV/HUD upscale, MD5 validation of the ISO, live progress, exact errors, CLI/config/i18n tests |
 | Full mission | ⏳ pending (end of mission) |
 | Port to other consoles | ⏳ pending (runtime backends) |
 

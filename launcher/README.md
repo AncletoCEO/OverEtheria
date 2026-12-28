@@ -11,8 +11,9 @@ juego. Pide tu ISO en el primer arranque y construye el juego **en tu equipo**.
   valida su MD5 antes de construir. Después construye el juego con
   `scripts/prepare-game.ps1` (parche del runtime + `setup.sh` + `port.sh`).
 - **Video**: resolución interna 1×–6×, filtro de presentación (entero, bilineal o
-  CAS), pantalla completa, 16:9 (Hor+ con HUD 2D en área segura 4:3 o modo de HUD
-  extendido) y formato PAL (50 Hz) o NTSC (60 Hz).
+  CAS), upscale de FMV y HUD 2D (opción «Upscale FMV y HUD», `upscale2d = 0|1`,
+  `PS2_UPSCALE2D=1`, apagado por defecto), pantalla completa, 16:9 (Hor+ con HUD 2D en
+  área segura 4:3 o modo de HUD extendido) y formato PAL (50 Hz) o NTSC (60 Hz).
 - **Controles**: tabla de las 26 acciones; «Cambiar» captura la próxima tecla o botón
   del mouse y escribe `keys.ini` del runtime.
 - **Guardado**: memory card de 8 MB; si el archivo no existe, el juego la formatea al
@@ -83,11 +84,12 @@ data/prepare.log      salida de la preparación
 ## Estado
 
 ISO + preparación + video + controles + tarjeta + lanzar funcionando. Video soporta
-resolución interna 1×–6×, filtro de presentación (entero, bilineal o CAS), pantalla
-completa, 16:9 con Hor+ y HUD `safe`/`wide`, y PAL/NTSC; el selector de ISO en Linux es
+resolución interna 1×–6×, filtro de presentación (entero, bilineal o CAS), upscale de FMV
+y HUD 2D (`upscale2d`, «Upscale FMV y HUD»), pantalla completa, 16:9 con Hor+ y HUD
+`safe`/`wide`, y PAL/NTSC; el selector de ISO en Linux es
 propio (ImGui, sin `zenity`). El progreso de preparación se refresca por frame y los
 errores muestran la última línea útil del registro. `launcher.ini` persiste rutas,
-escala, filtro, video, `hud` y controles (`config_test` 26 PASS; `i18n_test` 124 claves;
+escala, filtro, upscale, video, `hud` y controles (`config_test` 39 PASS; `i18n_test` 126 claves;
 `update_test` helpers de versión/JSON; ctest 3/3 en Windows y WSL). El guardado real y la recarga desde el save 100 % están
 verificados en el runtime; faltan el guardado desde partida nueva/tutorial y el de `Oz`,
 y las pruebas visuales manuales del modal/fallo. El flujo de instalación limpia

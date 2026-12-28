@@ -305,6 +305,7 @@ case "${OVERETHERIA_FILTER:-}" in
     bilinear|soft) export PS2_LOOK=2 ;;
     cas|sharp|sharp_edges) export PS2_LOOK=5 ;;
 esac
+[ "${OVERETHERIA_UPSCALE2D:-0}" = "1" ] && export PS2_UPSCALE2D=1
 
 # --- disc and memory card (extracted locally into gamedata/) ---
 DISC_DIR="$GAMEDIR/gamedata/disc"

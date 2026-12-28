@@ -2,10 +2,15 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <system_error>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -40,6 +45,7 @@ int main() {
     check(defaults.scale == 1, "default scale is 1");
     check(defaults.filter == "cas", "default filter is cas");
     check(defaults.hud == "safe", "default HUD mode is safe 4:3");
+    check(!defaults.upscale2d, "default upscale2d is off");
     check(defaults.bindings[0].name == std::string("dpad_up"), "default bindings start with dpad_up");
     check(defaults.bindings[16].keys == std::vector<std::string>({"Left Shift", "Mouse X2"}),
           "default binding keeps keys with spaces");
@@ -57,6 +63,7 @@ int main() {
     out.fullscreen = true;
     out.widescreen = true;
     out.hud = "wide";
+    out.upscale2d = true;
     out.ntsc = true;
     out.bindings[0].keys = {"Up", "Keypad 8"};
     out.bindings[12].keys = {"Space", "Return", "Keypad Enter"};
@@ -72,6 +79,7 @@ int main() {
     check(in.scale == 6 && in.filter == "bilinear" && in.fullscreen && in.widescreen && in.ntsc,
           "scale/filter/fullscreen/widescreen/ntsc roundtrip");
     check(in.hud == "wide", "hud mode roundtrips");
+    check(in.upscale2d, "upscale2d roundtrips");
     check(in.bindings[0].keys == out.bindings[0].keys, "binding with a space roundtrips");
     check(in.bindings[12].keys == out.bindings[12].keys, "multi-word binding roundtrips");
     check(in.bindings[16].keys == out.bindings[16].keys, "Left Shift roundtrips");
@@ -92,7 +100,7 @@ int main() {
     {
         std::ofstream f(path, std::ios::binary);
         f << "\xEF\xBB\xBF# comment\n; another\n"
-             "ISO = /tmp/a.iso\nSCALE = 9\nfilter = soft\nFullscreen = TRUE\nwidescreen = 0\nhud = extended\nvideo = NTSC\n"
+             "ISO = /tmp/a.iso\nSCALE = 9\nfilter = soft\nFullscreen = TRUE\nwidescreen = 0\nhud = extended\nupscale2d = ON\nvideo = NTSC\n"
              "bind.dpad_up = W, Up Arrow\nbind.cross = Space,  Return , Keypad Enter\n"
              "unknown = ignored\nno equals here\n";
     }
@@ -103,6 +111,7 @@ int main() {
     check(parsed.filter == "bilinear", "filter alias soft maps to bilinear");
     check(parsed.fullscreen && !parsed.widescreen && parsed.ntsc, "booleans and video parse");
     check(parsed.hud == "wide", "hud alias extended maps to wide");
+    check(parsed.upscale2d, "upscale2d alias on maps to true");
     check(parsed.bindings[0].keys == std::vector<std::string>({"W", "Up Arrow"}), "bind keys split on commas and keep spaces");
     check(parsed.bindings[12].keys == std::vector<std::string>({"Space", "Return", "Keypad Enter"}),
           "bind keys trim around commas");
@@ -116,6 +125,30 @@ int main() {
     }
     check(!oe::save_config_file(out, (blocker / "launcher.ini").string()), "save into non-directory fails cleanly");
     check(!oe::load_config_file(parsed, (dir / "missing" / "launcher.ini").string()), "missing path returns false");
+
+    std::printf("environment\n");
+    const auto env_value = [](const char *name) {
+#ifdef _WIN32
+        // apply_environment uses SetEnvironmentVariableW, which updates the process block that child
+        // processes inherit (the runtime); the CRT's getenv cache is not updated on Windows.
+        char buf[64] = {};
+        const DWORD n = GetEnvironmentVariableA(name, buf, sizeof buf);
+        return n ? std::string(buf, n) : std::string();
+#else
+        const char *v = std::getenv(name);
+        return v ? std::string(v) : std::string();
+#endif
+    };
+    oe::Config envcfg;
+    envcfg.scale = 3;
+    envcfg.filter = "cas";
+    envcfg.upscale2d = true;
+    oe::apply_environment(envcfg);
+    check(env_value("PS2_UPSCALE2D") == "1", "apply_environment exports PS2_UPSCALE2D=1 when enabled");
+    check(env_value("PS2_SCALE") == "3" && env_value("PS2_LOOK") == "5", "scale and filter still exported");
+    envcfg.upscale2d = false;
+    oe::apply_environment(envcfg);
+    check(env_value("PS2_UPSCALE2D") == "0", "apply_environment exports PS2_UPSCALE2D=0 when disabled");
 
     fs::remove_all(dir, ec);
     if (failures) {

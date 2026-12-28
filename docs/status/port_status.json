@@ -84,9 +84,9 @@
             {
               "name": "Escala y pantalla completa",
               "status": "working",
-              "evidence": "commits ce4c937, c8e70aa; docs/analysis/07-runtime-nativo.md §Widescreen Hor+ y capa 2D 4:3; work/horplus-metrics.json",
-              "measured": "escala interna 1x–6x (capturas 512×447→3072×2682; fps 23,58→3,06 en UHD 620), filtro entero/bilineal/CAS (PS2_LOOK 0/2/5), pantalla completa, PAL/NTSC; 16:9 con Hor+ real (FOV horizontal ×4/3, --widescreen) y HUD 2D en área segura 4:3 o modo extendido (--hud-wide); FMV .PSS y menús 4:3 con pillarbox negro; SSIM área 4:3 0,97 menú/etapa, 0,98 FMV, 0,95 diálogo, 0,86 gameplay",
-              "note": "launcher con hud=safe|wide; 21:9 deshabilitado"
+              "evidence": "commits ce4c937, c8e70aa; docs/analysis/07-runtime-nativo.md §Widescreen Hor+ y capa 2D 4:3 y §Upscale opt-in de FMV y HUD 2D; work/horplus-metrics.json; work/upscale2d/",
+              "measured": "escala interna 1x–6x (capturas 512×447→3072×2682; fps 23,58→3,06 en UHD 620), filtro entero/bilineal/CAS (PS2_LOOK 0/2/5), pantalla completa, PAL/NTSC; 16:9 con Hor+ real (FOV horizontal ×4/3, --widescreen) y HUD 2D en área segura 4:3 o modo extendido (--hud-wide); FMV .PSS y menús 4:3 con pillarbox negro; upscale opt-in de FMV/HUD 2D en ejecución (PS2_UPSCALE2D=1, Catmull-Rom 4×4 con clamp anti-ringing y CLUT expandida; apagado/1×/CPU byte-idéntico; no-op a 1× y PS2_GS=cpu); SSIM área 4:3 0,97 menú/etapa, 0,98 FMV, 0,95 diálogo, 0,86 gameplay",
+              "note": "launcher con hud=safe|wide y upscale2d=0|1; 21:9 deshabilitado"
             },
             {
               "name": "Backends portables (render)",
@@ -180,9 +180,9 @@
             {
               "name": "Launcher de escritorio",
               "status": "working",
-              "evidence": "commits 58834ce, ce4c937, c8e70aa",
-              "measured": "prepara y lanza desde el ISO; selector ISO propio en Linux; pestaña Video con resolución 1x–6x, filtro entero/bilineal/CAS, PAL/NTSC, 16:9 y modo de HUD safe/wide (hud en launcher.ini, --hud-wide)",
-              "note": "progreso línea a línea y error exacto en la UI; config_test 26 PASS, i18n 114 keys, ctest 2/2"
+              "evidence": "commits 58834ce, ce4c937, c8e70aa; launcher/tests/config_test.cpp, i18n_test.cpp",
+              "measured": "prepara y lanza desde el ISO; selector ISO propio en Linux; pestaña Video con resolución 1x–6x, filtro entero/bilineal/CAS, PAL/NTSC, 16:9 y modo de HUD safe/wide, y opción Upscale FMV y HUD (upscale2d en launcher.ini, PS2_UPSCALE2D=1/0 al runtime, textos EN/ES; apagado por defecto)",
+              "note": "progreso línea a línea y error exacto en la UI; config_test PASS, i18n 126 keys, ctest 3/3"
             },
             {
               "name": "Progreso de preparación",

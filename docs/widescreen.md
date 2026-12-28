@@ -23,6 +23,9 @@ in 4:3 with black pillarbox bars.
   - **4:3 safe (centred)** — recommended default, no stretching (see table above).
   - **Full width** — extends the 2D layer to the edges, without the 4:3 safe area.
   The settings persist in `launcher.ini` (`widescreen = 1`, `hud = safe|wide`).
+  The **Upscale FMV & HUD** checkbox (off by default) enables the runtime 2D sampling
+  upscale described below; it is independent of widescreen and of the resolution/filter
+  settings.
 - **Runtime directly**:
   - `--widescreen` enables the Hor+ FOV and the 4:3 HUD safe area.
   - `--hud-wide` (only with `--widescreen`) disables the safe area and uses full width.
@@ -54,6 +57,15 @@ in 4:3 with black pillarbox bars.
   internal resolution is a non-power-of-two scale (3×, 5×, 6×), the GS rasterizer gives the
   triangle that owns each shared edge a tiny tolerance so sub-pixel samples on the diagonal
   are neither lost (cracks) nor drawn twice; 1×, 2× and 4× keep the plain top-left rule.
+- **FMV/HUD 2D upscale** (`PS2_UPSCALE2D=1`, launcher `upscale2d = 1`): the 2D-layer
+  primitives whose texture is an asset (FMV video and overlays, subtitles, HUD, dialogue
+  panels, menus; uniform `q` 2D layer with TME) sample their texture with a 4×4 Catmull-Rom
+  cubic clamped to the four nearest texels (anti-ringing) instead of nearest/bilinear;
+  palette textures are expanded through the CLUT before filtering. Copies of the display
+  frame buffer and the in-frame off-screen glow/blur buffers (0x3F00/0x3E00) are excluded,
+  the 3D scene is untouched, and the option is a documented no-op at `PS2_SCALE=1` and with
+  the CPU rasterizer. Full-screen video costs GPU time at higher scales (see the frozen
+  analysis, §Upscale opt-in de FMV y HUD 2D).
 
 ## Measured checks
 
@@ -87,5 +99,8 @@ capa 2D 4:3), and the archived change is
 - The 4:3 safe area reproduces the game's own 4:3 2D artwork as-is: lines the game draws in
   4:3 (a 3D light beam seen through a translucent dialogue box, a 1 px panel border strip)
   look identical in 16:9; the squeeze neither removes nor adds seams.
-- Widescreen is independent of internal resolution (`1×–6×`) and presentation filters
-  (integer/bilinear/CAS) in the Video tab.
+- Widescreen is independent of internal resolution (`1×–6×`), presentation filters
+  (integer/bilinear/CAS) and the **Upscale FMV & HUD** 2D upscale option in the Video tab.
+- **Upscale FMV & HUD** reconstructs the 2D textures at the internal resolution; it does
+  not invent detail or replace assets/video (the `.PSS` stays 512×448), and is off by
+  default so the original PS2 look (off = byte-identical) is kept.

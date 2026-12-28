@@ -1074,6 +1074,230 @@ y que ambos preparadores lo llamen antes del build. `release.yml` añade el job
 `publish`, y las notas del release publican la tabla MD5. `python scripts/check-iso-md5.py
 --list` reproduce la tabla.
 
+## Upscale opt-in de FMV y HUD 2D en ejecución (2026-12-27)
+
+Change `graphics-upscale-fmv-hud`. El runtime añade un modo **opt-in** para resamplear con
+un filtro de mayor orden las texturas de la capa 2D (FMV `.PSS`, subtítulos, HUD, diálogos
+y menús) a la resolución interna, sin archivos nuevos ni assets: se reconstruye en el
+shader. Apagado (default) la salida es **byte-idéntica** a la línea base; a `PS2_SCALE=1`
+o con `PS2_GS=cpu` es un **no-op documentado**. No cambia `scale`, `filter`, `hud` ni
+`widescreen`, ni la escena 3D (sigue con `PS2_SCALE` + filtro de presentación), y el
+`.PSS` sigue siendo 512×448 (reconstruye y realza, no inventa detalle).
+
+**Contrato del toggle**
+
+| Superficie | Valor |
+|---|---|
+| `launcher.ini` | `upscale2d = 0\|1` (default `0`; alias `true`/`on`/`yes`) |
+| Runtime | `PS2_UPSCALE2D=1` (`apply_environment` exporta `1` al activarlo y `0` apagado) |
+| Launcher (pestaña Video) | casilla «Upscale FMV y HUD» (ES) / «Upscale FMV & HUD» (EN) + ayuda EN/ES |
+| `PS2_SCALE=1` | no-op: `gpu.cpp` avisa y no fija el flag de setup |
+| `PS2_GS=cpu` | no-op: no hay ruta GPU (`gpu::draw` no se llama; `raster.cpp` no cambia) |
+| Combinación | independiente de resolución, filtro de presentación, 16:9 y modo de HUD |
+
+**Clasificación por primitiva** (`PS2_TRACE_DRAWS`, 1×; `work/upscale2d/trace-*.log`:
+`trace-fmv.log`, `trace-hud.log`, `trace-menu.log`, `trace-stages.log`, `trace-tutorial.log`)
+
+| Primitivas | q | Textura / `TEX1` | Tratamiento |
+|---|---|---|---|
+| Malla del FMV (`#206–317`, 112 tris 64×64; `state-movie` 8860) | q=1 uniforme | CT32 512×512 (tbp 3200), nearest | upscale |
+| Overlays/subtítulos del FMV (`PSMT8` 512×512/128×128, `PSMT4` 128×128) | q=1 | paleta, nearest/bilineal | upscale (CLUT expandida) |
+| HUD, diálogo y menús (`PSMT8`/`PSMT4` 64–256 px, CT32 128×128) | q=1/2 | asset, nearest/bilineal | upscale |
+| Copias del framebuffer de display (CT32 512×512, `TBP = DISPFB`) | q=2 | — | **excluidas** (`reads_framebuffer`) |
+| Buffers offscreen de glow/blur `0x3F00`/`0x3E00` (self-feedback `3F00→3F00`, blur `q=0.1`, composición `3F00→E00`) | q=2 / 0.1 | render target escrito en el frame | **excluidas** (`samples_frame_target`) |
+| Sprites de fundido `prim 6` (`q=0`/`q=1` no uniforme) | 0 | sin `TME` | **excluidos** (no texturan) |
+| Escena 3D (geometría VU1) | q≈0,02 uniforme o variable | — | **no se toca** |
+
+Las primitivas 2D con `q=0`/discretas de las trazas son sprites `prim 6` de fundido sin
+`TME` (no muestrean textura): se excluyen. Los buffers de glow/blur escritos en el mismo
+frame se excluyen para no re-muestrear y mantener el efecto de transparencia/glow (y su
+coste: en gameplay evita un fullscreen de 16 taps adicional). En el tutorial del usuario
+(`transparency/user4552`, frame 4556 a 3×) la región del ala/glow difiere ≤3 LSB entre
+on y off (solo por la capa 2D de tinte a pantalla completa `2E20`), el damero corregido en
+`fix-transparency-checker-pattern` no reaparece y los pases `0x3F00`/`0x3E00` quedan
+exactamente en la ruta bilineal apagada.
+
+**Implementación**
+
+- `runtime/src/gs/gs.cpp` (`kick()`): `is_2d_layer` (q uniforme 0.9–4096), `textured`,
+  `!reads_framebuffer` y `!samples_frame_target` (bases `(FBP & 0x1FF)*32` dibujadas en el
+  frame) deciden el booleano que se pasa a `gpu::draw`; el squeeze 4:3, la cobertura 2D y
+  `hud_pillarbox` no cambian.
+- `runtime/src/gs/gpu/gpu.cpp`: `PS2_UPSCALE2D` se lee junto a `PS2_SCALE` en `init()` (con
+  `PS2_SCALE=1` registra que es no-op); bit 17 de `Setup.flags` (`kFlagUpscale2D`) en
+  `make_setup`; `g_setup_cache` invalida por el flag (`cache.upscale`). La clave de batch
+  (`cache.key`) **no** incluye el flag: texturados y no texturados 2D alternan en el frame y
+  meterlo en la clave de batch multiplicaba `raster` 1→6, añadía snapshots y cambiaba
+  píxeles de borde; el setup ya es por primitiva (`b.setups`).
+- `runtime/src/gs/gpu/gs.wgsl`: `F_UPSCALE2D` (`1u << 17`) → `sample_upscale()`: Catmull-Rom
+  bicúbico 4×4 sobre centros de texel (`u - 0.5`, la alineación del muestreo bilineal);
+  cada tap usa `fetch()` (wrap/clamp, `convert()` expande CLUT PSMT4/PSMT8 y aplica
+  TEXA/alfa) y el resultado se clampa al min/max de los cuatro texeles más cercanos
+  (anti-ringing). Solo se usa con `SCALE > 1`.
+- `launcher/`: `Config.upscale2d`, `config.cpp` (load/save + alias), `platform.cpp`
+  (`PS2_UPSCALE2D=1|0`), checkbox en Video y claves `UpscaleFmvHud`/`UpscaleFmvHudHint`
+  EN/ES (`i18n_test` 126 claves; `config_test` 39 PASS; `ctest` 3/3).
+- `patches/ps2-native-recomp-sword.patch` regenerado (28 archivos; añade
+  `runtime/src/gs/gpu/gpu.hpp`), `git apply --check` OK sobre `2635083`. Tests del runtime
+  8/8 (`ps2spu2test`, `ps2disctest`, `ps2vuregtest`, `ps2savetest`, `ps2thbasetest`,
+  `ps2sifcmdtest`, `ps2iopboundstest`, `ps2discinputtest`) en build CPU-only.
+- `scripts/upscale-metrics.py`: energía de bordes (magnitud de gradiente), energía
+  laplaciana, bloqueo MPEG en la grilla de juego (diferencia en bordes de bloque 8×8 /
+  interior, downsample de `scale×scale`), SSIM/RMSE (`video-metrics.py`) y grietas
+  diagonales del FMV (`--seams`: píxeles 0 en `(x+y) mod (64·scale) = 64·scale-3`, sin las
+  bandas de pillarbox).
+
+**Línea base (opción apagada, build previo; capturas en `work/upscale2d/baseline/`)**
+
+Matrix 1×/2×/3× (`--frames-dir`, `--frame-every 0`, `--frame-at`; dialog con el savestate
+F9 `report.state` a 9500 y pulsos `9520/9660/9800/9940:cross:5`; hud con
+`PS2_EE_LIVE=1 PS2_VU_LIVE=1`; todos PASS):
+
+| Escena | 1× fps | 2× fps | 3× fps | captura 3× sha256 (16) |
+|---|---:|---:|---:|---|
+| FMV 4:3 (`state-movie` 8860) | 29,80 | 27,03 | 17,31 | `19a72b4dc294eb68` |
+| FMV `--widescreen --hud-wide` | 29,76 | 27,27 | 18,04 | `19a72b4dc294eb68` |
+| Diálogo 2 retratos (`state-modes`→10000) | 14,01 | 13,08 | 7,09 | `1e4f08a13609281f` |
+| Menú principal (`state-menu` 4920) | 20,02 | 17,47 | 14,39 | `3dbe071ea1c45d13` |
+| Selección de etapa (`state-stages` 7340) | 25,96 | 22,51 | 18,91 | `4aa8c6004e01833d` |
+| HUD de gameplay (`state-aventura` 6905, 6 frames) | — | — | — | `e2ed0cd4e44ee65e` |
+
+El HUD de arena 6905 carga en 6900 y solo corre 6 frames (fps de arranque, no
+significativo); para el coste de gameplay con HUD se usa `state-chapter1` 13000→13080.
+`work/upscale2d/state-dialog9939.state` (guardado desde `report.state` con los pulsos
+9520/9660/9800 y reanudado con 9940) reproduce el frame 10000 idéntico byte a byte
+(`781b1aca1cb737ca` a 1×, `1e4f08a13609281f` a 3×) y acelera la matrix del diálogo.
+
+Comandos reproducibles (loop de escalas/preconfigs en `work/upscale2d/run-matrix.ps1`):
+
+```powershell
+# FMV 4:3 (añadir --widescreen / [--widescreen --hud-wide] para 16:9 seguro / ancho)
+tools\python\python.exe scripts\run-scenario.py --game sword --memcard work\memcard-100.ps2 `
+  --load-state work\state-movie.state --frames 8862 --frame-at 8860 `
+  --frames-dir work\upscale2d\matrix\on\fmv-43-s3 --frame-every 0 `
+  --env PS2_SCALE=3 --env PS2_UPSCALE2D=1 `
+  --log work\upscale2d\matrix\on\fmv-43-s3.log --out work\upscale2d\matrix\on\fmv-43-s3.json
+# HUD de gameplay (arena 6905): --load-state work\state-aventura.state --frames 6906 --frame-at 6905
+#   --env PS2_EE_LIVE=1 --env PS2_VU_LIVE=1
+# diálogo rápido: --load-state work\upscale2d\state-dialog9939.state --frames 10000 --frame-at 10000
+#   --press 9940:cross:5 --env PS2_EE_LIVE=1 (+ --memcard report.state.ps2)
+# menú 4920 / etapas 7340 / gameplay 3D ch1 13080 (PS2_EE_LIVE=1 PS2_VU_LIVE=1)
+tools\python\python.exe scripts\upscale-metrics.py work\upscale2d\matrix\on\fmv-43-s3\frame_08860.ppm `
+  --compare work\upscale2d\matrix\off\fmv-43-s3\frame_08860.ppm --scale 3 --seams `
+  --json work\upscale2d\metrics-fmv-s3.json
+```
+
+**Variantes del filtro medidas** (FMV 4:3 3×, `work/upscale2d/variant-table.json`; 16
+taps salvo las de realce, 5 taps; «subtítulo» = recorte 800×140 de los subtítulos en la
+captura 1536×1341; SSIM/RMSE contra la línea base):
+
+| Variante | borde | Laplaciano | bloqueo | SSIM / RMSE | subtítulo borde / lap | subtítulo SSIM / RMSE | fps 2× / 3× |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| línea base (nearest/bilineal) | 2,171 | 3,021 | 1,352 | 1 / 0 | 16,39 / 13,48 | 1 / 0 | 27,03 / 17,31 |
+| Catmull-Rom 4×4 | 2,308 | 2,072 | 1,220 | 0,99993 / 0,80 | 19,06 / 16,24 | 0,99350 / 5,91 | 13,14 / 7,49 |
+| **Catmull-Rom + clamp anti-ring** | 2,272 | 2,047 | 1,224 | 0,99992 / 0,82 | 18,67 / 16,05 | 0,99441 / 5,48 | 12,42 / 6,99 |
+| Lanczos2 4×4 | 2,274 | 2,046 | 1,225 | 0,99992 / 0,83 | 18,65 / 15,72 | 0,99450 / 5,44 | 11,43 / 7,06 |
+| bilinear + realce nearest (k=0,5) | 2,246 | 3,248 | 1,242 | 0,99996 / 0,62 | 18,43 / 27,69 | 0,98605 / 8,57 | 19,13 / 12,80 |
+| bilinear + realce medio (k=0,5) | 2,303 | 2,846 | 1,233 | 0,99994 / 0,73 | 19,13 / 22,05 | 0,99065 / 7,02 | 12,24 / — |
+| bilinear + realce nearest (k=0,3) | 2,167 | 2,550 | 1,220 | 0,99996 / 0,59 | 17,49 / 21,06 | 0,99487 / 5,14 | 11,86 / — |
+| Catmull-Rom + `tap32` | igual píxel a píxel a Catmull | | | | | | — / 5,51 (sin mejora) |
+
+Elegido **Catmull-Rom 4×4 + clamp anti-ringing**: energía de bordes en el frame FMV
+2,171→2,272 (+4,6% a 3×; 3,051→3,202, +4,9% a 2×), subtítulos 16,39→18,67 (+14%) y
+Laplaciano 13,48→16,05 (+16%), SSIM 0,99992 / RMSE 0,82, bloqueo MPEG 1,352→1,224
+(−9,5%). Lanczos2 empata en nitidez (2,274; 18,65/15,72) con el mismo coste de 16 taps:
+se elige Catmull-Rom por su Laplaciano de subtítulos ligeramente mayor y por usar el
+mismo polinomio que `blit.wgsl`. Las variantes bilineal+realce son más baratas (1,4× vs
+2,2× el tiempo; 5 taps) pero a 5× de zoom muestran bordes duros/en escalera en el texto
+(artefacto visible) y un Laplaciano de subtítulos más del doble que la línea base
+(27,69 vs 13,48): se descartan. El camino rápido `tap32` para los 16 taps da imagen
+idéntica sin mejora de fps en D3D12/UHD 620: se descarta. Sin clamp el borde sube algo
+(2,308) con el resto igual, pero el clamp elimina el sobrepulso junto a bordes de alto
+contraste.
+
+**Paleta (CLUT) y coste**: las texturas PSMT4/PSMT8 (subtítulos, HUD, paneles de diálogo,
+textos de etapa) se expanden por CLUT en cada tap con `convert()` (colores y alfa
+idénticos: el texto se mantiene blanco/negro sin cambios de paleta; SSIM 0,9944/RMSE 5,48
+en el recorte de subtítulos). `PS2_GPU_BENCH` al frame 9999 a 3× (diálogo, dominado por
+paletas): `everything` 209,5 → 255,3 ms (+45,8 ms, +22 %; `raster` 180,4→251,2 ms),
+comparable en valor absoluto al FMV CT32 3× (53,3 → 95,4 ms, +42,1 ms, +79 %): la
+búsqueda de CLUT añade ~10 % al coste por tap; el grueso es el número de taps (16 por
+píxel 2D).
+
+**Verificación A/B** (`work/upscale2d/matrix/{off,on}`, 108 corridas PASS; resumen
+`work/upscale2d/matrix-summary.json`):
+
+- **Off byte-idéntico**: las 18 capturas 4:3 off (6 escenas × 1×/2×/3×) coinciden con la
+  línea base del build previo (hashes de la tabla de arriba), y las referencias previas
+  4:3/16:9/`--hud-wide` de gameplay coinciden (`play-43-s1` = `feedback-batch/after/ch1-43`
+  = `horplus/play-43` `1487d11087ad`; `play-169-s1` = `hudfix/after/ch1-169-gpu`
+  `5abd6d6bcc08`; `play-wide-s1` = `hudfix/after/ch1-wide-gpu` `1487d11087ad`); FMV 4×/6×
+  off = `fix4-movie-s4/s6` (`fec587a356e8`, `40bf3de7a03b`).
+- **1× on = off**: 18/18 escenas/modos idénticos byte a byte; CPU `PS2_GS=cpu` a 3×
+  on = off (`967F29E024BE`, 512×447).
+- **On vs off a 2×/3×** (4:3 s3; edge es energía de bordes):
+
+| Escena (4:3, 3×) | SSIM | RMSE | edge off→on | bloqueo off→on |
+|---|---:|---:|---:|---:|
+| FMV 4:3 | 0,99992 | 0,82 | 2,171→2,272 (+4,6 %) | 1,352→1,224 |
+| Diálogo 2 retratos | 0,99947 | 1,27 | 4,150→4,382 (+5,6 %) | 0,984→0,984 |
+| Gameplay 3D+HUD | 0,99927 | 0,98 | 4,269→4,260 | 1,007→1,007 |
+| HUD de gameplay (6905) | 0,99970 | 0,72 | 5,493→5,459 | 1,001→1,000 |
+| Menú principal | 0,99975 | 1,03 | 2,971→2,681 | 1,005→1,002 |
+| Selección de etapa | 0,99917 | 1,30 | 6,372→6,182 | 0,962→0,962 |
+
+  FMV 16:9 seguro y `--hud-wide` a 3×: edge 1,977→2,091 (+5,8 %) y 2,171→2,272; bloqueo
+  2,054→2,027 y 1,352→1,224. En recortes: HUD de ch1 (600×140 a 3×) edge 11,89→12,25
+  (+3,1 %); diálogo ROI edge 2,86→2,97 (+3,9 %); subtítulos edge 16,39→18,67 (+14 %) y
+  Laplaciano 13,48→16,05. En las escenas dominadas por texturas *nearest* (fondo/logo del
+  menú, miniaturas de etapa, vídeo FMV sin subtítulos) el filtro sustituye los escalones
+  3×3 por interpolación suave: la energía de gradiente por píxel baja levemente y el
+  bloqueo no aumenta, con bordes de texto/UI más limpios a zoom (el texto bilineal de
+  subtítulos/diálogo/HUD sí sube); el frame FMV completo (con subtítulos) sube en todos
+  los encuadres y escalas ≥ 2×. Por eso el escenario de la spec delta se ajustó a la
+  medida: la nitidez sube en las texturas bilineales y el bloqueo baja en las nearest
+  (sin halos ni grietas).
+- **Sin grietas nuevas en el FMV** (`--seams`): `diag_zero` = 0 en 43/`--hud-wide` a
+  1×/2×/3×/4×/6× y en 16:9 seguro (excluidas las bandas negras), on y off; en on a 3×
+  hay 1 píxel exactamente 0 y a 6× 45, todos rodeados de píxeles oscuros (contenido del
+  vídeo/clamp), ninguno sobre fondo brillante. Los píxeles 0 de la grieta histórica
+  (85 a 3×, 382 a 6× antes de `fix-fmv-stretched-lines`) siguen en 0.
+- **Encuadre y capas**: el squeeze 4:3, la cobertura 2D, `hud_pillarbox` y
+  `reads_framebuffer` no cambian; las capturas on conservan la geometría (los diffs son
+  solo de muestreo de texturas). Ghost del HUD 16:9 (`scripts/hud-ghost-metrics.py`, s3):
+  off 0,0742 / on 0,0992 (<0,20 = sin fantasma). Escena de transparencia (tutorial 4556,
+  3×): glow/ala ≤3 LSB, sin damero, pases 0x3F00/0x3E00 = bilineal de la línea base.
+- **fps A/B emparejados** (misma sesión, headless con `--frames-dir`; `run-fps.ps1`;
+  `work/upscale2d/fps/`; la máquina es compartida, los valores absolutos varían entre
+  sesiones, las parejas off→on son la referencia):
+
+| Escena | Escala | off → on fps | GPU bench `everything` ms (off → on) |
+|---|---:|---:|---:|
+| FMV 4:3 | 1× | 25,86 → 26,72 | — (no-op) |
+| FMV 4:3 | 2× | 15,81 → 13,16 | 25,1 → 42,2 |
+| FMV 4:3 | 3× | 11,14 → 7,73 | 53,3 → 95,4 |
+| FMV 4:3 | 4× | 7,91 → 5,37 | — |
+| FMV 4:3 | 6× | 4,18 → 2,62 | — |
+| Gameplay ch1 13080 | 2× | 9,31 → 9,19 | 100,6 → 107,5 |
+| Gameplay ch1 13080 | 3× | 6,35 → 5,90 | 200,8 → 215,4 |
+| Diálogo 2 retratos | 2× | 6,63 → 5,51 | — |
+| Diálogo 2 retratos | 3× | 3,83 → 2,95 | 209,5 → 255,3 |
+| Menú principal | 3× | 9,39 → 8,00 | — |
+
+  El coste se concentra en el FMV a pantalla completa (16 taps sobre ~2M px a 3×; ~−17 a
+  −37 % fps en esta iGPU Intel UHD 620, +68–79 % de tiempo de chip); gameplay con HUD
+  queda en +7 % de chip y −1 a −7 % fps tras excluir los buffers de glow. Recomendación:
+  dejar apagado por defecto; en iGPU usar 1×/2× o aceptar la bajada en FMV; 3× en GPU
+  dedicada a 1080p; 4×–6× funcionan (sin grietas) pero son pesados (2,6 fps a 6× en
+  FMV en esta iGPU).
+
+Regresión con los changes 2D activos (`fix-hud-duplicated-safe-area`,
+`fix-dialogue-textbox-seams`, `fix-transparency-checker-pattern`): con off todas las
+capturas son byte-idénticas a la línea base; con on no cambian la geometría ni la
+clasificación de squeeze/cobertura/guards (solo se añade el booleano de muestreo al
+`gpu::draw`), el HUD 16:9 no duplica (ghost 0,099), el diálogo conserva sus líneas/paneles
+del juego y el glow de transparencia queda fuera del upscale.
+
 ## Pendiente
 
 - Reportar al upstream los parches 1–4 (son genéricos: ventana sin `PT_LOAD`,

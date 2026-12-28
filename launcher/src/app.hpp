@@ -33,6 +33,7 @@ struct Config {
     bool fullscreen = false;
     bool widescreen = false;
     std::string hud = "safe";  // 2D layer with widescreen: safe (centred 4:3) or wide (full width)
+    bool upscale2d = false;    // opt-in runtime upscale of FMV and HUD 2D sampling (PS2_UPSCALE2D=1)
     bool ntsc = false;      // false: PAL (50 Hz), true: NTSC (60 Hz)
     Bindings bindings = default_bindings();
 };

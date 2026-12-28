@@ -27,7 +27,7 @@
 <text class="c" x="427.0" y="252.0">Idiomas y región</text>
 <text class="s" x="427.0" y="266.0">funciona · 3</text>
 </g>
-<g class="cell"><rect x="596.0" y="58" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Launcher — working · 3✓ 0▲ 0○ · Launcher de escritorio: working (commits 58834ce, ce4c937, c8e70aa); Progreso de preparación: working (commit beb2abb); CLI para CI: working (commit fa17b56)</title>
+<g class="cell"><rect x="596.0" y="58" width="174.0" height="179.0" fill="#2f9e5b" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Launcher — working · 3✓ 0▲ 0○ · Launcher de escritorio: working (commits 58834ce, ce4c937, c8e70aa; launcher/tests/config_test.cpp, i18n_test.cpp); Progreso de preparación: working (commit beb2abb); CLI para CI: working (commit fa17b56)</title>
 <text class="c" x="601.0" y="73">Launcher</text>
 <text class="s" x="601.0" y="87">funciona · 3</text>
 </g>
@@ -35,7 +35,7 @@
 <text class="c" x="775.0" y="73">Persistencia</text>
 <text class="s" x="775.0" y="87">parcial · 3</text>
 </g>
-<g class="cell"><rect x="596.0" y="237.0" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Vídeo y presentación — pending · 2✓ 0▲ 1○ · GS/VIF1/VU1 y presentación: working (commit 5385d82); Escala y pantalla completa: working (commits ce4c937, c8e70aa; docs/analysis/07-runtime-nativo.md §Widescreen Hor+ y capa 2D 4:3; work/horplus-metrics.json); Backends portables (render): pending (docs/roadmap.md fase 6)</title>
+<g class="cell"><rect x="596.0" y="237.0" width="174.0" height="179.0" fill="#30363d" stroke="#0d1117" stroke-width="1.5" rx="2"/><title>Vídeo y presentación — pending · 2✓ 0▲ 1○ · GS/VIF1/VU1 y presentación: working (commit 5385d82); Escala y pantalla completa: working (commits ce4c937, c8e70aa; docs/analysis/07-runtime-nativo.md §Widescreen Hor+ y capa 2D 4:3 y §Upscale opt-in de FMV y HUD 2D; work/horplus-metrics.json; work/upscale2d/); Backends portables (render): pending (docs/roadmap.md fase 6)</title>
 <text class="c" x="601.0" y="252.0">Vídeo y presentación</text>
 <text class="s" x="601.0" y="266.0">pendiente · 3</text>
 </g>

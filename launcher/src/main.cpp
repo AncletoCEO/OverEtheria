@@ -588,6 +588,9 @@ int main(int argc, char **argv) {
                 }
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::FilterHint));
                 ImGui::Spacing();
+                if (ImGui::Checkbox(i18n::tr(i18n::Key::UpscaleFmvHud), &config.upscale2d)) dirty = true;
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::UpscaleFmvHudHint));
+                ImGui::Spacing();
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Fullscreen), &config.fullscreen)) dirty = true;
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Widescreen), &config.widescreen)) dirty = true;
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::WidescreenHint));
