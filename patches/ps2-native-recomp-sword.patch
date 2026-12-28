@@ -546,10 +546,44 @@ index 340aba7..d9568b5 100644
      if (!file) return false;
  #if defined(_WIN32)
 diff --git a/runtime/src/gs/gif.cpp b/runtime/src/gs/gif.cpp
-index d7b8189..a76c986 100644
+index d7b8189..294f63f 100644
 --- a/runtime/src/gs/gif.cpp
 +++ b/runtime/src/gs/gif.cpp
-@@ -257,6 +257,7 @@ void render_reset() {
+@@ -175,6 +175,7 @@ struct Held {
+     std::uint64_t left = 0;
+     bool eop = false;
+     std::vector<std::uint8_t> data;
++    std::size_t head = 0;
+ } g_held;
+ 
+ bool hold_here() { return !gs::queue::vu_active() || gs::queue::role() == gs::queue::Role::Vu; }
+@@ -222,15 +223,22 @@ std::uint32_t packet_length(const std::uint8_t *data, std::uint32_t qwc) {
+ void release(bool only_one) {
+     Held &h = g_held;
+     std::size_t done = 0;
+-    const std::uint32_t total = static_cast<std::uint32_t>(h.data.size() / 16);
++    const std::uint32_t total = static_cast<std::uint32_t>((h.data.size() - h.head) / 16);
+     while (done < total && (!h.masked || h.mid_packet)) {
+-        const std::uint8_t *at = h.data.data() + done * 16;
++        const std::uint8_t *at = h.data.data() + h.head + done * 16;
+         const std::uint32_t n = packet_length(at, static_cast<std::uint32_t>(total - done));
+         out(3, at, n);
+         done += n;
+         if (only_one && !h.mid_packet) break;
+     }
+-    h.data.erase(h.data.begin(), h.data.begin() + static_cast<std::ptrdiff_t>(done * 16));
++    h.head += done * 16;
++    if (h.head >= h.data.size()) {
++        h.data.clear();
++        h.head = 0;
++    } else if (h.head >= (256u << 10) && h.head * 2 >= h.data.size()) {
++        h.data.erase(h.data.begin(), h.data.begin() + static_cast<std::ptrdiff_t>(h.head));
++        h.head = 0;
++    }
+ }
+ 
+ }
+@@ -257,6 +265,7 @@ void render_reset() {
  }
  
  void render(int path, const std::uint8_t *data, std::uint32_t qwc) {
@@ -557,6 +591,15 @@ index d7b8189..a76c986 100644
      GsSink sink{path};
      walk(g_paths[path], data, qwc, sink);
  }
+@@ -283,7 +292,7 @@ void transfer(int path, const std::uint8_t *data, std::uint32_t qwc) {
+         data += static_cast<std::size_t>(done) * 16;
+         qwc -= done;
+     }
+-    h.data.insert(h.data.end(), data, data + static_cast<std::size_t>(qwc) * 16);
++    if (qwc) h.data.insert(h.data.end(), data, data + static_cast<std::size_t>(qwc) * 16);
+ }
+ 
+ void scan_signals(int path, const std::uint8_t *data, std::uint32_t qwc) { scan(g_scan[path], data, qwc); }
 diff --git a/runtime/src/gs/gpu/blit.wgsl b/runtime/src/gs/gpu/blit.wgsl
 index ae5f346..82e67cc 100644
 --- a/runtime/src/gs/gpu/blit.wgsl
@@ -572,7 +615,7 @@ index ae5f346..82e67cc 100644
      if ((blit.options & 4u) != 0u) {
          c = sharp_scene(in.uv);
 diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
-index c99d52d..743e05a 100644
+index c99d52d..a252b28 100644
 --- a/runtime/src/gs/gpu/gpu.cpp
 +++ b/runtime/src/gs/gpu/gpu.cpp
 @@ -29,6 +29,7 @@ extern const char kBlitShader[];
@@ -583,15 +626,19 @@ index c99d52d..743e05a 100644
  }
  
  namespace ps2::gs::gpu {
-@@ -74,6 +75,7 @@ struct Overlay {
+@@ -74,6 +75,11 @@ struct Overlay {
  std::uint32_t g_field = 0, g_last_width = 0, g_last_height = 0;
  bool g_have_previous = false;
  std::uint32_t g_scale = 1, g_copy_words = 1u << 20, g_field_words = 1u << 19;
++}  // namespace
++
 +bool g_upscale2d = false;  // PS2_UPSCALE2D=1 and PS2_SCALE > 1: 2D layer (FMV/HUD/dialogues/menus) sampled with the high-quality filter
++
++namespace {
  
  std::uint32_t field_base(std::uint32_t field) { return g_copy_words + (field & 1u) * g_field_words; }
  
-@@ -141,8 +143,8 @@ std::vector<BenchInfo> g_bench_info;
+@@ -141,8 +147,8 @@ std::vector<BenchInfo> g_bench_info;
  std::uint64_t g_vblanks = 0;
  
  // PS2_BATCH_LOG=1: once per frame, why the drawing batches ended (docs/speed.md, "The arena dip")
@@ -602,7 +649,7 @@ index c99d52d..743e05a 100644
  Why g_why = kWhyFlush;
  std::uint32_t g_why_runs[kWhys] = {}, g_why_prims[kWhys] = {};
  const bool g_batch_log = std::getenv("PS2_BATCH_LOG") != nullptr;
-@@ -232,6 +234,7 @@ struct Batch {
+@@ -232,6 +238,7 @@ struct Batch {
      int minx = 1 << 30, miny = 1 << 30, maxx = -1, maxy = -1;
      std::uint32_t fbp = 0, fbw = 0, fpsm = 0, zbp = 0, zpsm = 0;
      bool zte = false, zwrite = false;
@@ -610,7 +657,7 @@ index c99d52d..743e05a 100644
      std::uint32_t texflushes = 0;
      int rx0 = 0, ry0 = 0, rx1 = -2, ry1 = -2;
      Range fb_range, z_range;
-@@ -244,6 +247,7 @@ struct SetupCache {
+@@ -244,6 +251,7 @@ struct SetupCache {
      std::uint32_t flags = 0;
      std::uint64_t key = 0;
      Range tex;
@@ -618,7 +665,7 @@ index c99d52d..743e05a 100644
  } g_setup_cache;
  
  struct PreOp {
-@@ -676,6 +680,7 @@ void flush_batch() {
+@@ -676,6 +684,7 @@ void flush_batch() {
      Batch &b = g_batch;
      if (b.prims.empty()) {
          b.key = ~0ull;
@@ -626,7 +673,7 @@ index c99d52d..743e05a 100644
          return;
      }
      const std::uint32_t prims = static_cast<std::uint32_t>(b.prims.size() / kPrimWords);
-@@ -775,6 +780,7 @@ void flush_batch() {
+@@ -775,6 +784,7 @@ void flush_batch() {
      b.setup_serial = 0;
      g_batch_reads.clear();
      b.key = ~0ull;
@@ -634,7 +681,7 @@ index c99d52d..743e05a 100644
      b.minx = b.miny = 1 << 30;
      b.maxx = b.maxy = -1;
  }
-@@ -1178,6 +1184,25 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1178,6 +1188,25 @@ void submit(WGPUTextureView present_view = nullptr) {
  #else
      wgpuDevicePoll(g_device, false, nullptr);
  #endif
@@ -660,7 +707,7 @@ index c99d52d..743e05a 100644
      g_commands.clear();
      g_command_info.clear();
      ++g_serial;
-@@ -1486,7 +1511,16 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
+@@ -1486,7 +1515,16 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
      out[4] = mask;
  }
  
@@ -678,7 +725,7 @@ index c99d52d..743e05a 100644
      const Context &c = st.ctx[(attr >> 9) & 1u];
      std::uint32_t flags = 0;
      if (attr & 0x8u) flags |= 1u;
-@@ -1534,6 +1568,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
+@@ -1534,6 +1572,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
      w[22] = g_clut_slot;
      w[23] = z_max(zpsm);
      w[24] = 0xFFFFFFFFu;
@@ -693,7 +740,7 @@ index c99d52d..743e05a 100644
      fmt_words(w[14], w[12], w[13], w + 25);
      fmt_words(w[3], w[1], w[2], w + 30);
      fmt_words(w[6], w[5], w[2], w + 35);
-@@ -1608,6 +1650,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
+@@ -1608,6 +1654,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
      return false;
  }
  
@@ -743,7 +790,7 @@ index c99d52d..743e05a 100644
  void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *color) {
      const Vertex &c = color ? *color : v;
      rec[12 + n] = c.r | (static_cast<std::uint32_t>(c.g) << 8) | (static_cast<std::uint32_t>(c.b) << 16) | (static_cast<std::uint32_t>(c.a) << 24);
-@@ -1724,6 +1809,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+@@ -1724,6 +1813,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
      dd.requiredLimits = &limits;
      const WGPUFeatureName timestamp_feature = WGPUFeatureName_TimestampQuery;
      g_timestamps = wgpuAdapterHasFeature(adapter, WGPUFeatureName_TimestampQuery);
@@ -751,7 +798,7 @@ index c99d52d..743e05a 100644
      if (g_timestamps) {
          dd.requiredFeatureCount = 1;
          dd.requiredFeatures = &timestamp_feature;
-@@ -1769,7 +1855,9 @@ bool init(Mode m) {
+@@ -1769,7 +1859,9 @@ bool init(Mode m) {
          for (char &c : backend) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
          if (backend == "vulkan") order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"}), forced = true;
          else if (backend == "dx12" || backend == "d3d12") order.push_back({WGPUInstanceBackend_DX12, "Direct3D 12"}), forced = true;
@@ -762,7 +809,7 @@ index c99d52d..743e05a 100644
      }
      if (order.empty()) {
  #ifdef _WIN32
-@@ -1777,6 +1865,9 @@ bool init(Mode m) {
+@@ -1777,6 +1869,9 @@ bool init(Mode m) {
          order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"});
  #else
          order.push_back({WGPUInstanceBackend_Primary, "the best API"});
@@ -772,7 +819,7 @@ index c99d52d..743e05a 100644
  #endif
      }
  #endif
-@@ -1827,7 +1918,15 @@ bool init(Mode m) {
+@@ -1827,7 +1922,15 @@ bool init(Mode m) {
              g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
          }
      }
@@ -789,7 +836,7 @@ index c99d52d..743e05a 100644
      g_copy_words = (1u << 20) * g_scale * g_scale;
      if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
      g_tiles_per_row = (2048 * static_cast<int>(g_scale) + g_tile - 1) / g_tile;
-@@ -1932,20 +2031,22 @@ bool init(Mode m) {
+@@ -1932,20 +2035,22 @@ bool init(Mode m) {
      return true;
  }
  
@@ -815,7 +862,7 @@ index c99d52d..743e05a 100644
          cache.key = static_cast<std::uint64_t>(w[1]) | (static_cast<std::uint64_t>(w[2]) << 14) | (static_cast<std::uint64_t>(w[3]) << 20) |
                      (static_cast<std::uint64_t>(w[5]) << 26) | (static_cast<std::uint64_t>(w[6]) << 40);
          if (cache.flags & 2u) {
-@@ -2062,6 +2163,16 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2062,6 +2167,16 @@ void draw(const State &st, const Vertex *v, int count) {
          g_why = kWhyKey;
          emit_all();
      }
@@ -832,7 +879,7 @@ index c99d52d..743e05a 100644
      const Range &tex = cache.tex;
      if (flags & 2u) {
          if (!b.prims.empty()) {
-@@ -2086,7 +2197,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2086,7 +2201,7 @@ void draw(const State &st, const Vertex *v, int count) {
                      const bool small = rect[2] - rect[0] < 64 && rect[3] - rect[1] < 64;
                      const bool cached = b.texflushes == g_texflushes && small && shares_frame(setup, b);
                      const bool same = shares_frame(setup, b);
@@ -841,7 +888,7 @@ index c99d52d..743e05a 100644
                      if (frame || (b.zwrite && !z_untouched && used.overlaps(b.z_range.lo, b.z_range.hi))) {
                          if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) {
                              int hit = -1;
-@@ -2116,6 +2227,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2116,6 +2231,7 @@ void draw(const State &st, const Vertex *v, int count) {
          b.zpsm = setup[6];
          b.zte = false;
          b.zwrite = false;
@@ -849,7 +896,7 @@ index c99d52d..743e05a 100644
          b.rx1 = -2;
      }
      b.zte = b.zte || zte;
-@@ -2368,6 +2480,10 @@ void stats() {
+@@ -2368,6 +2484,10 @@ void stats() {
      std::fprintf(stderr, "[gpu] %llu submits, dispatches:", static_cast<unsigned long long>(g_submits));
      for (int i = 0; i < kPipelines; ++i) std::fprintf(stderr, " %s %llu", kEntryPoints[i], static_cast<unsigned long long>(g_dispatches[i]));
      std::fprintf(stderr, "\n");
@@ -860,7 +907,18 @@ index c99d52d..743e05a 100644
  }
  
  void configure_surface() {
-@@ -2646,7 +2762,8 @@ bool present(const DisplaySource &src) {
+@@ -2462,6 +2582,10 @@ bool attach_surface(const SurfaceTarget &target) {
+         else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
+     }
+     if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
++#ifdef _WIN32
++    // Measured on Windows D3D12/Mailbox (work/perf/exp6-lat3-clean): 3 frames in flight cuts p50/p95 by 16-21% and hitches by 53-83%.
++    else g_frame_latency = 3u;
++#endif
+     {
+         std::string offers;
+         for (std::size_t i = 0; i < caps.presentModeCount; ++i) offers += std::string(i ? ", " : "") + present_mode_name(caps.presentModes[i]);
+@@ -2646,7 +2770,8 @@ bool present(const DisplaySource &src) {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -870,7 +928,7 @@ index c99d52d..743e05a 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
      ++g_field;
      g_have_previous = true;
-@@ -2826,7 +2943,8 @@ bool present_again() {
+@@ -2826,7 +2951,8 @@ bool present_again() {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -880,7 +938,7 @@ index c99d52d..743e05a 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 20, tail, sizeof tail);
      WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g_surface, &st);
-@@ -2876,6 +2994,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
+@@ -2876,6 +3002,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
              std::memcpy(rgba.data(), mapped, bytes);
              width = newest->width;
              height = newest->height;
@@ -895,7 +953,7 @@ index c99d52d..743e05a 100644
          }
          for (Copy &c : g_copies)
              if (c.ready && c.order <= newest->order) {
-@@ -2930,6 +3056,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
+@@ -2930,6 +3064,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
      height = src.height * g_scale;
      rgba.resize(static_cast<std::size_t>(width) * height);
      read_back(g_scratch, rgba.size() * 4, rgba.data());
@@ -911,12 +969,15 @@ index c99d52d..743e05a 100644
  }
  
 diff --git a/runtime/src/gs/gpu/gpu.hpp b/runtime/src/gs/gpu/gpu.hpp
-index a7a62ad..50aa805 100644
+index a7a62ad..1d46c8e 100644
 --- a/runtime/src/gs/gpu/gpu.hpp
 +++ b/runtime/src/gs/gpu/gpu.hpp
-@@ -27,7 +27,7 @@ struct SurfaceTarget {
+@@ -26,8 +26,10 @@ struct SurfaceTarget {
+ 
  extern Mode g_current_mode;  // set by init(); read through mode() on every shape, so it is not a call
  inline Mode mode() { return g_current_mode; }
++extern bool g_upscale2d;  // set by init() when PS2_UPSCALE2D=1 and PS2_SCALE>1; avoids per-primitive RT checks when off
++inline bool upscale2d_active() { return g_upscale2d; }
  bool init(Mode m);
 -void draw(const State &s, const Vertex *v, int count);
 +void draw(const State &s, const Vertex *v, int count, bool upscale2d);
@@ -924,7 +985,7 @@ index a7a62ad..50aa805 100644
  void image_data(const std::uint8_t *data, std::size_t bytes);
  void local_copy(const State &s);
 diff --git a/runtime/src/gs/gpu/gs.wgsl b/runtime/src/gs/gpu/gs.wgsl
-index ce35d44..1cbab61 100644
+index ce35d44..8137c6f 100644
 --- a/runtime/src/gs/gpu/gs.wgsl
 +++ b/runtime/src/gs/gpu/gs.wgsl
 @@ -481,6 +481,7 @@ const F_FBA: u32 = 4096u;
@@ -935,7 +996,7 @@ index ce35d44..1cbab61 100644
  
  fn load_setup(at: u32) -> Setup {
      var s: Setup;
-@@ -646,9 +647,68 @@ fn tap32(s: Setup, page: u32, n: u32, k: u32) -> u32 {
+@@ -646,9 +647,86 @@ fn tap32(s: Setup, page: u32, n: u32, k: u32) -> u32 {
      return convert(s, raw & s.tf.mask);
  }
  
@@ -948,16 +1009,14 @@ index ce35d44..1cbab61 100644
 +    return vec4<f32>(-0.5 * f3 + f2 - 0.5 * f, 1.5 * f3 - 2.5 * f2 + 1.0, -1.5 * f3 + 2.0 * f2 + 0.5 * f, 0.5 * f3 - 0.5 * f2);
 +}
 +
-+fn fetch_rgba(s: Setup, xi: i32, yi: i32) -> vec4<f32> {
-+    let c = fetch(s, xi, yi, 0u);
++fn unpack_rgba(c: u32) -> vec4<f32> {
 +    return vec4<f32>(f32(c & 0xFFu), f32((c >> 8u) & 0xFFu), f32((c >> 16u) & 0xFFu), f32(c >> 24u));
 +}
 +
 +// High-quality 2D layer sampling (PS2_UPSCALE2D, Setup.flags bit 17): a 4x4 Catmull-Rom cubic over the texel centres,
 +// clamped to the minimum and maximum of the four nearest texels (the anti-ringing clamp: no overshoot halos around high
-+// contrast edges, no amplified MPEG blocking). Each tap goes through fetch() so wrap/clamp modes, palette expansion
-+// (convert() looks up the CLUT, PSMT4/PSMT8) and TEXA/alphas are the same as nearest/bilinear. Interpolated in the
-+// texel-centre space of the bilinear path (u - 0.5), so the texture alignment matches it.
++// contrast edges, no amplified MPEG blocking). Clamps/wraps the four X and Y coordinates once (4+4 instead of 16+16) and
++// uses direct fast paths for decoded textures and 32-bit colour textures, keeping exact bit-for-bit sampling parity.
 +fn sample_upscale(s: Setup, uin: f32, vin: f32) -> u32 {
 +    let u = uin - 0.5;
 +    let v = vin - 0.5;
@@ -965,22 +1024,42 @@ index ce35d44..1cbab61 100644
 +    let y0 = i32(floor(v));
 +    let wx = catmull_rom(u - f32(x0));
 +    let wy = catmull_rom(v - f32(y0));
-+    let t00 = fetch_rgba(s, x0 - 1, y0 - 1);
-+    let t01 = fetch_rgba(s, x0, y0 - 1);
-+    let t02 = fetch_rgba(s, x0 + 1, y0 - 1);
-+    let t03 = fetch_rgba(s, x0 + 2, y0 - 1);
-+    let t10 = fetch_rgba(s, x0 - 1, y0);
-+    let t11 = fetch_rgba(s, x0, y0);
-+    let t12 = fetch_rgba(s, x0 + 1, y0);
-+    let t13 = fetch_rgba(s, x0 + 2, y0);
-+    let t20 = fetch_rgba(s, x0 - 1, y0 + 1);
-+    let t21 = fetch_rgba(s, x0, y0 + 1);
-+    let t22 = fetch_rgba(s, x0 + 1, y0 + 1);
-+    let t23 = fetch_rgba(s, x0 + 2, y0 + 1);
-+    let t30 = fetch_rgba(s, x0 - 1, y0 + 2);
-+    let t31 = fetch_rgba(s, x0, y0 + 2);
-+    let t32 = fetch_rgba(s, x0 + 1, y0 + 2);
-+    let t33 = fetch_rgba(s, x0 + 2, y0 + 2);
++    let xs = vec4<u32>(texel_x(s, x0 - 1), texel_x(s, x0), texel_x(s, x0 + 1), texel_x(s, x0 + 2));
++    let ys = vec4<u32>(texel_y(s, y0 - 1), texel_y(s, y0), texel_y(s, y0 + 1), texel_y(s, y0 + 2));
++    var t00: vec4<f32>; var t01: vec4<f32>; var t02: vec4<f32>; var t03: vec4<f32>;
++    var t10: vec4<f32>; var t11: vec4<f32>; var t12: vec4<f32>; var t13: vec4<f32>;
++    var t20: vec4<f32>; var t21: vec4<f32>; var t22: vec4<f32>; var t23: vec4<f32>;
++    var t30: vec4<f32>; var t31: vec4<f32>; var t32: vec4<f32>; var t33: vec4<f32>;
++    if (s.dec != 0xFFFFFFFFu) {
++        let r0 = s.dec + (ys.x << s.tw);
++        let r1 = s.dec + (ys.y << s.tw);
++        let r2 = s.dec + (ys.z << s.tw);
++        let r3 = s.dec + (ys.w << s.tw);
++        t00 = unpack_rgba(decoded[r0 + xs.x]); t01 = unpack_rgba(decoded[r0 + xs.y]); t02 = unpack_rgba(decoded[r0 + xs.z]); t03 = unpack_rgba(decoded[r0 + xs.w]);
++        t10 = unpack_rgba(decoded[r1 + xs.x]); t11 = unpack_rgba(decoded[r1 + xs.y]); t12 = unpack_rgba(decoded[r1 + xs.z]); t13 = unpack_rgba(decoded[r1 + xs.w]);
++        t20 = unpack_rgba(decoded[r2 + xs.x]); t21 = unpack_rgba(decoded[r2 + xs.y]); t22 = unpack_rgba(decoded[r2 + xs.z]); t23 = unpack_rgba(decoded[r2 + xs.w]);
++        t30 = unpack_rgba(decoded[r3 + xs.x]); t31 = unpack_rgba(decoded[r3 + xs.y]); t32 = unpack_rgba(decoded[r3 + xs.z]); t33 = unpack_rgba(decoded[r3 + xs.w]);
++    } else if (s.tpsm <= 1u) {
++        let px0 = (xs.x >> 6u) * 8192u + s.tf.base;
++        let px1 = (xs.y >> 6u) * 8192u + s.tf.base;
++        let px2 = (xs.z >> 6u) * 8192u + s.tf.base;
++        let px3 = (xs.w >> 6u) * 8192u + s.tf.base;
++        let py0 = (ys.x >> 5u) * s.tf.per_row * 8192u;
++        let py1 = (ys.y >> 5u) * s.tf.per_row * 8192u;
++        let py2 = (ys.z >> 5u) * s.tf.per_row * 8192u;
++        let py3 = (ys.w >> 5u) * s.tf.per_row * 8192u;
++        let nx0 = spread_x(xs.x); let nx1 = spread_x(xs.y); let nx2 = spread_x(xs.z); let nx3 = spread_x(xs.w);
++        let ny0 = spread_y(ys.x); let ny1 = spread_y(ys.y); let ny2 = spread_y(ys.z); let ny3 = spread_y(ys.w);
++        t00 = unpack_rgba(tap32(s, px0 + py0, nx0 | ny0, 0u)); t01 = unpack_rgba(tap32(s, px1 + py0, nx1 | ny0, 0u)); t02 = unpack_rgba(tap32(s, px2 + py0, nx2 | ny0, 0u)); t03 = unpack_rgba(tap32(s, px3 + py0, nx3 | ny0, 0u));
++        t10 = unpack_rgba(tap32(s, px0 + py1, nx0 | ny1, 0u)); t11 = unpack_rgba(tap32(s, px1 + py1, nx1 | ny1, 0u)); t12 = unpack_rgba(tap32(s, px2 + py1, nx2 | ny1, 0u)); t13 = unpack_rgba(tap32(s, px3 + py1, nx3 | ny1, 0u));
++        t20 = unpack_rgba(tap32(s, px0 + py2, nx0 | ny2, 0u)); t21 = unpack_rgba(tap32(s, px1 + py2, nx1 | ny2, 0u)); t22 = unpack_rgba(tap32(s, px2 + py2, nx2 | ny2, 0u)); t23 = unpack_rgba(tap32(s, px3 + py2, nx3 | ny2, 0u));
++        t30 = unpack_rgba(tap32(s, px0 + py3, nx0 | ny3, 0u)); t31 = unpack_rgba(tap32(s, px1 + py3, nx1 | ny3, 0u)); t32 = unpack_rgba(tap32(s, px2 + py3, nx2 | ny3, 0u)); t33 = unpack_rgba(tap32(s, px3 + py3, nx3 | ny3, 0u));
++    } else {
++        t00 = unpack_rgba(fetch_at(s, xs.x, ys.x, 0u)); t01 = unpack_rgba(fetch_at(s, xs.y, ys.x, 0u)); t02 = unpack_rgba(fetch_at(s, xs.z, ys.x, 0u)); t03 = unpack_rgba(fetch_at(s, xs.w, ys.x, 0u));
++        t10 = unpack_rgba(fetch_at(s, xs.x, ys.y, 0u)); t11 = unpack_rgba(fetch_at(s, xs.y, ys.y, 0u)); t12 = unpack_rgba(fetch_at(s, xs.z, ys.y, 0u)); t13 = unpack_rgba(fetch_at(s, xs.w, ys.y, 0u));
++        t20 = unpack_rgba(fetch_at(s, xs.x, ys.z, 0u)); t21 = unpack_rgba(fetch_at(s, xs.y, ys.z, 0u)); t22 = unpack_rgba(fetch_at(s, xs.z, ys.z, 0u)); t23 = unpack_rgba(fetch_at(s, xs.w, ys.z, 0u));
++        t30 = unpack_rgba(fetch_at(s, xs.x, ys.w, 0u)); t31 = unpack_rgba(fetch_at(s, xs.y, ys.w, 0u)); t32 = unpack_rgba(fetch_at(s, xs.z, ys.w, 0u)); t33 = unpack_rgba(fetch_at(s, xs.w, ys.w, 0u));
++    }
 +    let row0 = t00 * wx.x + t01 * wx.y + t02 * wx.z + t03 * wx.w;
 +    let row1 = t10 * wx.x + t11 * wx.y + t12 * wx.z + t13 * wx.w;
 +    let row2 = t20 * wx.x + t21 * wx.y + t22 * wx.z + t23 * wx.w;
@@ -1006,7 +1085,7 @@ index ce35d44..1cbab61 100644
      }
      let u = uin - 0.5;
      let v = vin - 0.5;
-@@ -668,9 +728,9 @@ fn sample(s: Setup, uin: f32, vin: f32, k: u32) -> u32 {
+@@ -668,9 +746,9 @@ fn sample(s: Setup, uin: f32, vin: f32, k: u32) -> u32 {
          let nxb = spread_x(xb);
          let nya = spread_y(ya);
          let nyb = spread_y(yb);
@@ -1018,7 +1097,7 @@ index ce35d44..1cbab61 100644
  }
  
  fn blend4(c00: u32, c10: u32, c01: u32, c11: u32, fx: f32, fy: f32) -> u32 {
-@@ -815,7 +875,7 @@ fn plot(s: Setup, x: i32, y: i32, k: u32, at: Attr) {
+@@ -815,7 +893,7 @@ fn plot(s: Setup, x: i32, y: i32, k: u32, at: Attr) {
              u = at.s / q * f32(1u << s.tw);
              v = at.t / q * f32(1u << s.th);
          }
@@ -1027,7 +1106,7 @@ index ce35d44..1cbab61 100644
          let tr = i32(t & 0xFFu);
          let tg = i32((t >> 8u) & 0xFFu);
          let tb = i32((t >> 16u) & 0xFFu);
-@@ -1008,8 +1068,18 @@ fn z_at(p: u32, d: f32) -> u32 {
+@@ -1008,8 +1086,18 @@ fn z_at(p: u32, d: f32) -> u32 {
      return z0 - u32(min(-step, f32(z0)));
  }
  
@@ -1048,7 +1127,7 @@ index ce35d44..1cbab61 100644
  
  fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
 diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
-index fca1849..49e2580 100644
+index fca1849..472ffee 100644
 --- a/runtime/src/gs/gs.cpp
 +++ b/runtime/src/gs/gs.cpp
 @@ -16,6 +16,7 @@
@@ -1268,16 +1347,22 @@ index fca1849..49e2580 100644
  static void kick(bool draw) {
      State &s = g_state;
      const std::uint32_t prim = static_cast<std::uint32_t>(s.prim) & 7u;
-@@ -710,9 +885,35 @@ static void kick(bool draw) {
+@@ -710,9 +885,41 @@ static void kick(bool draw) {
      if (s.count < needed) return;
      if (draw) {
          if (!trace::g_any || trace::draw(s, needed)) {
 -            if (cpu_raster()) raster::draw(s, s.queue, needed);
 +            Vertex q[3];
 +            const Vertex *v = s.queue;
-+            note_frame_target(s);
-+            const bool layer_2d = is_2d_layer(s.queue, needed);
-+            if (ps2::hud_safe_area()) {
++#ifdef PS2_GPU
++            const bool want_upscale = gpu_on() && gpu::upscale2d_active();
++            if (want_upscale) note_frame_target(s);
++#else
++            const bool want_upscale = false;
++#endif
++            const bool safe_area = ps2::hud_safe_area();
++            const bool layer_2d = (safe_area || want_upscale) ? is_2d_layer(s.queue, needed) : false;
++            if (safe_area) {
 +                if (layer_2d) {
 +                    // Full-screen 2D passes over a 3D scene (darkness/fade/glow layers) belong to the whole picture:
 +                    // squeezing them would leave bare bands at the sides. A pure 2D frame (menu, FMV) does squeeze
@@ -1301,12 +1386,12 @@ index fca1849..49e2580 100644
 +            // display frame buffer or to off-screen render targets sampled in the same frame (the glow/blur
 +            // buffers and their self-feedback passes). The squeeze, the 2D coverage and the pillarbox above are
 +            // untouched by this decision.
-+            const bool upscale2d = layer_2d && textured(s) && !reads_framebuffer(s) && !samples_frame_target(s);
++            const bool upscale2d = want_upscale && layer_2d && textured(s) && !reads_framebuffer(s) && !samples_frame_target(s);
 +            if (gpu_on()) gpu::draw(s, v, needed, upscale2d);
  #endif
          }
          ++g_primitives;
-@@ -1231,6 +1432,14 @@ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32
+@@ -1231,6 +1438,14 @@ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32
          if (std::strcmp(std::getenv("PS2_GS_COMPARE"), "show") == 0) rgba.swap(g_gpu_frame);
      }
  #endif
@@ -1441,15 +1526,16 @@ index 0000000..809db75
 +
 +}
 diff --git a/runtime/src/system.cpp b/runtime/src/system.cpp
-index 9f717dc..d3c9c2e 100644
+index 9f717dc..8516a9d 100644
 --- a/runtime/src/system.cpp
 +++ b/runtime/src/system.cpp
-@@ -60,6 +60,16 @@ bool frame_capture_requested(std::uint64_t frame) {
+@@ -60,6 +60,17 @@ bool frame_capture_requested(std::uint64_t frame) {
      return std::binary_search(g_options.frame_capture_frames.begin(), g_options.frame_capture_frames.end(), frame);
  }
  
 +static void debug_wide(const char *what, bool value) {
-+    if (!std::getenv("PS2_TRACE_WS")) return;
++    static const bool trace = std::getenv("PS2_TRACE_WS") != nullptr;
++    if (!trace) return;
 +    static int calls[2] = {0, 0};
 +    const int slot = what[1] == 'u' ? 0 : 1;
 +    if (calls[slot]++ < 5) std::fprintf(stderr, "[ws] %s %d\n", what, value ? 1 : 0);
