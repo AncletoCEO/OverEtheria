@@ -56,6 +56,13 @@
       "title": "Release v1.0.0: upscale opt-in de FMV y HUD 2D en ejecución",
       "metric": "Catmull-Rom 4×4 + clamp anti-ringing y CLUT expandida; FMV 3× borde +4,6 %, subtítulos +14 %, bloqueo 1,352→1,224, SSIM 0,99992/RMSE 0,82; 108 corridas PASS, apagado/1×/CPU byte-idénticos; coste medido (FMV 2×/3× 27,0→12,4 / 17,3→7,0 fps en UHD 620)",
       "repro": "https://github.com/AncletoCEO/OverEtheria/releases/latest"
+    },
+    {
+      "date": "2026-12-28",
+      "commit": "90534e7",
+      "title": "Release v1.0.1: optimización de rendimiento del recomp y 24/24 overlays AOT",
+      "metric": "1×: chapter1 27,54→55,80 fps (2,03×), chapter2 35,35→63,67 fps, play 30,70→57,28 fps, modes 108,28→116,84 fps; 3× UPSCALE2D=1: movie 11,28→19,88 fps (1,76×), chapter1 7,75→12,34 fps; ram_spin_watch genérico −14 a −53 % CPU (unit_0089 12,7→1,7 % ch1, 25,0→1,1 % modes); 24/24 overlays MWo AOT (PS2_EE_LIVE=0, ee-live=0, vu-live=0); 8/8 CI, 33/33 Python, SHA-256 byte-exacto",
+      "repro": "docs/analysis/11-rendimiento.md"
     }
   ]
 }
