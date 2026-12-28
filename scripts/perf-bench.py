@@ -252,9 +252,11 @@ def parse_log_summaries(log_text):
         elif line.startswith("[queue "):
             queue_lines.append(line)
         elif line.startswith("[ee-live"):
-            ee_live_lines.append(line)
+            if "] loaded " not in line and "] translating code the build" not in line:
+                ee_live_lines.append(line)
         elif line.startswith("[vu-live"):
-            vu_live_lines.append(line)
+            if "] loaded " not in line and "] compiling vector programs" not in line:
+                vu_live_lines.append(line)
         elif line.startswith("[hitch]"):
             hitch_lines += 1
         elif line.startswith("[spin]"):

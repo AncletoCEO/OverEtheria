@@ -673,6 +673,36 @@ index ed357db..22e4b4e 100644
                  c.base = base;
                  mu->function(c, entry, depth);
                  return;
+diff --git a/runtime/src/dmac.cpp b/runtime/src/dmac.cpp
+index 5622bcb..fcbefd9 100644
+--- a/runtime/src/dmac.cpp
++++ b/runtime/src/dmac.cpp
+@@ -136,10 +136,24 @@ void finish(int ch) {
+ 
+ void spr_to_ram(Channel &c, std::uint32_t qwc) {
+     const bool wrap = mfifo_vif1();
++    if (!wrap && !g_watch_on && static_cast<std::uint64_t>(c.madr) + static_cast<std::uint64_t>(qwc) * 16u <= kRamSize) {
++        std::uint32_t dst = c.madr & (kRamSize - 16);
++        std::uint32_t src = c.sadr & (kScratchpadSize - 1);
++        std::uint32_t left = qwc * 16u;
++        while (left) {
++            const std::uint32_t chunk = std::min(left, kScratchpadSize - src);
++            std::memcpy(g_ram + dst, g_spr + src, chunk);
++            dst += chunk;
++            src = (src + chunk) & (kScratchpadSize - 1);
++            left -= chunk;
++        }
++        c.sadr = src;
++        return;
++    }
+     for (std::uint32_t i = 0; i < qwc; ++i) {
+         const std::uint32_t at = wrap ? ring(c.madr + i * 16) : c.madr + i * 16;
+         std::memcpy(target(at), g_spr + ((c.sadr + i * 16) & (kScratchpadSize - 1)), 16);
+-        watch_span(at, 16, "dma:spr_to_ram");
++        if (g_watch_on) watch_span(at, 16, "dma:spr_to_ram");
+     }
+     c.sadr = (c.sadr + qwc * 16) & (kScratchpadSize - 1);
+ }
 diff --git a/runtime/src/gs/gif.cpp b/runtime/src/gs/gif.cpp
 index d7b8189..294f63f 100644
 --- a/runtime/src/gs/gif.cpp
@@ -743,7 +773,7 @@ index ae5f346..82e67cc 100644
      if ((blit.options & 4u) != 0u) {
          c = sharp_scene(in.uv);
 diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
-index c99d52d..a252b28 100644
+index c99d52d..0c07fd4 100644
 --- a/runtime/src/gs/gpu/gpu.cpp
 +++ b/runtime/src/gs/gpu/gpu.cpp
 @@ -29,6 +29,7 @@ extern const char kBlitShader[];
@@ -754,7 +784,7 @@ index c99d52d..a252b28 100644
  }
  
  namespace ps2::gs::gpu {
-@@ -74,6 +75,11 @@ struct Overlay {
+@@ -74,10 +75,16 @@ struct Overlay {
  std::uint32_t g_field = 0, g_last_width = 0, g_last_height = 0;
  bool g_have_previous = false;
  std::uint32_t g_scale = 1, g_copy_words = 1u << 20, g_field_words = 1u << 19;
@@ -766,7 +796,12 @@ index c99d52d..a252b28 100644
  
  std::uint32_t field_base(std::uint32_t field) { return g_copy_words + (field & 1u) * g_field_words; }
  
-@@ -141,8 +147,8 @@ std::vector<BenchInfo> g_bench_info;
+ bool g_timestamps = false;
++double g_timestamp_period = 1.0;  // nanoseconds per GPU timestamp tick (wgpuQueueGetTimestampPeriod)
+ WGPUQuerySet g_queries = nullptr;
+ WGPUBuffer g_query_resolve = nullptr, g_query_read = nullptr;
+ bool g_query_pending = false, g_query_ready = false;
+@@ -141,8 +148,8 @@ std::vector<BenchInfo> g_bench_info;
  std::uint64_t g_vblanks = 0;
  
  // PS2_BATCH_LOG=1: once per frame, why the drawing batches ended (docs/speed.md, "The arena dip")
@@ -777,7 +812,7 @@ index c99d52d..a252b28 100644
  Why g_why = kWhyFlush;
  std::uint32_t g_why_runs[kWhys] = {}, g_why_prims[kWhys] = {};
  const bool g_batch_log = std::getenv("PS2_BATCH_LOG") != nullptr;
-@@ -232,6 +238,7 @@ struct Batch {
+@@ -232,6 +239,7 @@ struct Batch {
      int minx = 1 << 30, miny = 1 << 30, maxx = -1, maxy = -1;
      std::uint32_t fbp = 0, fbw = 0, fpsm = 0, zbp = 0, zpsm = 0;
      bool zte = false, zwrite = false;
@@ -785,7 +820,7 @@ index c99d52d..a252b28 100644
      std::uint32_t texflushes = 0;
      int rx0 = 0, ry0 = 0, rx1 = -2, ry1 = -2;
      Range fb_range, z_range;
-@@ -244,6 +251,7 @@ struct SetupCache {
+@@ -244,6 +252,7 @@ struct SetupCache {
      std::uint32_t flags = 0;
      std::uint64_t key = 0;
      Range tex;
@@ -793,7 +828,7 @@ index c99d52d..a252b28 100644
  } g_setup_cache;
  
  struct PreOp {
-@@ -676,6 +684,7 @@ void flush_batch() {
+@@ -676,6 +685,7 @@ void flush_batch() {
      Batch &b = g_batch;
      if (b.prims.empty()) {
          b.key = ~0ull;
@@ -801,7 +836,7 @@ index c99d52d..a252b28 100644
          return;
      }
      const std::uint32_t prims = static_cast<std::uint32_t>(b.prims.size() / kPrimWords);
-@@ -775,6 +784,7 @@ void flush_batch() {
+@@ -775,6 +785,7 @@ void flush_batch() {
      b.setup_serial = 0;
      g_batch_reads.clear();
      b.key = ~0ull;
@@ -809,7 +844,29 @@ index c99d52d..a252b28 100644
      b.minx = b.miny = 1 << 30;
      b.maxx = b.maxy = -1;
  }
-@@ -1178,6 +1188,25 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1035,8 +1046,10 @@ void profile_submit() {
+         std::size_t info = 0;
+         for (std::uint32_t i = 0; t && i < n; ++i) {
+             while (info < g_command_info.size() && g_command_info[info].index < i) ++info;
++            const std::uint64_t ticks = t[i * 2 + 1] > t[i * 2] ? t[i * 2 + 1] - t[i * 2] : 0;
++            const std::uint64_t ns = static_cast<std::uint64_t>(static_cast<double>(ticks) * g_timestamp_period + 0.5);
+             std::fprintf(g_profile_out, "%llu %u %s %llu %u %u", static_cast<unsigned long long>(frame_count()), i, kEntryPoints[g_commands[i].pipeline],
+-                         static_cast<unsigned long long>(t[i * 2 + 1] > t[i * 2] ? t[i * 2 + 1] - t[i * 2] : 0), g_commands[i].x, g_commands[i].y);
++                         static_cast<unsigned long long>(ns), g_commands[i].x, g_commands[i].y);
+             if (info < g_command_info.size() && g_command_info[info].index == i)
+                 for (std::uint32_t v : g_command_info[info].values) std::fprintf(g_profile_out, " %u", v);
+             std::fprintf(g_profile_out, "\n");
+@@ -1087,7 +1100,8 @@ void submit(WGPUTextureView present_view = nullptr) {
+             std::uint64_t t[2];
+             std::memcpy(t, mapped, sizeof t);
+             if (t[1] > t[0]) {
+-                g_measured_ns += t[1] - t[0];
++                const std::uint64_t ns = static_cast<std::uint64_t>(static_cast<double>(t[1] - t[0]) * g_timestamp_period + 0.5);
++                g_measured_ns += ns;
+                 ++g_measured;
+             }
+         }
+@@ -1178,6 +1192,25 @@ void submit(WGPUTextureView present_view = nullptr) {
  #else
      wgpuDevicePoll(g_device, false, nullptr);
  #endif
@@ -835,7 +892,7 @@ index c99d52d..a252b28 100644
      g_commands.clear();
      g_command_info.clear();
      ++g_serial;
-@@ -1486,7 +1515,16 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
+@@ -1486,7 +1519,16 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
      out[4] = mask;
  }
  
@@ -853,7 +910,7 @@ index c99d52d..a252b28 100644
      const Context &c = st.ctx[(attr >> 9) & 1u];
      std::uint32_t flags = 0;
      if (attr & 0x8u) flags |= 1u;
-@@ -1534,6 +1572,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
+@@ -1534,6 +1576,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
      w[22] = g_clut_slot;
      w[23] = z_max(zpsm);
      w[24] = 0xFFFFFFFFu;
@@ -868,7 +925,7 @@ index c99d52d..a252b28 100644
      fmt_words(w[14], w[12], w[13], w + 25);
      fmt_words(w[3], w[1], w[2], w + 30);
      fmt_words(w[6], w[5], w[2], w + 35);
-@@ -1608,6 +1654,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
+@@ -1608,6 +1658,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
      return false;
  }
  
@@ -918,7 +975,7 @@ index c99d52d..a252b28 100644
  void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *color) {
      const Vertex &c = color ? *color : v;
      rec[12 + n] = c.r | (static_cast<std::uint32_t>(c.g) << 8) | (static_cast<std::uint32_t>(c.b) << 16) | (static_cast<std::uint32_t>(c.a) << 24);
-@@ -1724,6 +1813,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+@@ -1724,6 +1817,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
      dd.requiredLimits = &limits;
      const WGPUFeatureName timestamp_feature = WGPUFeatureName_TimestampQuery;
      g_timestamps = wgpuAdapterHasFeature(adapter, WGPUFeatureName_TimestampQuery);
@@ -926,7 +983,7 @@ index c99d52d..a252b28 100644
      if (g_timestamps) {
          dd.requiredFeatureCount = 1;
          dd.requiredFeatures = &timestamp_feature;
-@@ -1769,7 +1859,9 @@ bool init(Mode m) {
+@@ -1769,7 +1863,9 @@ bool init(Mode m) {
          for (char &c : backend) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
          if (backend == "vulkan") order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"}), forced = true;
          else if (backend == "dx12" || backend == "d3d12") order.push_back({WGPUInstanceBackend_DX12, "Direct3D 12"}), forced = true;
@@ -937,7 +994,7 @@ index c99d52d..a252b28 100644
      }
      if (order.empty()) {
  #ifdef _WIN32
-@@ -1777,6 +1869,9 @@ bool init(Mode m) {
+@@ -1777,6 +1873,9 @@ bool init(Mode m) {
          order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"});
  #else
          order.push_back({WGPUInstanceBackend_Primary, "the best API"});
@@ -947,7 +1004,20 @@ index c99d52d..a252b28 100644
  #endif
      }
  #endif
-@@ -1827,7 +1922,15 @@ bool init(Mode m) {
+@@ -1809,6 +1908,12 @@ bool init(Mode m) {
+     else if (order.size() > 1) std::fprintf(stderr, "[gpu] graphics API: %s (%s could not be used, see above)\n", chosen->name, order[0].name);
+     if (g_dx12_compiler) std::fprintf(stderr, "[gpu] Direct3D 12 shader compiler: %s (PS2_DX12_COMPILER=fxc|dxc picks)\n", g_dx12_compiler);
+     g_queue = wgpuDeviceGetQueue(g_device);
++#ifndef __EMSCRIPTEN__
++    if (g_timestamps) {
++        const float period = wgpuQueueGetTimestampPeriod(g_queue);
++        if (period > 0.0f && std::isfinite(period)) g_timestamp_period = static_cast<double>(period);
++    }
++#endif
+ 
+     if (const std::string spec = os::env("PS2_GPU_PROFILE"); !spec.empty()) {
+         char path[512] = {};
+@@ -1827,7 +1932,15 @@ bool init(Mode m) {
              g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
          }
      }
@@ -964,7 +1034,7 @@ index c99d52d..a252b28 100644
      g_copy_words = (1u << 20) * g_scale * g_scale;
      if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
      g_tiles_per_row = (2048 * static_cast<int>(g_scale) + g_tile - 1) / g_tile;
-@@ -1932,20 +2035,22 @@ bool init(Mode m) {
+@@ -1932,20 +2045,22 @@ bool init(Mode m) {
      return true;
  }
  
@@ -990,7 +1060,7 @@ index c99d52d..a252b28 100644
          cache.key = static_cast<std::uint64_t>(w[1]) | (static_cast<std::uint64_t>(w[2]) << 14) | (static_cast<std::uint64_t>(w[3]) << 20) |
                      (static_cast<std::uint64_t>(w[5]) << 26) | (static_cast<std::uint64_t>(w[6]) << 40);
          if (cache.flags & 2u) {
-@@ -2062,6 +2167,16 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2062,6 +2177,16 @@ void draw(const State &st, const Vertex *v, int count) {
          g_why = kWhyKey;
          emit_all();
      }
@@ -1007,7 +1077,7 @@ index c99d52d..a252b28 100644
      const Range &tex = cache.tex;
      if (flags & 2u) {
          if (!b.prims.empty()) {
-@@ -2086,7 +2201,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2086,7 +2211,7 @@ void draw(const State &st, const Vertex *v, int count) {
                      const bool small = rect[2] - rect[0] < 64 && rect[3] - rect[1] < 64;
                      const bool cached = b.texflushes == g_texflushes && small && shares_frame(setup, b);
                      const bool same = shares_frame(setup, b);
@@ -1016,7 +1086,7 @@ index c99d52d..a252b28 100644
                      if (frame || (b.zwrite && !z_untouched && used.overlaps(b.z_range.lo, b.z_range.hi))) {
                          if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) {
                              int hit = -1;
-@@ -2116,6 +2231,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2116,6 +2241,7 @@ void draw(const State &st, const Vertex *v, int count) {
          b.zpsm = setup[6];
          b.zte = false;
          b.zwrite = false;
@@ -1024,7 +1094,7 @@ index c99d52d..a252b28 100644
          b.rx1 = -2;
      }
      b.zte = b.zte || zte;
-@@ -2368,6 +2484,10 @@ void stats() {
+@@ -2368,6 +2494,10 @@ void stats() {
      std::fprintf(stderr, "[gpu] %llu submits, dispatches:", static_cast<unsigned long long>(g_submits));
      for (int i = 0; i < kPipelines; ++i) std::fprintf(stderr, " %s %llu", kEntryPoints[i], static_cast<unsigned long long>(g_dispatches[i]));
      std::fprintf(stderr, "\n");
@@ -1035,7 +1105,7 @@ index c99d52d..a252b28 100644
  }
  
  void configure_surface() {
-@@ -2462,6 +2582,10 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2462,6 +2592,10 @@ bool attach_surface(const SurfaceTarget &target) {
          else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
      }
      if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
@@ -1046,7 +1116,7 @@ index c99d52d..a252b28 100644
      {
          std::string offers;
          for (std::size_t i = 0; i < caps.presentModeCount; ++i) offers += std::string(i ? ", " : "") + present_mode_name(caps.presentModes[i]);
-@@ -2646,7 +2770,8 @@ bool present(const DisplaySource &src) {
+@@ -2646,7 +2780,8 @@ bool present(const DisplaySource &src) {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -1056,7 +1126,7 @@ index c99d52d..a252b28 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
      ++g_field;
      g_have_previous = true;
-@@ -2826,7 +2951,8 @@ bool present_again() {
+@@ -2826,7 +2961,8 @@ bool present_again() {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -1066,7 +1136,7 @@ index c99d52d..a252b28 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 20, tail, sizeof tail);
      WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g_surface, &st);
-@@ -2876,6 +3002,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
+@@ -2876,6 +3012,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
              std::memcpy(rgba.data(), mapped, bytes);
              width = newest->width;
              height = newest->height;
@@ -1081,7 +1151,7 @@ index c99d52d..a252b28 100644
          }
          for (Copy &c : g_copies)
              if (c.ready && c.order <= newest->order) {
-@@ -2930,6 +3064,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
+@@ -2930,6 +3074,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
      height = src.height * g_scale;
      rgba.resize(static_cast<std::size_t>(width) * height);
      read_back(g_scratch, rgba.size() * 4, rgba.data());

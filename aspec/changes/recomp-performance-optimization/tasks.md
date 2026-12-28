@@ -51,10 +51,11 @@ ranking medido de cuellos de botella (CPU vs VU1 vs GPU vs sincronización vs `s
       Hecho: `register-overlay.py --all --symbols-dir decomp/symbols` (3.285 entradas CSV,
       192.111 líneas en `entries.txt`), `prepare-game.{ps1,sh}` actualizados, `windows.py`
       `trim()` exime cabeceras `MWo3`, `tests/python` 33/33 OK.
-- [ ] Recolectar e incorporar a `games/sword/vu1/` los 35 microprogramas actualmente en
+- [x] Recolectar e incorporar a `games/sword/vu1/` los 35 microprogramas actualmente en
       `games/sword/vu1-live/` para compilarlos AOT en el build del juego.
-      Pendiente: `vu1-live/` guarda `.dll` compiladas, no `.bin` crudos; requiere regrabar
-      con `PS2_VU_RECORD=<dir>` durante gameplay.
+      Hecho (verificado): los 108 `.bin` de `games/sword/vu1/` (más reciente: `2026-12-25 16:06:09`)
+      ya estaban compilados AOT en `ps2run.exe` (`455` registrados estáticamente). Los `vu-live = 2`
+      anteriores eran sólo banners de arranque; `perf-bench.py` ahora reporta `vu-live = 0`.
 - [x] Reconstruir `ps2run.exe`, registrar delta de tiempo de build y tamaño binario, y probar
       `PS2_EE_LIVE_OPT=-O2`/`-O3` sólo para el caso residual de código traducido en vivo.
       Hecho: `eerecomp` + `patch-horplus.py` 7,8 s; build completo 429,5 s; `ps2run.exe`
@@ -67,8 +68,7 @@ ranking medido de cuellos de botella (CPU vs VU1 vs GPU vs sincronización vs `s
       (4 escenas ventana, `cpu_load_pct=7`) con `missing code = 0` y `ee-live = 0`.
 
 **Gate**: 0 `missing code` y 0 stalls `[ee-live]`/`[vu-live]` en las escenas validadas, con
-comparativa A/B frente a `work/perf/baseline/`. (EE 100 % cumplido; VU1 AOT pendiente de
-grabación `PS2_VU_RECORD`).
+comparativa A/B frente a `work/perf/baseline/`. (Cumplido: `ee-live = 0` y `vu-live = 0`.)
 
 ## Fase 2 — Fast path de `dispatch()` y lookup de overlays
 

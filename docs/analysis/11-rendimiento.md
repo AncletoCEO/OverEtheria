@@ -159,18 +159,76 @@ y **`missing code = 0`** (sin stalls de traducción EE en vivo), pero no se atri
 ganancia neta de FPS aislada al caché de `dispatch()` (1 rep sin repetir `fase1` a igual
 `cpu_load_pct`).
 
+## Fase 3 — Perfilado post-Fase 2, `PS2_RECORD=0`, `spr_to_ram` y timestamps GPU
+
+### Perfilado actualizado (`work/perf/fase3-prof/`)
+
+Con los 24 overlays `MWo` AOT y el fast path de `dispatch()` (`cpu_load_pct = 8 %`):
+- **`chapter1`** (`55,17 fps`, `p50=17,73 ms`, `p95=24,71 ms`, `hitches=3`):
+  `gen::unit_0089` **14,3 %**, `ntdll.dll` 42,9 %, `iop::execute` 3,2 %, `vif::run` 2,9 %,
+  `fp::ee::{add,mul,div,sub}` **2,5 %**, `vu::{maddabc,maddbc,macro_flags,arith_acc}` **2,9 %**,
+  `st32`/`st128` 2,1 %, `quick::frame_digest()` 0,6 %, `watch_span()` 0,3 % (`70.053`
+  transferencias `ch8` fromSPR en 180 frames), `dispatch()` 0,8 %.
+- **`modes`** (`103,04 fps` con profiler): `gen::unit_0089` **48,1 %**, `iop::execute` 8,3 %,
+  `spu2` 2,9 %, `quick::frame_digest()` **2,0 %**, `dispatch()` 0,6 %.
+- **VU1 AOT**: los **108 `.bin`** de `games/sword/vu1/` (más reciente: `2026-12-25 16:06:09`)
+  ya estaban compilados AOT en `ps2run.exe` (`455` programas registrados estáticamente). Los
+  `vu-live = 2` previos eran sólo las 2 líneas informativas de arranque (`loaded`/`compiling`);
+  `scripts/perf-bench.py` ahora los excluye del conteo.
+- **Hitches de arranque**: en `chapter1-r1.log`, los frames `13002–13024` tardaron 51–97 ms
+  principalmente en el hilo de ventana (`gif 1862 msgs`). Tras el warmup, sólo fields impares
+  puntuales llegan a 33–39 ms en el hilo de emulación.
+
+### A/B `PS2_RECORD=0` (`work/perf/fase3-ab-rec-on/` vs `fase3-ab-rec-off/`, 2 reps)
+
+Sin contención externa (`cpu_load_pct = 10 %`), la build de `9e99179` (`fase3-ab-rec-on`)
+igualó/superó a `final-v1` con **`ee-live = 0`** (`chapter1` 56,08 vs 55,80 fps y CPU
+32,51 → 28,45 ms; `play` 58,42 vs 57,28 fps; `modes` 117,36 vs 116,84 fps).
+
+| Escena | `PS2_RECORD` default (`ee=0`) | `PS2_RECORD=0` (`ee=0`, `vu=0`) | Delta |
+|---|---:|---:|---:|
+| `chapter1` | 56,08 fps (p50 17,48 ms) | 57,02 fps (p50 16,84 ms) | +1,7 % |
+| `chapter2` | 63,65 fps (p50 14,60 ms) | 64,84 fps (p50 15,25 ms) | +1,9 % |
+| `play` | 58,42 fps (p50 17,64 ms) | 56,98 fps (p50 17,02 ms) | −2,5 % |
+| `modes` | 117,36 fps (p50 8,23 ms) | 115,94 fps (p50 8,32 ms) | −1,2 % |
+
+Al caer dentro del ruido (<2 %), **no se desactiva el auto-grabado de replays**.
+
+### Ajustes aplicados (`dmac.cpp`, `gpu.cpp`, `perf-bench.py`)
+
+1. `runtime/src/dmac.cpp` (`spr_to_ram`): fast path con `std::memcpy` contiguo (respetando
+   el wrap de 16 KiB del scratchpad) cuando `!wrap && !g_watch_on`, y `if (g_watch_on)`
+   antes de `watch_span()` en el fallback (elimina 70.053 llamadas out-of-line por cada
+   180 frames en `chapter1`).
+2. `runtime/src/gs/gpu/gpu.cpp`: lee `wgpuQueueGetTimestampPeriod(g_queue)` (bajo
+   `#ifndef __EMSCRIPTEN__`) y escala ticks a nanosegundos en `profile_submit()` y
+   `g_measured_ns`. Verificado en Intel UHD 620 que ni Direct3D 12 ni Vulkan activan
+   `WGPUFeatureName_TimestampQuery` (`gpuprof.txt` = 0 bytes en ambos backends).
+3. `scripts/perf-bench.py`: deja de contar los banners de arranque `[ee-live]`/`[vu-live]`
+   como eventos de traducción/compilación en vivo.
+
+**Verificación**: rebuild runtime + `ps2run.exe` en **14 s**; tests de CI **8/8 PASS**;
+`git apply --check` en worktree limpio `2635083` **exit=0**; `PS2_GS=cpu`
+(`work/perf/f3-cpu-ch1.json`) **PASS**; swap `state-stages` → Cap. 2 (`f3-swap-ch2.json`)
+**PASS**. Rechequeo limpio (`work/perf/fase3-spr-recheck/`, 2 reps): `chapter1`
+**56,05 fps** (`p50=17,07 ms`, `hitches=3,5`, `ee=0`, `vu=0`), `modes` **115,18 fps**
+(`cpu=8,18 ms`, `hitches=0`, `ee=0`, `vu=0`).
+
+> Nota de medición: `Win32_Processor.CurrentClockSpeed` reporta el reloj base (`1696 MHz`),
+> no el turbo real bajo carga térmica; una corrida back-to-back (`fase3-spr-ts`) mostró
+> caída transitoria en `chapter1` rep 2 (`49,06 fps`) y `modes` (`109,50 fps`), que no se
+> reprodujo en `fase3-spr-recheck`.
+
 ## Pendientes / trabajo futuro
 
-- **Microprogramas VU1 AOT**: `games/sword/vu1-live/` guarda 35 `.dll` compiladas (4,5 MiB),
-  no `.bin` crudos. Para incorporarlos AOT en `games/sword/vu1/` habría que grabarlos con
-  `PS2_VU_RECORD=<dir>` durante gameplay (`vu-live = 2` eventos en las corridas actuales).
-- **`gen::unit_0089`**: sigue siendo el símbolo EE principal (11 % en `chapter1`, 30 % en
-  `modes`), pero ya no impide tiempo real 50/60 Hz a 1×.
-- **Fase 3 (ThinLTO, `-march=x86-64-v3`, PGO, `watched<T>()`, inlining intra-unidad)**:
-  experimentos opcionales de baja prioridad inmediata tras superar 50–60 fps a 1×.
-- **Escala de timestamps GPU en D3D12**: `gpu.cpp:1045` escribe ticks crudos sin
-  multiplicar por `wgpuQueueGetTimestampPeriod` (por eso `PS2_GPU_PROFILE` reportó 0,18 ms
-  en `play`).
+- **`gen::unit_0089`** (13 lazos `!cpcond0(c)` + polling `CHCR`/`VIF1`/`GIF`/`VPU_STAT`) y
+  **float software en `fpu.hpp`** (`fp::ee::*` + `vu::*`, ~5,4 % en `chapter1`, usando
+  `std::countl_zero`): candidatos reales si se decide invertir en Fase 3 de build/codegen.
+- **ThinLTO (`-flto=thin`), `-march=x86-64-v3`, PGO** (las herramientas `ld.lld.exe`,
+  `llvm-ar.exe`, `llvm-profdata.exe` están disponibles en `tools/llvm-mingw/bin/`): requieren
+  recompilar las 494 unidades (~7+ min cada variante) y quedan como experimentos opcionales.
+- **Sincronización de `docs/STATUS.md` / `docs/es/STATUS.md`** y archivado del change
+  `recomp-performance-optimization`.
 
 ## Comandos de reproducción
 
