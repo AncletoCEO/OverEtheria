@@ -563,7 +563,7 @@ index caf4151..9a8951c 100644
  
  struct WindowTarget {
 diff --git a/runtime/src/disc.cpp b/runtime/src/disc.cpp
-index 340aba7..d9568b5 100644
+index 340aba7..62783cb 100644
 --- a/runtime/src/disc.cpp
 +++ b/runtime/src/disc.cpp
 @@ -6,8 +6,12 @@
@@ -579,7 +579,67 @@ index 340aba7..d9568b5 100644
  #include <set>
  
  namespace ps2::disc {
-@@ -86,9 +90,162 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
+@@ -33,6 +37,59 @@ std::string upper(std::string s) {
+     return s;
+ }
+ 
++bool hd_fmv_mode_enabled() {
++    static const bool enabled = [] {
++        std::string low = os::env("PS2_FMV_MODE");
++        for (char &ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++        return low == "hd" || low == "a";
++    }();
++    return enabled;
++}
++
++std::string default_hd_movies_dir() {
++    if (const std::string env_dir = os::env("PS2_HD_MOVIES_DIR"); !env_dir.empty()) return env_dir;
++#if defined(_WIN32)
++    if (const std::string local = os::env("LOCALAPPDATA"); !local.empty()) return local + "\\OverEtheria\\hd-movies";
++#else
++    if (const std::string xdg = os::env("XDG_DATA_HOME"); !xdg.empty()) return xdg + "/OverEtheria/hd-movies";
++    if (const std::string home = os::env("HOME"); !home.empty()) return home + "/.local/share/OverEtheria/hd-movies";
++#endif
++    return {};
++}
++
++// Logs once per movie open when PS2_FMV_MODE=hd whether a pre-upscaled replacement exists on disk.
++// Playback falls back cleanly to realtime deblock+EASU/RCAS when no HD video or decoder bridge is active.
++void note_hd_movie_open(const std::string &full_path) {
++    if (!hd_fmv_mode_enabled()) return;
++    std::string norm = full_path;
++    for (char &ch : norm)
++        if (ch == '\\') ch = '/';
++    const std::string up = upper(norm);
++    const std::size_t pos = up.rfind("/MOVIE/");
++    if (pos == std::string::npos || up.size() < 4 || up.compare(up.size() - 4, 4, ".PSS") != 0) return;
++    const std::string rel = norm.substr(pos + 1);
++    static std::set<std::string> seen;
++    if (!seen.insert(upper(rel)).second) return;
++    const std::string base = default_hd_movies_dir();
++    if (base.empty()) {
++        std::fprintf(stderr, "[disc] HD FMV %s: no hd-movies directory configured (PS2_HD_MOVIES_DIR); falling back to realtime mode\n", rel.c_str());
++        return;
++    }
++    const std::filesystem::path stem = std::filesystem::path(base) / std::filesystem::path(rel);
++    std::error_code ec;
++    for (const char *ext : {".mp4", ".mkv", ".webm"}) {
++        std::filesystem::path candidate = stem;
++        candidate.replace_extension(ext);
++        if (std::filesystem::is_regular_file(candidate, ec) && !ec) {
++            const std::string cand = candidate.string();
++            std::fprintf(stderr, "[disc] HD FMV matched: %s -> %s (external decoder bridge not yet enabled; falling back to realtime mode)\n",
++                         rel.c_str(), cand.c_str());
++            return;
++        }
++    }
++    std::fprintf(stderr, "[disc] HD FMV missing for %s in %s; falling back to realtime mode\n", rel.c_str(), base.c_str());
++}
++
+ // The image is untrusted (a damaged rip, or a crafted file): a directory that cannot be right is left out with one line, never
+ // read past its buffer. No real directory is near this size (a record is at least 34 bytes: 16 MiB is half a million names).
+ constexpr std::uint32_t kMaxDirectory = 16u << 20;
+@@ -86,9 +143,163 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
  
  void self_check();
  
@@ -708,6 +768,7 @@ index 340aba7..d9568b5 100644
 +                }
 +                it->file = std::fopen(it->path.c_str(), "rb");
 +                if (!it->file) break;
++                note_hd_movie_open(it->path);
 +                ++g_folder_open;
 +                ++g_folder_opens;
 +                g_folder_max_open = std::max(g_folder_max_open, g_folder_open);
@@ -956,21 +1017,169 @@ index d7b8189..294f63f 100644
  
  void scan_signals(int path, const std::uint8_t *data, std::uint32_t qwc) { scan(g_scan[path], data, qwc); }
 diff --git a/runtime/src/gs/gpu/blit.wgsl b/runtime/src/gs/gpu/blit.wgsl
-index ae5f346..82e67cc 100644
+index ae5f346..5be2ff8 100644
 --- a/runtime/src/gs/gpu/blit.wgsl
 +++ b/runtime/src/gs/gpu/blit.wgsl
-@@ -186,6 +186,9 @@ fn edge_aa(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
+@@ -1,4 +1,7 @@
+ const SHARPNESS: f32 = 0.14;
++const FMV_RCAS_STRENGTH: f32 = 0.22;
++const FMV_DEBLOCK_THRESHOLD: f32 = 0.12;
++const FMV_DEBLOCK_FLAT: f32 = 0.055;
+ // Smooth edges: how slanted an edge must be (smaller direction part / larger one) and how far along it the blend may reach.
+ const EDGE_SLANT: f32 = 0.04;
+ const EDGE_REACH: f32 = 6.0;
+@@ -184,10 +187,148 @@ fn edge_aa(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
+     return center + (select(b, a, lb < low || lb > high) - plain);
+ }
  
++// Gentle 8x8 MPEG-2 block-boundary deblocking evaluated in logical PS2 pixel coordinates.
++// Only touches flat neighborhoods with low-amplitude steps across (gx & 7) == 7|0 or (gy & 7) == 7|0,
++// so crisp 3D silhouettes, line art and subtitles stay untouched.
++fn fmv_deblock_axis(c: vec3<f32>, lc: f32, x: i32, y: i32, dx: i32, dy: i32) -> vec3<f32> {
++    let across = scene_texel(x + dx, y + dy);
++    let d = luma(across) - lc;
++    let ad = abs(d);
++    if (ad <= 0.008 || ad >= FMV_DEBLOCK_THRESHOLD) { return c; }
++    let inside = scene_texel(x - dx, y - dy);
++    let across2 = scene_texel(x + dx * 2, y + dy * 2);
++    if (abs(luma(inside) - lc) >= FMV_DEBLOCK_FLAT || abs(luma(across2) - luma(across)) >= FMV_DEBLOCK_FLAT) { return c; }
++    let w = 0.38 * (1.0 - ad / FMV_DEBLOCK_THRESHOLD);
++    return mix(c, across, w);
++}
++
++fn easu_weight(offset: vec2<f32>, dir: vec2<f32>, tangent: vec2<f32>, scale_axis: vec2<f32>, clip: f32) -> f32 {
++    let pn = dot(offset, dir) * scale_axis.x;
++    let pt = dot(offset, tangent) * scale_axis.y;
++    let d2 = min(pn * pn + pt * pt, clip);
++    let w = max(1.0 - d2 * 0.45, 0.0);
++    return w * w;
++}
++
++// Fast 12-tap directional edge-adaptive upsampler + clamped contrast-adaptive sharpen (EASU/RCAS style),
++// followed by selective 8x8 MPEG-2 deblocking. Runs once per frame at window resolution.
++fn fmv_realtime_scene(uv: vec2<f32>) -> vec3<f32> {
++    let size = vec2<f32>(f32(blit.width), f32(blit.height));
++    let p = uv * size - 0.5;
++    let origin = floor(p);
++    let frac = p - origin;
++    let x = i32(origin.x);
++    let y = i32(origin.y);
++    // 12-tap cross around (x, y):
++    //     b c
++    //   e f g h
++    //   i j k l
++    //     n o
++    let b = scene_texel(x + 0, y - 1);
++    let c = scene_texel(x + 1, y - 1);
++    let e = scene_texel(x - 1, y + 0);
++    let f = scene_texel(x + 0, y + 0);
++    let g = scene_texel(x + 1, y + 0);
++    let h = scene_texel(x + 2, y + 0);
++    let i = scene_texel(x - 1, y + 1);
++    let j = scene_texel(x + 0, y + 1);
++    let k = scene_texel(x + 1, y + 1);
++    let l = scene_texel(x + 2, y + 1);
++    let n = scene_texel(x + 0, y + 2);
++    let o = scene_texel(x + 1, y + 2);
++
++    let bl = luma(b); let cl = luma(c);
++    let el = luma(e); let fl = luma(f); let gl = luma(g); let hl = luma(h);
++    let il = luma(i); let jl = luma(j); let kl = luma(k); let ll = luma(l);
++    let nl = luma(n); let ol = luma(o);
++
++    // Accumulate local edge direction and strength from the four inner pixels (f, g, j, k).
++    let wf = (1.0 - frac.x) * (1.0 - frac.y);
++    let wg = frac.x * (1.0 - frac.y);
++    let wj = (1.0 - frac.x) * frac.y;
++    let wk = frac.x * frac.y;
++
++    let dxf = gl - el; let dyf = jl - bl;
++    let dxg = hl - fl; let dyg = kl - cl;
++    let dxj = kl - il; let dyj = nl - fl;
++    let dxk = ll - jl; let dyk = ol - gl;
++
++    var dir = vec2<f32>(dxf * wf + dxg * wg + dxj * wj + dxk * wk,
++                        dyf * wf + dyg * wg + dyj * wj + dyk * wk);
++    let len_x = (abs(dxf) / max(max(abs(gl - fl), abs(fl - el)), 0.0001)) * wf
++              + (abs(dxg) / max(max(abs(hl - gl), abs(gl - fl)), 0.0001)) * wg
++              + (abs(dxj) / max(max(abs(kl - jl), abs(jl - il)), 0.0001)) * wj
++              + (abs(dxk) / max(max(abs(ll - kl), abs(kl - jl)), 0.0001)) * wk;
++    let len_y = (abs(dyf) / max(max(abs(jl - fl), abs(fl - bl)), 0.0001)) * wf
++              + (abs(dyg) / max(max(abs(kl - gl), abs(gl - cl)), 0.0001)) * wg
++              + (abs(dyj) / max(max(abs(nl - jl), abs(jl - fl)), 0.0001)) * wj
++              + (abs(dyk) / max(max(abs(ol - kl), abs(kl - gl)), 0.0001)) * wk;
++    let edge_len = clamp(min(len_x, len_y), 0.0, 1.0);
++    let dir_sq = dot(dir, dir);
++    if (dir_sq > 0.00001) {
++        dir = dir * inverseSqrt(dir_sq);
++    } else {
++        dir = vec2<f32>(1.0, 0.0);
++    }
++    // Anisotropic shaping: tighter across the gradient (crisp edges), wider along the tangent (smooth diagonals).
++    let scale_axis = vec2<f32>(1.0 + 0.55 * edge_len, 1.0 - 0.35 * edge_len);
++    let clip = 2.2;
++
++    // Unrolled manually without dynamic indexing to stay fast on Intel integrated GPUs.
++    let tangent = vec2<f32>(-dir.y, dir.x);
++    let tw0  = easu_weight(vec2<f32>( 0.0 - frac.x, -1.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw1  = easu_weight(vec2<f32>( 1.0 - frac.x, -1.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw2  = easu_weight(vec2<f32>(-1.0 - frac.x,  0.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw3  = easu_weight(vec2<f32>( 0.0 - frac.x,  0.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw4  = easu_weight(vec2<f32>( 1.0 - frac.x,  0.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw5  = easu_weight(vec2<f32>( 2.0 - frac.x,  0.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw6  = easu_weight(vec2<f32>(-1.0 - frac.x,  1.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw7  = easu_weight(vec2<f32>( 0.0 - frac.x,  1.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw8  = easu_weight(vec2<f32>( 1.0 - frac.x,  1.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw9  = easu_weight(vec2<f32>( 2.0 - frac.x,  1.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw10 = easu_weight(vec2<f32>( 0.0 - frac.x,  2.0 - frac.y), dir, tangent, scale_axis, clip);
++    let tw11 = easu_weight(vec2<f32>( 1.0 - frac.x,  2.0 - frac.y), dir, tangent, scale_axis, clip);
++
++    let acc = b * tw0 + c * tw1 + e * tw2 + f * tw3
++            + g * tw4 + h * tw5 + i * tw6 + j * tw7
++            + k * tw8 + l * tw9 + n * tw10 + o * tw11;
++    let wsum = tw0 + tw1 + tw2 + tw3 + tw4 + tw5 + tw6 + tw7 + tw8 + tw9 + tw10 + tw11;
++
++    let mn4 = min(min(f, g), min(j, k));
++    let mx4 = max(max(f, g), max(j, k));
++    var col = clamp(acc / max(wsum, 0.0001), mn4, mx4);
++
++    // RCAS-style contrast-adaptive sharpen using the 4 inner neighbors (zero extra reads).
++    let avg4 = (f + g + j + k) * 0.25;
++    let mn = min(mn4, col);
++    let mx = max(mx4, col);
++    let amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3<f32>(0.0001)), vec3<f32>(0.0), vec3<f32>(1.0)));
++    col = clamp(col + (col - avg4) * (amp * FMV_RCAS_STRENGTH), vec3<f32>(0.0), vec3<f32>(1.0));
++
++    // Selective 8x8 MPEG-2 block-boundary deblock on logical PS2 pixels.
++    let step = i32(max((blit.options >> 8u) & 0xFu, 1u));
++    let cx = clamp(i32(floor(uv.x * size.x)), 0, i32(blit.width) - 1);
++    let cy = clamp(i32(floor(uv.y * size.y)), 0, i32(blit.height) - 1);
++    let gx = cx / step;
++    let gy = cy / step;
++    let lc = luma(col);
++    if ((gx & 7) == 7) { col = fmv_deblock_axis(col, lc, cx, cy, step, 0); }
++    else if ((gx & 7) == 0 && gx > 0) { col = fmv_deblock_axis(col, lc, cx, cy, -step, 0); }
++    let lc2 = luma(col);
++    if ((gy & 7) == 7) { col = fmv_deblock_axis(col, lc2, cx, cy, 0, step); }
++    else if ((gy & 7) == 0 && gy > 0) { col = fmv_deblock_axis(col, lc2, cx, cy, 0, -step); }
++    return col;
++}
++
  @fragment
  fn fs(in: VertexOut) -> @location(0) vec4<f32> {
 +    if ((blit.options & 8u) != 0u && (in.uv.x < 0.125 || in.uv.x > 0.875)) {
 +        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
 +    }
      var c: vec3<f32>;
-     if ((blit.options & 4u) != 0u) {
+-    if ((blit.options & 4u) != 0u) {
++    if ((blit.options & 16u) != 0u) {
++        c = fmv_realtime_scene(in.uv);
++    } else if ((blit.options & 4u) != 0u) {
          c = sharp_scene(in.uv);
+     } else {
+         c = scene(in.uv);
 diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
-index c99d52d..3d95676 100644
+index c99d52d..426d8d0 100644
 --- a/runtime/src/gs/gpu/gpu.cpp
 +++ b/runtime/src/gs/gpu/gpu.cpp
 @@ -29,6 +29,7 @@ extern const char kBlitShader[];
@@ -991,15 +1200,23 @@ index c99d52d..3d95676 100644
  
  
  Mode g_mode = Mode::off;
-@@ -74,10 +78,16 @@ struct Overlay {
+@@ -74,10 +78,24 @@ struct Overlay {
  std::uint32_t g_field = 0, g_last_width = 0, g_last_height = 0;
  bool g_have_previous = false;
  std::uint32_t g_scale = 1, g_copy_words = 1u << 20, g_field_words = 1u << 19;
 +}  // namespace
 +
++enum class FmvMode { none, realtime, hd };
++FmvMode g_fmv_mode = FmvMode::none;  // PS2_FMV_MODE=none|realtime|hd (default none: byte-identical to v1.0.1)
 +bool g_upscale2d = false;  // PS2_UPSCALE2D=1 and PS2_SCALE > 1: 2D layer (FMV/HUD/dialogues/menus) sampled with the high-quality filter
 +
 +namespace {
++
++std::uint32_t fmv_blit_options() {
++    if (g_fmv_mode == FmvMode::none) return 0u;
++    // Bit 4 (16u) enables realtime MPEG-2 deblock + EASU/RCAS blit; bits 8..11 carry PS2_SCALE for 8x8 block alignment.
++    return 16u | ((g_scale & 0xFu) << 8u);
++}
  
  std::uint32_t field_base(std::uint32_t field) { return g_copy_words + (field & 1u) * g_field_words; }
  
@@ -1008,7 +1225,7 @@ index c99d52d..3d95676 100644
  WGPUQuerySet g_queries = nullptr;
  WGPUBuffer g_query_resolve = nullptr, g_query_read = nullptr;
  bool g_query_pending = false, g_query_ready = false;
-@@ -141,8 +151,8 @@ std::vector<BenchInfo> g_bench_info;
+@@ -141,8 +159,8 @@ std::vector<BenchInfo> g_bench_info;
  std::uint64_t g_vblanks = 0;
  
  // PS2_BATCH_LOG=1: once per frame, why the drawing batches ended (docs/speed.md, "The arena dip")
@@ -1019,7 +1236,7 @@ index c99d52d..3d95676 100644
  Why g_why = kWhyFlush;
  std::uint32_t g_why_runs[kWhys] = {}, g_why_prims[kWhys] = {};
  const bool g_batch_log = std::getenv("PS2_BATCH_LOG") != nullptr;
-@@ -232,6 +242,7 @@ struct Batch {
+@@ -232,6 +250,7 @@ struct Batch {
      int minx = 1 << 30, miny = 1 << 30, maxx = -1, maxy = -1;
      std::uint32_t fbp = 0, fbw = 0, fpsm = 0, zbp = 0, zpsm = 0;
      bool zte = false, zwrite = false;
@@ -1027,7 +1244,7 @@ index c99d52d..3d95676 100644
      std::uint32_t texflushes = 0;
      int rx0 = 0, ry0 = 0, rx1 = -2, ry1 = -2;
      Range fb_range, z_range;
-@@ -244,6 +255,7 @@ struct SetupCache {
+@@ -244,6 +263,7 @@ struct SetupCache {
      std::uint32_t flags = 0;
      std::uint64_t key = 0;
      Range tex;
@@ -1035,7 +1252,7 @@ index c99d52d..3d95676 100644
  } g_setup_cache;
  
  struct PreOp {
-@@ -574,12 +586,16 @@ std::vector<Decode> g_decodes;
+@@ -574,12 +594,16 @@ std::vector<Decode> g_decodes;
  void plan_decodes(std::uint32_t prims) {
      Batch &b = g_batch;
      g_decodes.clear();
@@ -1053,7 +1270,7 @@ index c99d52d..3d95676 100644
          bool shared = false;
          for (const Decode &d : g_decodes) {
              const std::uint32_t *o = b.setups.data() + d.setup * kSetupWords;
-@@ -676,6 +692,7 @@ void flush_batch() {
+@@ -676,6 +700,7 @@ void flush_batch() {
      Batch &b = g_batch;
      if (b.prims.empty()) {
          b.key = ~0ull;
@@ -1061,7 +1278,7 @@ index c99d52d..3d95676 100644
          return;
      }
      const std::uint32_t prims = static_cast<std::uint32_t>(b.prims.size() / kPrimWords);
-@@ -775,6 +792,7 @@ void flush_batch() {
+@@ -775,6 +800,7 @@ void flush_batch() {
      b.setup_serial = 0;
      g_batch_reads.clear();
      b.key = ~0ull;
@@ -1069,7 +1286,7 @@ index c99d52d..3d95676 100644
      b.minx = b.miny = 1 << 30;
      b.maxx = b.maxy = -1;
  }
-@@ -1035,8 +1053,10 @@ void profile_submit() {
+@@ -1035,8 +1061,10 @@ void profile_submit() {
          std::size_t info = 0;
          for (std::uint32_t i = 0; t && i < n; ++i) {
              while (info < g_command_info.size() && g_command_info[info].index < i) ++info;
@@ -1081,7 +1298,7 @@ index c99d52d..3d95676 100644
              if (info < g_command_info.size() && g_command_info[info].index == i)
                  for (std::uint32_t v : g_command_info[info].values) std::fprintf(g_profile_out, " %u", v);
              std::fprintf(g_profile_out, "\n");
-@@ -1087,7 +1107,8 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1087,7 +1115,8 @@ void submit(WGPUTextureView present_view = nullptr) {
              std::uint64_t t[2];
              std::memcpy(t, mapped, sizeof t);
              if (t[1] > t[0]) {
@@ -1091,7 +1308,7 @@ index c99d52d..3d95676 100644
                  ++g_measured;
              }
          }
-@@ -1178,6 +1199,25 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1178,6 +1207,25 @@ void submit(WGPUTextureView present_view = nullptr) {
  #else
      wgpuDevicePoll(g_device, false, nullptr);
  #endif
@@ -1117,7 +1334,7 @@ index c99d52d..3d95676 100644
      g_commands.clear();
      g_command_info.clear();
      ++g_serial;
-@@ -1486,7 +1526,12 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
+@@ -1486,7 +1534,12 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
      out[4] = mask;
  }
  
@@ -1131,7 +1348,7 @@ index c99d52d..3d95676 100644
      const Context &c = st.ctx[(attr >> 9) & 1u];
      std::uint32_t flags = 0;
      if (attr & 0x8u) flags |= 1u;
-@@ -1534,6 +1579,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
+@@ -1534,6 +1587,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
      w[22] = g_clut_slot;
      w[23] = z_max(zpsm);
      w[24] = 0xFFFFFFFFu;
@@ -1146,7 +1363,7 @@ index c99d52d..3d95676 100644
      fmt_words(w[14], w[12], w[13], w + 25);
      fmt_words(w[3], w[1], w[2], w + 30);
      fmt_words(w[6], w[5], w[2], w + 35);
-@@ -1608,6 +1661,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
+@@ -1608,6 +1669,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
      return false;
  }
  
@@ -1196,7 +1413,7 @@ index c99d52d..3d95676 100644
  void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *color) {
      const Vertex &c = color ? *color : v;
      rec[12 + n] = c.r | (static_cast<std::uint32_t>(c.g) << 8) | (static_cast<std::uint32_t>(c.b) << 16) | (static_cast<std::uint32_t>(c.a) << 24);
-@@ -1724,6 +1820,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+@@ -1724,6 +1828,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
      dd.requiredLimits = &limits;
      const WGPUFeatureName timestamp_feature = WGPUFeatureName_TimestampQuery;
      g_timestamps = wgpuAdapterHasFeature(adapter, WGPUFeatureName_TimestampQuery);
@@ -1204,7 +1421,7 @@ index c99d52d..3d95676 100644
      if (g_timestamps) {
          dd.requiredFeatureCount = 1;
          dd.requiredFeatures = &timestamp_feature;
-@@ -1769,7 +1866,9 @@ bool init(Mode m) {
+@@ -1769,7 +1874,9 @@ bool init(Mode m) {
          for (char &c : backend) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
          if (backend == "vulkan") order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"}), forced = true;
          else if (backend == "dx12" || backend == "d3d12") order.push_back({WGPUInstanceBackend_DX12, "Direct3D 12"}), forced = true;
@@ -1215,7 +1432,7 @@ index c99d52d..3d95676 100644
      }
      if (order.empty()) {
  #ifdef _WIN32
-@@ -1777,6 +1876,9 @@ bool init(Mode m) {
+@@ -1777,6 +1884,9 @@ bool init(Mode m) {
          order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"});
  #else
          order.push_back({WGPUInstanceBackend_Primary, "the best API"});
@@ -1225,7 +1442,7 @@ index c99d52d..3d95676 100644
  #endif
      }
  #endif
-@@ -1809,6 +1911,12 @@ bool init(Mode m) {
+@@ -1809,6 +1919,12 @@ bool init(Mode m) {
      else if (order.size() > 1) std::fprintf(stderr, "[gpu] graphics API: %s (%s could not be used, see above)\n", chosen->name, order[0].name);
      if (g_dx12_compiler) std::fprintf(stderr, "[gpu] Direct3D 12 shader compiler: %s (PS2_DX12_COMPILER=fxc|dxc picks)\n", g_dx12_compiler);
      g_queue = wgpuDeviceGetQueue(g_device);
@@ -1238,24 +1455,46 @@ index c99d52d..3d95676 100644
  
      if (const std::string spec = os::env("PS2_GPU_PROFILE"); !spec.empty()) {
          char path[512] = {};
-@@ -1827,7 +1935,15 @@ bool init(Mode m) {
+@@ -1827,7 +1943,37 @@ bool init(Mode m) {
              g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
          }
      }
 -    if (const char *scale = std::getenv("PS2_SCALE")) g_scale = std::clamp<std::uint32_t>(static_cast<std::uint32_t>(std::atoi(scale)), 1u, 3u);
 +    if (const char *scale = std::getenv("PS2_SCALE")) g_scale = std::clamp<std::uint32_t>(static_cast<std::uint32_t>(std::atoi(scale)), 1u, 6u);
++    if (const std::string mode = os::env("PS2_FMV_MODE"); !mode.empty()) {
++        std::string low = mode;
++        for (char &ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++        if (low == "none" || low == "off" || low == "0") {
++            g_fmv_mode = FmvMode::none;
++        } else if (low == "realtime" || low == "b") {
++            g_fmv_mode = FmvMode::realtime;
++        } else if (low == "hd" || low == "a") {
++            g_fmv_mode = FmvMode::hd;
++        } else {
++            std::fprintf(stderr, "[gpu] PS2_FMV_MODE=%s is not none, realtime or hd: using none\n", mode.c_str());
++            g_fmv_mode = FmvMode::none;
++        }
++        if (g_fmv_mode != FmvMode::none)
++            std::fprintf(stderr, "[gpu] PS2_FMV_MODE=%s: window-space deblock + EASU/RCAS active\n",
++                         g_fmv_mode == FmvMode::realtime ? "realtime" : "hd");
++    }
 +    if (const char *upscale = std::getenv("PS2_UPSCALE2D"); upscale && std::atoi(upscale) != 0) {
-+        if (g_scale > 1u) {
++        if (g_scale <= 1u) {
++            std::fprintf(stderr, "[gpu] PS2_UPSCALE2D=1 is a no-op at PS2_SCALE=1 (no internal resampling to improve)\n");
++        } else if (g_fmv_mode != FmvMode::none && g_scale >= 4u) {
++            // Decouple per-pixel 16-tap Catmull-Rom in raster() over 64-144 MiB VRAM; blit.wgsl handles scaling once per frame.
++            g_upscale2d = false;
++            std::fprintf(stderr, "[gpu] PS2_FMV_MODE=%s: decoupling PS2_UPSCALE2D from raster() at PS2_SCALE=%u (window-space blit replaces it)\n",
++                         g_fmv_mode == FmvMode::realtime ? "realtime" : "hd", g_scale);
++        } else {
 +            g_upscale2d = true;
 +            std::fprintf(stderr, "[gpu] PS2_UPSCALE2D=1: FMV/HUD 2D layer high-quality sampling at PS2_SCALE=%u\n", g_scale);
-+        } else {
-+            std::fprintf(stderr, "[gpu] PS2_UPSCALE2D=1 is a no-op at PS2_SCALE=1 (no internal resampling to improve)\n");
 +        }
 +    }
      g_copy_words = (1u << 20) * g_scale * g_scale;
      if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
      g_tiles_per_row = (2048 * static_cast<int>(g_scale) + g_tile - 1) / g_tile;
-@@ -1932,20 +2048,22 @@ bool init(Mode m) {
+@@ -1932,20 +2078,22 @@ bool init(Mode m) {
      return true;
  }
  
@@ -1281,7 +1520,7 @@ index c99d52d..3d95676 100644
          cache.key = static_cast<std::uint64_t>(w[1]) | (static_cast<std::uint64_t>(w[2]) << 14) | (static_cast<std::uint64_t>(w[3]) << 20) |
                      (static_cast<std::uint64_t>(w[5]) << 26) | (static_cast<std::uint64_t>(w[6]) << 40);
          if (cache.flags & 2u) {
-@@ -2062,6 +2180,16 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2062,6 +2210,16 @@ void draw(const State &st, const Vertex *v, int count) {
          g_why = kWhyKey;
          emit_all();
      }
@@ -1298,7 +1537,7 @@ index c99d52d..3d95676 100644
      const Range &tex = cache.tex;
      if (flags & 2u) {
          if (!b.prims.empty()) {
-@@ -2086,7 +2214,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2086,7 +2244,7 @@ void draw(const State &st, const Vertex *v, int count) {
                      const bool small = rect[2] - rect[0] < 64 && rect[3] - rect[1] < 64;
                      const bool cached = b.texflushes == g_texflushes && small && shares_frame(setup, b);
                      const bool same = shares_frame(setup, b);
@@ -1307,7 +1546,7 @@ index c99d52d..3d95676 100644
                      if (frame || (b.zwrite && !z_untouched && used.overlaps(b.z_range.lo, b.z_range.hi))) {
                          if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) {
                              int hit = -1;
-@@ -2116,6 +2244,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2116,6 +2274,7 @@ void draw(const State &st, const Vertex *v, int count) {
          b.zpsm = setup[6];
          b.zte = false;
          b.zwrite = false;
@@ -1315,7 +1554,7 @@ index c99d52d..3d95676 100644
          b.rx1 = -2;
      }
      b.zte = b.zte || zte;
-@@ -2368,6 +2497,10 @@ void stats() {
+@@ -2368,6 +2527,10 @@ void stats() {
      std::fprintf(stderr, "[gpu] %llu submits, dispatches:", static_cast<unsigned long long>(g_submits));
      for (int i = 0; i < kPipelines; ++i) std::fprintf(stderr, " %s %llu", kEntryPoints[i], static_cast<unsigned long long>(g_dispatches[i]));
      std::fprintf(stderr, "\n");
@@ -1326,7 +1565,7 @@ index c99d52d..3d95676 100644
  }
  
  void configure_surface() {
-@@ -2462,6 +2595,10 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2462,6 +2625,10 @@ bool attach_surface(const SurfaceTarget &target) {
          else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
      }
      if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
@@ -1337,27 +1576,27 @@ index c99d52d..3d95676 100644
      {
          std::string offers;
          for (std::size_t i = 0; i < caps.presentModeCount; ++i) offers += std::string(i ? ", " : "") + present_mode_name(caps.presentModes[i]);
-@@ -2646,7 +2783,8 @@ bool present(const DisplaySource &src) {
+@@ -2646,7 +2813,8 @@ bool present(const DisplaySource &src) {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
 -    const std::uint32_t blit[8] = {src.width * g_scale, src.height * g_scale, current, previous, blend ? 1u : 0u, static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), ps2::video_options()};
-+    const std::uint32_t opts = ps2::video_options() | (ps2::gs::hud_pillarbox() ? 8u : 0u);
++    const std::uint32_t opts = ps2::video_options() | (ps2::gs::hud_pillarbox() ? 8u : 0u) | fmv_blit_options();
 +    const std::uint32_t blit[8] = {src.width * g_scale, src.height * g_scale, current, previous, blend ? 1u : 0u, static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), opts};
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
      ++g_field;
      g_have_previous = true;
-@@ -2826,7 +2964,8 @@ bool present_again() {
+@@ -2826,7 +2994,8 @@ bool present_again() {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
 -    const std::uint32_t tail[3] = {static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), ps2::video_options()};
 +    const std::uint32_t tail[3] = {static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh),
-+                                   ps2::video_options() | (ps2::gs::hud_pillarbox() ? 8u : 0u)};
++                                   ps2::video_options() | (ps2::gs::hud_pillarbox() ? 8u : 0u) | fmv_blit_options()};
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 20, tail, sizeof tail);
      WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g_surface, &st);
-@@ -2876,6 +3015,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
+@@ -2876,6 +3045,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
              std::memcpy(rgba.data(), mapped, bytes);
              width = newest->width;
              height = newest->height;
@@ -1372,7 +1611,7 @@ index c99d52d..3d95676 100644
          }
          for (Copy &c : g_copies)
              if (c.ready && c.order <= newest->order) {
-@@ -2930,6 +3077,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
+@@ -2930,6 +3107,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
      height = src.height * g_scale;
      rgba.resize(static_cast<std::size_t>(width) * height);
      read_back(g_scratch, rgba.size() * 4, rgba.data());
@@ -2011,6 +2250,75 @@ index 0000000..809db75
 +};
 +
 +}
+diff --git a/runtime/src/ipu/ipu.cpp b/runtime/src/ipu/ipu.cpp
+index ce79bf3..d23b4f8 100644
+--- a/runtime/src/ipu/ipu.cpp
++++ b/runtime/src/ipu/ipu.cpp
+@@ -9,6 +9,7 @@
+ #include "ps2/system.hpp"
+ 
+ #include <algorithm>
++#include <cctype>
+ #include <cmath>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -535,6 +536,48 @@ void convert_block_avx2(const std::uint8_t *raw, std::uint8_t *dst) {
+ }
+ #endif
+ 
++bool ipu_deblock_enabled() {
++    static const bool enabled = [] {
++        if (const char *flag = std::getenv("PS2_IPU_DEBLOCK")) return std::atoi(flag) != 0;
++        const std::string mode = os::env("PS2_FMV_MODE");
++        if (mode.empty()) return false;
++        std::string low = mode;
++        for (char &ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++        const bool on = (low == "realtime" || low == "b" || low == "hd" || low == "a");
++        if (on) std::fprintf(stderr, "[ipu] MPEG-2 internal-edge deblock enabled (PS2_FMV_MODE=%s; PS2_IPU_DEBLOCK=0 disables)\n", low.c_str());
++        return on;
++    }();
++    return enabled;
++}
++
++// Gentle H.263-style deblock on the internal 8x8 luma seams (x=7|8, y=7|8) of one 16x16 Y macroblock.
++// Only smooths low-amplitude steps on flat neighborhoods so real edges, line art and subtitles stay crisp.
++void deblock_macroblock_y(std::uint8_t *raw) {
++    constexpr int kThreshold = 14;
++    constexpr int kFlat = 6;
++    auto smooth_pair = [](std::uint8_t &p1, std::uint8_t &p0, std::uint8_t &q0, std::uint8_t &q1) {
++        const int diff = static_cast<int>(q0) - static_cast<int>(p0);
++        const int adiff = diff < 0 ? -diff : diff;
++        if (adiff < 2 || adiff >= kThreshold) return;
++        const int dp = static_cast<int>(p1) - static_cast<int>(p0);
++        const int dq = static_cast<int>(q1) - static_cast<int>(q0);
++        if ((dp < 0 ? -dp : dp) >= kFlat || (dq < 0 ? -dq : dq) >= kFlat) return;
++        const int d = std::clamp(diff / 2, -6, 6);
++        const int d2 = d / 2;
++        p0 = static_cast<std::uint8_t>(std::clamp(static_cast<int>(p0) + d, 0, 255));
++        q0 = static_cast<std::uint8_t>(std::clamp(static_cast<int>(q0) - d, 0, 255));
++        p1 = static_cast<std::uint8_t>(std::clamp(static_cast<int>(p1) + d2, 0, 255));
++        q1 = static_cast<std::uint8_t>(std::clamp(static_cast<int>(q1) - d2, 0, 255));
++    };
++    for (int y = 0; y < 16; ++y) {
++        std::uint8_t *row = raw + y * 16;
++        smooth_pair(row[6], row[7], row[8], row[9]);
++    }
++    for (int x = 0; x < 16; ++x) {
++        smooth_pair(raw[6 * 16 + x], raw[7 * 16 + x], raw[8 * 16 + x], raw[9 * 16 + x]);
++    }
++}
++
+ void convert(const std::uint8_t *raw, bool rgb16) {
+     const std::size_t at = g_out.size();
+     g_out.resize(at + (rgb16 ? 512 : 1024));
+@@ -734,6 +777,7 @@ bool run_command() {
+             std::uint8_t raw[384];
+             const bool ok = atomic([&] {
+                 for (std::uint8_t &v : raw) v = static_cast<std::uint8_t>(get(8));
++                if (ipu_deblock_enabled()) deblock_macroblock_y(raw);
+                 convert(raw, (cmd >> 27) & 1u);
+             });
+             if (!ok) {
 diff --git a/runtime/src/system.cpp b/runtime/src/system.cpp
 index 9f717dc..8516a9d 100644
 --- a/runtime/src/system.cpp

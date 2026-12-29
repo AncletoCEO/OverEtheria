@@ -1,5 +1,6 @@
 #include "app.hpp"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -165,17 +166,42 @@ std::string game_log(const Config &c) {
     return newest.empty() ? "" : newest.string();
 }
 
+std::string default_hd_movies_dir() { return (fs::path(data_dir()) / "hd-movies").string(); }
+
+int count_hd_movies() {
+    std::error_code ec;
+    const fs::path movie_dir = fs::path(default_hd_movies_dir()) / "MOVIE";
+    if (!fs::is_directory(movie_dir, ec) || ec) return 0;
+    int count = 0;
+    for (fs::recursive_directory_iterator it(movie_dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code file_ec;
+        if (!it->is_regular_file(file_ec) || file_ec) continue;
+        std::string ext = it->path().extension().string();
+        for (char &ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (ext == ".mp4" || ext == ".mkv" || ext == ".webm") ++count;
+    }
+    return count;
+}
+
 void apply_environment(const Config &c) {
     const char *look = c.filter == "integer" ? "0" : (c.filter == "bilinear" ? "2" : "5");
     const char *upscale2d = c.upscale2d ? "1" : "0";
+    const char *fmv_mode = (c.fmv_mode == "realtime" || c.fmv_mode == "hd") ? c.fmv_mode.c_str() : "none";
+    const std::string hd_dir = c.fmv_mode == "hd" ? default_hd_movies_dir() : std::string();
 #ifdef _WIN32
     SetEnvironmentVariableW(L"PS2_SCALE", wide(std::to_string(c.scale)).c_str());
     SetEnvironmentVariableW(L"PS2_LOOK", wide(look).c_str());
     SetEnvironmentVariableW(L"PS2_UPSCALE2D", wide(upscale2d).c_str());
+    SetEnvironmentVariableW(L"PS2_FMV_MODE", wide(fmv_mode).c_str());
+    if (!hd_dir.empty()) SetEnvironmentVariableW(L"PS2_HD_MOVIES_DIR", wide(hd_dir).c_str());
+    else SetEnvironmentVariableW(L"PS2_HD_MOVIES_DIR", nullptr);
 #else
     setenv("PS2_SCALE", std::to_string(c.scale).c_str(), 1);
     setenv("PS2_LOOK", look, 1);
     setenv("PS2_UPSCALE2D", upscale2d, 1);
+    setenv("PS2_FMV_MODE", fmv_mode, 1);
+    if (!hd_dir.empty()) setenv("PS2_HD_MOVIES_DIR", hd_dir.c_str(), 1);
+    else unsetenv("PS2_HD_MOVIES_DIR");
 #endif
 }
 

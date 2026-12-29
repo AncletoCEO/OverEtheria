@@ -62,6 +62,13 @@ enum class Key {
     FilterHint,
     UpscaleFmvHud,
     UpscaleFmvHudHint,
+    FmvQualityMode,
+    FmvModeNone,
+    FmvModeRealtime,
+    FmvModeHd,
+    FmvModeHint,
+    FmvHdPackStatusFmt,
+    FmvHdPackMissing,
 
     // Controls tab
     ControlsIntro,

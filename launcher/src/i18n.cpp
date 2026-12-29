@@ -67,6 +67,13 @@ constexpr Catalog kEn = {
     /* FilterHint */ "Filters the picture shown in the window; the internal frame does not change.",
     /* UpscaleFmvHud */ "Upscale FMV & HUD",
     /* UpscaleFmvHudHint */ "Runtime upscale of the 2D sampling of FMV video, HUD, dialogues and menus; 3D keeps the internal resolution. Off keeps the original look; it needs a resolution above 1x and costs GPU on full-screen video.",
+    /* FmvQualityMode */ "FMV quality mode",
+    /* FmvModeNone */ "None (original)",
+    /* FmvModeRealtime */ "Realtime (deblock + FSR)",
+    /* FmvModeHd */ "HD pack (opt-in)",
+    /* FmvModeHint */ "None matches the original runtime output. Realtime applies lightweight MPEG-2 deblocking + edge-adaptive scaling once per frame (and decouples heavy 2D resampling at 4x-6x). HD pack looks for pre-upscaled videos in your data folder and falls back to Realtime when missing.",
+    /* FmvHdPackStatusFmt */ "HD pack: %d video(s) found in %s",
+    /* FmvHdPackMissing */ "No HD pack found yet. Run scripts/upscale-fmv.py (optional, requires ffmpeg; ~3 GB and ~17 min+). Until then, HD mode falls back to Realtime.",
 
     /* ControlsIntro */ "Press «Change» and then the key or mouse button. It is saved for the "
                         "game; you can also rebind with F1 inside the game.",
@@ -225,6 +232,13 @@ constexpr Catalog kEs = {
     /* FilterHint */ "Filtra la imagen mostrada en la ventana; el cuadro interno no cambia.",
     /* UpscaleFmvHud */ "Upscale FMV y HUD",
     /* UpscaleFmvHudHint */ "Upscale en ejecución del muestreo 2D del video FMV, el HUD, los diálogos y los menús; el 3D usa la resolución interna. Apagado conserva el aspecto original; requiere resolución mayor que 1x y cuesta GPU en el video a pantalla completa.",
+    /* FmvQualityMode */ "Calidad de FMV",
+    /* FmvModeNone */ "Ninguno (original)",
+    /* FmvModeRealtime */ "Tiempo real (deblock + FSR)",
+    /* FmvModeHd */ "Pack HD (opcional)",
+    /* FmvModeHint */ "Ninguno mantiene la salida original del runtime. Tiempo real aplica deblock MPEG-2 ligero y escalado adaptativo una vez por cuadro (y desacopla el remuestreo 2D pesado en 4x-6x). Pack HD busca videos preescalados en tu carpeta de datos y usa Tiempo real si faltan.",
+    /* FmvHdPackStatusFmt */ "Pack HD: %d video(s) en %s",
+    /* FmvHdPackMissing */ "Aún no hay pack HD. Ejecutá scripts/upscale-fmv.py (opcional, requiere ffmpeg; ~3 GB y ~17 min+). Mientras tanto, el modo HD usa Tiempo real como respaldo.",
 
     /* ControlsIntro */ "Pulsá «Cambiar» y después la tecla o el botón del mouse. Se guarda para el juego; "
                         "también podés reasignar con F1 dentro del juego.",

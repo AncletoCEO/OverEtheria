@@ -46,6 +46,7 @@ int main() {
     check(defaults.filter == "cas", "default filter is cas");
     check(defaults.hud == "safe", "default HUD mode is safe 4:3");
     check(!defaults.upscale2d, "default upscale2d is off");
+    check(defaults.fmv_mode == "none", "default fmv_mode is none");
     check(defaults.bindings[0].name == std::string("dpad_up"), "default bindings start with dpad_up");
     check(defaults.bindings[16].keys == std::vector<std::string>({"Left Shift", "Mouse X2"}),
           "default binding keeps keys with spaces");
@@ -64,6 +65,7 @@ int main() {
     out.widescreen = true;
     out.hud = "wide";
     out.upscale2d = true;
+    out.fmv_mode = "realtime";
     out.ntsc = true;
     out.bindings[0].keys = {"Up", "Keypad 8"};
     out.bindings[12].keys = {"Space", "Return", "Keypad Enter"};
@@ -80,6 +82,7 @@ int main() {
           "scale/filter/fullscreen/widescreen/ntsc roundtrip");
     check(in.hud == "wide", "hud mode roundtrips");
     check(in.upscale2d, "upscale2d roundtrips");
+    check(in.fmv_mode == "realtime", "fmv_mode roundtrips");
     check(in.bindings[0].keys == out.bindings[0].keys, "binding with a space roundtrips");
     check(in.bindings[12].keys == out.bindings[12].keys, "multi-word binding roundtrips");
     check(in.bindings[16].keys == out.bindings[16].keys, "Left Shift roundtrips");
@@ -100,7 +103,7 @@ int main() {
     {
         std::ofstream f(path, std::ios::binary);
         f << "\xEF\xBB\xBF# comment\n; another\n"
-             "ISO = /tmp/a.iso\nSCALE = 9\nfilter = soft\nFullscreen = TRUE\nwidescreen = 0\nhud = extended\nupscale2d = ON\nvideo = NTSC\n"
+             "ISO = /tmp/a.iso\nSCALE = 9\nfilter = soft\nFullscreen = TRUE\nwidescreen = 0\nhud = extended\nupscale2d = ON\nfmv_mode = a\nvideo = NTSC\n"
              "bind.dpad_up = W, Up Arrow\nbind.cross = Space,  Return , Keypad Enter\n"
              "unknown = ignored\nno equals here\n";
     }
@@ -112,6 +115,7 @@ int main() {
     check(parsed.fullscreen && !parsed.widescreen && parsed.ntsc, "booleans and video parse");
     check(parsed.hud == "wide", "hud alias extended maps to wide");
     check(parsed.upscale2d, "upscale2d alias on maps to true");
+    check(parsed.fmv_mode == "hd", "fmv_mode alias a maps to hd");
     check(parsed.bindings[0].keys == std::vector<std::string>({"W", "Up Arrow"}), "bind keys split on commas and keep spaces");
     check(parsed.bindings[12].keys == std::vector<std::string>({"Space", "Return", "Keypad Enter"}),
           "bind keys trim around commas");
@@ -143,12 +147,18 @@ int main() {
     envcfg.scale = 3;
     envcfg.filter = "cas";
     envcfg.upscale2d = true;
+    envcfg.fmv_mode = "hd";
     oe::apply_environment(envcfg);
     check(env_value("PS2_UPSCALE2D") == "1", "apply_environment exports PS2_UPSCALE2D=1 when enabled");
+    check(env_value("PS2_FMV_MODE") == "hd", "apply_environment exports PS2_FMV_MODE=hd");
+    check(!env_value("PS2_HD_MOVIES_DIR").empty(), "apply_environment exports PS2_HD_MOVIES_DIR in hd mode");
     check(env_value("PS2_SCALE") == "3" && env_value("PS2_LOOK") == "5", "scale and filter still exported");
     envcfg.upscale2d = false;
+    envcfg.fmv_mode = "none";
     oe::apply_environment(envcfg);
     check(env_value("PS2_UPSCALE2D") == "0", "apply_environment exports PS2_UPSCALE2D=0 when disabled");
+    check(env_value("PS2_FMV_MODE") == "none", "apply_environment exports PS2_FMV_MODE=none");
+    check(env_value("PS2_HD_MOVIES_DIR").empty(), "apply_environment clears PS2_HD_MOVIES_DIR outside hd mode");
 
     fs::remove_all(dir, ec);
     if (failures) {

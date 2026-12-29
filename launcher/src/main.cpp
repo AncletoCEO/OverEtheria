@@ -591,6 +591,28 @@ int main(int argc, char **argv) {
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::UpscaleFmvHud), &config.upscale2d)) dirty = true;
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::UpscaleFmvHudHint));
                 ImGui::Spacing();
+                ImGui::TextUnformatted(i18n::tr(i18n::Key::FmvQualityMode));
+                const char *fmv_values[] = {"none", "realtime", "hd"};
+                const i18n::Key fmv_labels[] = {i18n::Key::FmvModeNone, i18n::Key::FmvModeRealtime, i18n::Key::FmvModeHd};
+                for (int m = 0; m < 3; ++m) {
+                    if (ImGui::RadioButton(i18n::tr(fmv_labels[m]), config.fmv_mode == fmv_values[m])) {
+                        config.fmv_mode = fmv_values[m];
+                        dirty = true;
+                    }
+                    if (m < 2) ImGui::SameLine();
+                }
+                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::FmvModeHint));
+                if (config.fmv_mode == "hd") {
+                    const int hd_count = oe::count_hd_movies();
+                    const std::string hd_dir = oe::default_hd_movies_dir();
+                    if (hd_count > 0) {
+                        ImGui::TextColored(ImVec4(0.45f, 0.9f, 0.55f, 1.0f), i18n::tr(i18n::Key::FmvHdPackStatusFmt), hd_count, hd_dir.c_str());
+                    } else {
+                        ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), "%s", i18n::tr(i18n::Key::FmvHdPackMissing));
+                    }
+                    if (ImGui::Button(i18n::tr(i18n::Key::OpenContentFolder))) oe::open_path(hd_dir);
+                }
+                ImGui::Spacing();
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Fullscreen), &config.fullscreen)) dirty = true;
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Widescreen), &config.widescreen)) dirty = true;
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::WidescreenHint));
