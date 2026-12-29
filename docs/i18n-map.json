@@ -10,6 +10,7 @@
     "README.md": {
       "downloads": ["descargas"],
       "status": ["estado"],
+      "fmv-quality-modes": ["modos-de-calidad-de-fmv"],
       "how-it-is-built": ["cómo-se-construye"],
       "requirements": ["requisitos"],
       "steps": ["pasos"],

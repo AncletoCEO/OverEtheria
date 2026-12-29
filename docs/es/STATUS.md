@@ -50,7 +50,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x8
 | Rendimiento del runtime nativo | funciona | 1×: `chapter1` 27,54→55,80 fps (2,03×), `chapter2` 35,35→63,67 fps, `play` 30,70→57,28 fps, `modes` 108,28→116,84 fps; 3× `UPSCALE2D=1`: `movie` 11,28→19,88 fps (1,76×), `chapter1` 7,75→12,34 fps; `ram_spin_watch` genérico −14 a −53 % CPU (`unit_0089` 12,7→1,7 % `ch1`, 25,0→1,1 % `modes`); 8/8 tests CI, 33/33 Python (`30311ed`, `9e99179`, `98a29cf`, `11-rendimiento.md`) |
 | Boot y extracción del ISO | funciona | 87 archivos, 4,5 GB; el ISO se puede borrar (`c7e4f0c`) |
 | Modo carpeta (`--disc`) | funciona | `read(lba,count)` desde el archivo que lo contiene (`c7e4f0c`) |
-| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS; 16:9 Hor+ con HUD área segura 4:3 / `--hud-wide`; FMV/menús con pillarbox; upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`, Catmull-Rom 4×4, apagado = línea base) (`ce4c937`, `c8e70aa`, `f68b3cf`, `10-validacion.md`) |
+| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS; 16:9 Hor+ con HUD área segura 4:3 / `--hud-wide`; FMV/menús con pillarbox; upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`) y 3 modos de calidad de FMV (`PS2_FMV_MODE=none\|realtime\|hd`: deblock+EASU/RCAS desacoplando `2×–6×`, pipe HD `ffmpeg` con sync SCR + RCAS 4-tap y fallback) (`ce4c937`, `c8e70aa`, `f68b3cf`, `0bb09a4`, `fe09e7f`, `a168bc5`, `8aa858e`, `12-fmv-modes.md`) |
 | Backend portable de render | pendiente | `docs/roadmap.md` fase 6 |
 | Audio (SPU2) | funciona | música ADMA/efectos; fuga del release corregida, 23 → 1 voces atascadas; `PS2_TRACE_SPU2` + control `REVERB=0` PASS 10000 frames (`09-audio-spu2.md`, `abc243a`) |
 | Input (pad / 26 acciones) | funciona | secuencia de botones medida; `keys.ini` (`5385d82`, `fa17b56`) |
@@ -60,7 +60,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x8
 | Cinco idiomas (EN/FR/DE/IT/ES) | funciona | texto y acentos renderizados (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | funciona | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
 | Versión japonesa (`Oz`) | funciona | 291 unidades / 3 overlays; ventana y headless hasta menú/prólogo/gameplay con combos; diferencias PAL/JA documentadas (`fe73c76`, `4c19cc0`) |
-| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide + «Upscale FMV y HUD»; validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `ce4c937`, `c8e70aa`, `f68b3cf`) |
+| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide + «Upscale FMV y HUD» + 3 modos FMV + generador del pack HD en un clic (`--scale 2`, toggle opcional IA Real-ESRGAN `fmv_hd_ai`, wrap de textos + scroll); validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `c5bbd85`, `91db737`, `2c04dcb`) |
 
 ## Módulos `MWo`
 

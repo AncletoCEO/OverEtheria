@@ -119,7 +119,13 @@ Con `PS2_UPSCALE2D=1` + `PS2_FMV_MODE=realtime` a `PS2_SCALE=3` (`work/perf/fmv-
 
 - `PS2_FMV_MODE=none` mantiene `PS2_UPSCALE2D` intacto.
 
-## 5. Comandos de reproducción
+### 5.3 Actualizaciones de `v1.0.3` y `v1.0.4`
+
+- **Nitidez en `hd_scene()` (`blit.wgsl`)**: añadido RCAS 4-tap con clamp local (`0.42`, sin halos) para evitar suavizado al escalar `1024×896` a `1080p`/`1440p`. En `state-movie` (`3× u1`, `EPI00.mp4`, `work/perf/fmv-hd-rcas-s3`): 9 shaders DXC sin errores, **`26.18 fps`** (`p50 37.30 ms`, `p95 55.74 ms`, `hitches 129`, `exit=0`).
+- **Valores por defecto de `scripts/upscale-fmv.py`**: `--filter anime` (`cas=0.50`), `--crf 16` (`h264_qsv` usa `global_quality=max(16, crf)`), `--model realesr-animevideov3` (soporte nativo `2×`/`3×`/`4×`; si se pasa `--model realesrgan-x4plus-anime`, corre a `4×` y reescala con Lanczos), temporales en disco real junto al archivo de salida (evita llenar `/tmp` `tmpfs` en Arch/EndeavourOS) y framerate exacto `30000/1001` / `24000/1001`.
+- **Launcher (`c5bbd85`, `91db737`)**: botón **Generar pack HD** / **Cancelar** (siempre usa **`--scale 2`**, independiente de la resolución interna 3D `1×–6×`), detección en vivo de `ffmpeg` y `realesrgan-ncnn-vulkan`, toggle persistido **`fmv_hd_ai`** (apagado por defecto: siempre `ffmpeg` salvo que el usuario active IA), creación de `hd-movies` antes de abrirla, wrap de todos los hints y scroll vertical en la pestaña Video.
+
+## 6. Comandos de reproducción
 
 ```powershell
 # Benchmarks comparativos (6x y 3x)
