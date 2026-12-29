@@ -264,14 +264,25 @@ def run_realesrgan_job(
     src: pathlib.Path,
     dst: pathlib.Path,
     scale: int,
+    width: int,
+    height: int,
     fps: float,
     crf: int,
     preset: str,
+    model: str = "realesr-animevideov3",
 ) -> None:
     """Extract frames with ffmpeg, upscale with realesrgan-ncnn-vulkan, and re-encode video-only MP4."""
-    esrgan_scale = max(2, min(4, scale))
-    rate = f"{fps:.3f}" if fps > 0 else "30000/1001"
-    with tempfile.TemporaryDirectory(prefix="oe-hd-fmv-") as tmp:
+    esrgan_scale = 4 if model == "realesrgan-x4plus-anime" else max(2, min(4, scale))
+    if abs(fps - 29.97) < 0.02:
+        rate = "30000/1001"
+    elif abs(fps - 23.976) < 0.02:
+        rate = "24000/1001"
+    else:
+        rate = f"{fps:.3f}" if fps > 0 else "30000/1001"
+    target_w = max(2, (width * scale) & ~1)
+    target_h = max(2, (height * scale) & ~1)
+    # Use output directory (real disk) instead of /tmp, which is often RAM-backed tmpfs on Linux/Arch.
+    with tempfile.TemporaryDirectory(prefix=".oe-hd-fmv-", dir=str(dst.parent)) as tmp:
         tmp_dir = pathlib.Path(tmp)
         in_dir = tmp_dir / "in"
         out_dir = tmp_dir / "out"
@@ -282,20 +293,22 @@ def run_realesrgan_job(
             check=True,
         )
         subprocess.run(
-            [realesrgan, "-i", str(in_dir), "-o", str(out_dir), "-s", str(esrgan_scale), "-n", "realesrgan-x4plus-anime", "-f", "png"],
+            [realesrgan, "-i", str(in_dir), "-o", str(out_dir), "-s", str(esrgan_scale), "-n", model, "-f", "png"],
             check=True,
         )
-        subprocess.run(
-            [
-                ffmpeg, "-y", "-hide_banner", "-loglevel", "warning",
-                "-framerate", rate,
-                "-i", str(out_dir / "f_%06d.png"),
-                "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-                "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
-                str(dst),
-            ],
-            check=True,
-        )
+        enc_cmd = [
+            ffmpeg, "-y", "-hide_banner", "-loglevel", "warning",
+            "-framerate", rate,
+            "-i", str(out_dir / "f_%06d.png"),
+        ]
+        if esrgan_scale != scale:
+            enc_cmd += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos+accurate_rnd"]
+        enc_cmd += [
+            "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
+            str(dst),
+        ]
+        subprocess.run(enc_cmd, check=True)
 
 
 def plan_jobs(
@@ -350,6 +363,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--only", action="append", help="Filter substring (e.g. TITLE.PSS); repeatable")
     parser.add_argument("--scale", type=int, default=2, choices=[2, 3, 4], help="Upscale multiplier (default: 2)")
     parser.add_argument("--encoder", choices=["auto", "realesrgan", "ffmpeg"], default="auto", help="Upscaler backend")
+    parser.add_argument("--model", default="realesr-animevideov3", help="Real-ESRGAN model name (default: realesr-animevideov3)")
     parser.add_argument("--hw", choices=["auto", "qsv", "cpu"], default="auto", help="ffmpeg video encoder acceleration (default: auto)")
     parser.add_argument("--filter", dest="filter_preset", choices=["fast", "anime"], default="anime", help="ffmpeg deblock/sharpen preset (default: anime)")
     parser.add_argument("--crf", type=int, default=16, help="libx264/QSV quality (lower = sharper, default: 16)")
@@ -440,7 +454,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             if chosen == "realesrgan":
                 assert tools["ffmpeg"] and tools["realesrgan"]
-                run_realesrgan_job(tools["ffmpeg"], tools["realesrgan"], src, tmp_dst, args.scale, float(job["fps"]), args.crf, args.preset)
+                run_realesrgan_job(tools["ffmpeg"], tools["realesrgan"], src, tmp_dst, args.scale,
+                                   int(job["width"]), int(job["height"]), float(job["fps"]), args.crf, args.preset, args.model)
             else:
                 assert tools["ffmpeg"]
                 cmd = build_ffmpeg_cmd(tools["ffmpeg"], src, tmp_dst, args.scale, int(job["width"]), int(job["height"]),
