@@ -69,6 +69,16 @@ enum class Key {
     FmvModeHint,
     FmvHdPackStatusFmt,
     FmvHdPackMissing,
+    FmvHdToolsFmt,
+    FmvHdNeedFfmpeg,
+    FmvHdNeedAssets,
+    FmvHdGenerate,
+    FmvHdCancel,
+    FmvHdGenerating,
+    FmvHdDone,
+    FmvHdFailedFmt,
+    FmvHdOpenFolder,
+    FmvHdOpenLog,
 
     // Controls tab
     ControlsIntro,

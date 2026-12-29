@@ -93,6 +93,21 @@ std::string tail(const std::string &path, std::size_t lines) {
     return out;
 }
 
+std::string last_log_line(const std::string &path) {
+    std::ifstream in(path);
+    if (!in) return {};
+    std::string line, last;
+    while (std::getline(in, line)) {
+        line = clean(line);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        const std::size_t first = line.find_first_not_of(" \t");
+        if (first == std::string::npos) continue;
+        last = line.substr(first);
+    }
+    if (last.size() > 240) last = last.substr(0, 237) + "...";
+    return last;
+}
+
 std::string last_error_line(const std::string &path) {
     std::ifstream in(path);
     if (!in) return {};
@@ -392,6 +407,15 @@ int main(int argc, char **argv) {
     std::string prepare_log = (fs::path(oe::data_dir()) / "prepare.log").string();
     std::string prepare_message;
     bool preparing = demo_progress;
+    std::string hd_pack_log = (fs::path(oe::data_dir()) / "hd-pack.log").string();
+    std::string hd_pack_message;
+    bool hd_generating = false;
+    bool hd_has_ffmpeg = false;
+    bool hd_has_esrgan = false;
+    int hd_cached_count = 0;
+    Uint32 hd_last_poll = 0;
+    oe::hd_tools_available(hd_has_ffmpeg, hd_has_esrgan);
+    hd_cached_count = oe::count_hd_movies();
 #if !defined(_WIN32)
     bool picker_open = false;
     std::string picker_dir;
@@ -617,19 +641,74 @@ int main(int argc, char **argv) {
                 }
                 wrapped_disabled(i18n::tr(i18n::Key::FmvModeHint));
                 if (config.fmv_mode == "hd") {
-                    const int hd_count = oe::count_hd_movies();
+                    const Uint32 now = SDL_GetTicks();
+                    if (hd_generating && !oe::hd_pack_running()) {
+                        hd_generating = false;
+                        const int code = oe::hd_pack_wait();
+                        hd_cached_count = oe::count_hd_movies();
+                        if (code == 0) {
+                            hd_pack_message = i18n::tr(i18n::Key::FmvHdDone);
+                        } else {
+                            hd_pack_message = format_message(i18n::Key::FmvHdFailedFmt, code);
+                            const std::string detail = last_error_line(hd_pack_log);
+                            if (!detail.empty()) hd_pack_message += "\n" + detail;
+                        }
+                    } else if (now - hd_last_poll > 1500) {
+                        hd_last_poll = now;
+                        oe::hd_tools_available(hd_has_ffmpeg, hd_has_esrgan);
+                        hd_cached_count = oe::count_hd_movies();
+                    }
                     const std::string hd_dir = oe::default_hd_movies_dir();
-                    if (hd_count > 0) {
+                    const bool assets_ok = oe::assets_ready(config);
+                    ImGui::Spacing();
+                    if (hd_cached_count > 0) {
                         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.9f, 0.55f, 1.0f));
-                        ImGui::TextWrapped(i18n::tr(i18n::Key::FmvHdPackStatusFmt), hd_count, hd_dir.c_str());
+                        ImGui::TextWrapped(i18n::tr(i18n::Key::FmvHdPackStatusFmt), hd_cached_count, hd_dir.c_str());
                         ImGui::PopStyleColor();
                     } else {
                         wrapped_colored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), i18n::tr(i18n::Key::FmvHdPackMissing));
                     }
-                    if (ImGui::Button(i18n::tr(i18n::Key::OpenContentFolder))) {
+                    {
+                        char tools_buf[256];
+                        std::snprintf(tools_buf, sizeof tools_buf, i18n::tr(i18n::Key::FmvHdToolsFmt),
+                                      hd_has_ffmpeg ? "OK" : "MISSING", hd_has_esrgan ? "OK" : "no");
+                        wrapped_disabled(tools_buf);
+                    }
+                    if (!assets_ok) {
+                        wrapped_colored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), i18n::tr(i18n::Key::FmvHdNeedAssets));
+                    } else if (!hd_has_ffmpeg) {
+                        wrapped_colored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), i18n::tr(i18n::Key::FmvHdNeedFfmpeg));
+                    }
+                    if (hd_generating) {
+                        if (ImGui::Button(i18n::tr(i18n::Key::FmvHdCancel))) {
+                            oe::stop_hd_pack();
+                            hd_generating = false;
+                            hd_cached_count = oe::count_hd_movies();
+                        }
+                        ImGui::SameLine();
+                        wrapped_disabled(i18n::tr(i18n::Key::FmvHdGenerating));
+                        const std::string line = last_log_line(hd_pack_log);
+                        if (!line.empty()) wrapped_disabled(line.c_str());
+                    } else {
+                        ImGui::BeginDisabled(!assets_ok || !hd_has_ffmpeg);
+                        if (ImGui::Button(i18n::tr(i18n::Key::FmvHdGenerate))) {
+                            hd_pack_message.clear();
+                            if (oe::start_hd_pack(config, hd_pack_log)) hd_generating = true;
+                        }
+                        ImGui::EndDisabled();
+                    }
+                    if (!hd_generating && !hd_pack_message.empty()) {
+                        wrapped_disabled(hd_pack_message.c_str());
+                    }
+                    if (ImGui::Button(i18n::tr(i18n::Key::FmvHdOpenFolder))) {
                         std::error_code ec;
                         std::filesystem::create_directories(hd_dir, ec);
                         oe::open_path(hd_dir);
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button(i18n::tr(i18n::Key::FmvHdOpenLog))) {
+                        std::error_code ec;
+                        if (std::filesystem::exists(hd_pack_log, ec)) oe::open_path(hd_pack_log);
                     }
                 }
                 ImGui::Spacing();

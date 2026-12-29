@@ -72,6 +72,11 @@ bool read_keys_ini(Config &c);
 bool prepare_game(const Config &c, const std::string &log_path);  // starts the build script
 bool prepare_running();
 int prepare_wait();
+void hd_tools_available(bool &has_ffmpeg, bool &has_esrgan);      // checks PATH for ffmpeg / realesrgan-ncnn-vulkan
+bool start_hd_pack(const Config &c, const std::string &log_path); // runs scripts/upscale-fmv.py --resume
+bool hd_pack_running();
+int hd_pack_wait();
+void stop_hd_pack();
 bool game_built(const Config &c);
 bool spawn_game(const Config &c, std::string &error);
 void wait_game();            // poll the game process
