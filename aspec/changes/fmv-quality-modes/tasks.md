@@ -40,12 +40,18 @@
       contra escribir dentro del repo. Probado con 8 tests sintéticos en `tests/python/test_upscale_fmv.py`.
 - [x] Añadir hook de detección en `disc.cpp` (`open_folder`) para `MOVIE/xx/*.PSS` con
       fallback automático y limpio a `realtime` cuando falta el vídeo HD o el decodificador externo.
-- [ ] Puente decodificador de vídeo HD (HW/externo) sincronizado a frames del juego, composición
-      sobre subtítulos/overlays GS y piloto real con `TITLE.PSS` (bloqueado en este host: no hay
-      `ffmpeg`, `ffprobe` ni `realesrgan-ncnn-vulkan` instalados).
+- [x] Puente decodificador de vídeo HD (`runtime/src/gs/gpu/hd_fmv.hpp`) vía pipe binario de
+      `ffmpeg` (`PS2_FFMPEG` o `PATH`), sincronizado a `ps2::frame_count()` y timestamp SCR MPEG-2 PS
+      leído desde `disc.cpp` (`active_movie()`), con `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` + Job Object
+      `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (0 procesos `ffmpeg` huérfanos).
+- [x] Composición en `blit.wgsl` (binding `2` `hd_pixels`, franjas negras y subtítulos de alto
+      contraste en `y > 0.72`).
+- [x] Pilotos reales con `TITLE.PSS` (`121.588133 s`, `1024×896`, `44.93 s` encode,
+      `blockiness 1.618/1.383 → 1.020`) y `EPI00.PSS` (auto-detectado en `state-movie`:
+      `3× u1` `19.84 fps`, `6× u1` `8.21 fps`, `3× u0` `25.49 fps`, todos `exit=0`).
 
-**Gate (parcial)**: pipeline opt-in, dry-run real sobre 61 `.PSS` y fallback limpio listos;
-falta piloto end-to-end en una máquina con `ffmpeg`/GPU dedicada para cerrar y archivar el change.
+**Gate**: cumplido con `ffmpeg` real, fallback limpio verificado cuando falta el vídeo,
+8/8 tests de runtime CI PASS y 41/41 tests Python PASS.
 
 ## Fase 3 — Selector de 3 modos en el launcher (EN/ES) y documentación
 

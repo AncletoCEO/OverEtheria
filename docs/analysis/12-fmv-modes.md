@@ -48,19 +48,51 @@ Captura determinista `state-movie` `frame_08820.ppm` (`1536×1341`, `PS2_SCALE=3
 - El *blocking* en frontera 8×8 baja **`-28,0%`** (`1.358 → 0.978`, prácticamente el valor neutro `1.0`), conservando `SSIM = 0.99999` y variando la energía laplaciana solo `-0,7%`.
 - Compilación de shaders DXC limpia (9 shaders, sin errores WGSL ni de validación en `work/perf/fmv-rt-s*/`).
 
-## 4. Estado de la Opción A (`hd`) — Inventario y límites actuales
+## 4. Opción A (`hd`) — Piloto real con `ffmpeg`, puente en vivo y resultados
 
-Ejecución de `python scripts/upscale-fmv.py --disc work/game/disc --dry-run`:
+### 4.1 Pipeline `scripts/upscale-fmv.py` (con `ffmpeg` 2026-09-24 full build)
 
 ```text
 [upscale-fmv] Found 61 .PSS file(s), 3010.0 MiB total (scale 2x, est. output ~3010.0 MiB, est. time ~16.7 min via ffmpeg).
-[upscale-fmv] Output: C:\Users\tendo\AppData\Local\OverEtheria\hd-movies
-[upscale-fmv] Tools: ffmpeg=MISSING, ffprobe=missing, realesrgan-ncnn-vulkan=missing
-[upscale-fmv] Jobs: 61 pending, 0 skipped (resume=False)
 ```
 
-- **Implementado y probado con fixtures sintéticos**: `scripts/upscale-fmv.py` (escaneo, cabeceras MPEG-2, estimación, `--only`, `--resume`, manifiesto JSON, bloqueo de salida dentro del repo, fallback `realesrgan → ffmpeg`), hook de detección y fallback limpio en `disc.cpp`, y selector de 3 modos en el launcher (`none` / `realtime` / `hd`).
-- **Pendiente para piloto real de vídeo HD** (no disponible en este host): este equipo no tiene instalados `ffmpeg`, `ffprobe` ni `realesrgan-ncnn-vulkan` (y solo cuenta con Intel UHD 620). Quedan pendientes el puente decodificador externo en el host y el piloto end-to-end con `TITLE.PSS` (sync A/V, subtítulos GS y pausa/skip).
+- **`MOVIE/03/TITLE.PSS` → `TITLE.mp4`** (`--scale 2 --encoder ffmpeg --preset veryfast --crf 18 --ffmpeg-dir <bin>`):
+  - Origen: `512×448 @ 30000/1001 fps`, `121.588133 s`, `57.737.220 B` (`55,1 MiB`).
+  - Salida: `1024×896 @ 30000/1001 fps`, **`121.588133 s`** (`3.644` cuadros exactos), `74.285.598 B` (`70,8 MiB`, `4,88 Mbps`, H.264 `yuv420p`).
+  - Tiempo de codificación en i5-8350U (CPU): **`44,93 s`** (~`2,7×` tiempo real).
+- **`MOVIE/03/EPI00.PSS` → `EPI00.mp4`** (el vídeo real de `state-movie.state`):
+  - Origen: `34,8 MiB` → codificado en **`25 s`** (`1024×896 @ 30 fps`).
+- **Comparativa de calidad en `TITLE.PSS` (`t=24 s`, `1024×896`, `scripts/upscale-metrics.py`)**:
+
+| Fuente | `edge_energy` | `laplacian_energy` | `blockiness` (8×8) |
+|---|---:|---:|---:|
+| `TITLE.PSS` 2× nearest | `1.625` | `3.131` (escalones) | `1.618` |
+| `TITLE.PSS` 2× bilinear | `1.518` | `1.543` | `1.383` |
+| **`TITLE.mp4` (`hd_2x`, deblock + Lanczos + unsharp)** | **`1.654`** (`+9.0%` vs bil.) | **`1.880`** (`+21.8%` vs bil.) | **`1.020`** (`-37.0%` vs nn, `-26.2%` vs bil.) |
+
+### 4.2 Puente en el host (`disc.cpp` + `hd_fmv.hpp` + `blit.wgsl`)
+
+- `disc.cpp`: indexa rangos de sectores `MOVIE/xx/*.PSS` tanto en ISO (`g_index`) como en carpeta (`open_folder`), lee el timestamp exacto **SCR** de las cabeceras MPEG-2 PS (`00 00 01 BA`) en cada lectura y expone `ps2::disc::active_movie()`.
+- `hd_fmv.hpp`: lanza `ffmpeg` por pipe binario (`PS2_FFMPEG` o `PATH`) con `-ss <scr>` en un hilo lector con doble buffer sincronizado a `ps2::frame_count()`.
+  - Fix Win32 crítico encontrado en el piloto: restringir los handles heredados con **`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`** (solo `write_pipe` + `NUL` stderr) y adjuntar un Job Object `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` evita que `ffmpeg` retenga el pipe del logger en `on_exit()` o quede huérfano tras `std::_Exit()`. Verificado `orphan ffmpeg count=0`.
+- `blit.wgsl`: binding `2` (`hd_pixels`) y uniforme ampliado a 48 bytes (`hd_width`, `hd_height`, `hd_active`). Preserva franjas negras (`luma < 0.012`) y subtítulos/overlays de alto contraste en la banda inferior (`y > 0.72`).
+
+### 4.3 Rendimiento real en `state-movie` (`EPI00.PSS` → `EPI00.mp4` automático desde ISO)
+
+| Modo (`PS2_FMV_MODE`) | Escala | `PS2_UPSCALE2D` | FPS | `p50` ms | `p95` ms | CPU ms/f | Exit |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `none` | `3×` | `1` | `18.85` | `52.64` | `58.14` | `17.72` | `0` |
+| `realtime` | `3×` | `1` | `18.77` | `52.62` | `59.14` | `19.44` | `0` |
+| **`hd` (`EPI00.mp4` en vivo)** | **`3×`** | **`1`** | **`19.84`** (`+5.3%`) | **`49.66`** | **`55.42`** | `20.18` | `0` |
+| `none` | `6×` | `1` | `5.63` | `177.53` | `191.81` | `27.29` | `0` |
+| **`realtime`** | **`6×`** | **`1`** | **`8.48`** (`+50.6%`) | **`115.46`** | **`134.11`** | `47.77` | `0` |
+| **`hd` (`EPI00.mp4` en vivo)** | **`6×`** | **`1`** | **`8.21`** (`+45.8%`) | **`117.54`** | **`147.50`** | `53.75` | `0` |
+| `none` | `3×` | `0` | `26.02` | `39.19` | `49.83` | `33.94` | `0` |
+| **`realtime`** | **`3×`** | **`0`** | **`26.49`** (`+1.8%`) | **`39.54`** | **`45.48`** | `17.64` | `0` |
+| **`hd` (`EPI00.mp4` en vivo)** | **`3×`** | **`0`** | **`25.49`** (`-2.0%`) | **`37.73`** | **`63.41`** | `38.05` | `0` |
+
+- Fallback verificado cuando el directorio HD está vacío (`TEST 2`): salida limpia `exit=0` en `4,6 s` usando `realtime`.
+- Límite pendiente opcional: probar escenas con subtítulos quemados en GS / fades reales y opcionalmente añadir soporte `realesrgan-ncnn-vulkan` en una máquina con GPU dedicada (o QuickSync `h264_qsv` en `upscale-fmv.py` para acelerar el encode de los 61 vídeos).
 
 ## 5. Comandos de reproducción
 

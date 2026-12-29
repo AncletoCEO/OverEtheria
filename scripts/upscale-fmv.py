@@ -125,11 +125,19 @@ def discover_pss_files(disc_dir: pathlib.Path, only: Optional[List[str]] = None)
     return [p for p in files if any(n in p.relative_to(disc_dir).as_posix().lower() for n in needles)]
 
 
-def detect_tools() -> Dict[str, Optional[str]]:
+def detect_tools(ffmpeg_dir: Optional[pathlib.Path] = None) -> Dict[str, Optional[str]]:
+    def find(name: str) -> Optional[str]:
+        if ffmpeg_dir:
+            ext = ".exe" if os.name == "nt" else ""
+            for cand in (ffmpeg_dir / f"{name}{ext}", ffmpeg_dir / "bin" / f"{name}{ext}"):
+                if cand.is_file():
+                    return str(cand)
+        return shutil.which(name)
+
     return {
-        "ffmpeg": shutil.which("ffmpeg"),
-        "ffprobe": shutil.which("ffprobe"),
-        "realesrgan": shutil.which("realesrgan-ncnn-vulkan"),
+        "ffmpeg": find("ffmpeg"),
+        "ffprobe": find("ffprobe"),
+        "realesrgan": find("realesrgan-ncnn-vulkan"),
     }
 
 
@@ -330,6 +338,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--resume", action="store_true", help="Skip videos already completed in manifest")
     parser.add_argument("--dry-run", action="store_true", help="Inspect inventory and print estimates only")
     parser.add_argument("--manifest", type=pathlib.Path, help="Custom manifest JSON path (default: <out>/hd-movies-manifest.json)")
+    parser.add_argument("--ffmpeg-dir", type=pathlib.Path, help="Optional directory containing ffmpeg/ffprobe binaries")
     parser.add_argument("--allow-repo-output", action="store_true", help="Bypass safeguard against writing inside git repo")
     return parser.parse_args(argv)
 
@@ -353,7 +362,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[upscale-fmv] No .PSS files found under {disc_dir}/MOVIE", file=sys.stderr)
         return 1
 
-    tools = detect_tools()
+    tools = detect_tools(args.ffmpeg_dir)
     chosen, tool_err = choose_encoder(args.encoder, tools)
     est = estimate_pack(files, args.scale, chosen)
     manifest = load_manifest(manifest_path)

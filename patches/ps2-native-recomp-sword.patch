@@ -524,6 +524,28 @@ index e7ebcb1..034d5b1 100644
              programs.push_back(analyse(images.back(), seeds, {}));
              overlay_code += code_size(programs.back());
              translations.push_back({&images.back(), &programs.back(), nullptr, "m_" + o.name + "_", false, o.name, o.size,
+diff --git a/runtime/include/ps2/disc.hpp b/runtime/include/ps2/disc.hpp
+index 0f1af64..520c381 100644
+--- a/runtime/include/ps2/disc.hpp
++++ b/runtime/include/ps2/disc.hpp
+@@ -17,6 +17,17 @@ struct Entry {
+     bool directory;
+ };
+ 
++struct ActiveMovie {
++    std::string rel_path;         // e.g. "MOVIE/03/TITLE.PSS"
++    std::string hd_path;          // matched HD replacement file on disk, or empty
++    double scr_seconds = -1.0;    // MPEG-2 PS SCR timestamp at last read pack header, or -1 if unknown
++    std::uint64_t read_frame = 0; // ps2::frame_count() of the most recent read inside this movie
++    std::uint64_t open_seq = 0;   // increments whenever the active movie changes
++    bool active = false;
++};
++
++ActiveMovie active_movie();
++
+ using Reader = std::function<std::size_t(std::uint64_t offset, void *out, std::size_t size)>;
+ using Probe = std::function<bool(std::uint64_t offset, std::size_t size)>;
+ 
 diff --git a/runtime/include/ps2/generated.hpp b/runtime/include/ps2/generated.hpp
 index ff0489b..9602fe7 100644
 --- a/runtime/include/ps2/generated.hpp
@@ -563,10 +585,16 @@ index caf4151..9a8951c 100644
  
  struct WindowTarget {
 diff --git a/runtime/src/disc.cpp b/runtime/src/disc.cpp
-index 340aba7..62783cb 100644
+index 340aba7..a91dab8 100644
 --- a/runtime/src/disc.cpp
 +++ b/runtime/src/disc.cpp
-@@ -6,8 +6,12 @@
+@@ -1,13 +1,18 @@
+ #include "ps2/disc.hpp"
+ #include "ps2/hitch.hpp"
+ #include "ps2/os.hpp"
++#include "ps2/system.hpp"
+ #include "load_stats.hpp"
+ 
  #include <algorithm>
  #include <cctype>
  #include <cstdio>
@@ -579,7 +607,24 @@ index 340aba7..62783cb 100644
  #include <set>
  
  namespace ps2::disc {
-@@ -33,6 +37,59 @@ std::string upper(std::string s) {
+@@ -22,6 +27,16 @@ std::uint32_t g_layer1 = 0;
+ std::map<std::string, Entry> g_index;
+ bool g_indexed = false;  // the reads while the file system is being read are not the game's
+ 
++struct MovieRange {
++    std::uint32_t first;
++    std::uint32_t last;
++    std::string rel;
++};
++std::vector<MovieRange> g_movie_ranges;
++std::mutex g_movie_mu;
++ActiveMovie g_active_movie;
++std::uint64_t g_movie_seq = 0;
++
+ std::uint32_t u32(const std::uint8_t *p) {
+     std::uint32_t v;
+     std::memcpy(&v, p, 4);
+@@ -33,6 +48,146 @@ std::string upper(std::string s) {
      return s;
  }
  
@@ -603,8 +648,97 @@ index 340aba7..62783cb 100644
 +    return {};
 +}
 +
++// Resolves the pre-upscaled replacement file path on disk (empty if missing).
++std::string find_hd_movie(const std::string &rel) {
++    const std::string base = default_hd_movies_dir();
++    if (base.empty()) return {};
++    const std::filesystem::path stem = std::filesystem::path(base) / std::filesystem::path(rel);
++    std::error_code ec;
++    for (const char *ext : {".mp4", ".mkv", ".webm"}) {
++        std::filesystem::path candidate = stem;
++        candidate.replace_extension(ext);
++        if (std::filesystem::is_regular_file(candidate, ec) && !ec) return candidate.string();
++    }
++    return {};
++}
++
++// Parses MPEG-2 PS pack header SCR (00 00 01 BA) at a 2048-byte sector start.
++double parse_ps_scr(const std::uint8_t *sec, std::size_t len) {
++    if (len < 14 || sec[0] != 0 || sec[1] != 0 || sec[2] != 1 || sec[3] != 0xBA) return -1.0;
++    const std::uint8_t *b = sec + 4;
++    if ((b[0] & 0xC4u) != 0x44u) return -1.0;
++    std::uint64_t s = static_cast<std::uint64_t>((b[0] >> 3) & 7u) << 30;
++    s |= static_cast<std::uint64_t>(b[0] & 3u) << 28;
++    s |= static_cast<std::uint64_t>(b[1]) << 20;
++    s |= static_cast<std::uint64_t>((b[2] >> 3) & 0x1Fu) << 15;
++    s |= static_cast<std::uint64_t>(b[2] & 3u) << 13;
++    s |= static_cast<std::uint64_t>(b[3]) << 5;
++    s |= static_cast<std::uint64_t>((b[4] >> 3) & 0x1Fu);
++    return static_cast<double>(s) / 90000.0;
++}
++
++bool is_movie_rel(const std::string &rel, std::string &normalized) {
++    normalized = rel;
++    for (char &ch : normalized)
++        if (ch == '\\') ch = '/';
++    const std::string up = upper(normalized);
++    if (up.size() < 11) return false;
++    const bool starts_movie = up.compare(0, 6, "MOVIE/") == 0;
++    const bool ends_pss = up.compare(up.size() - 4, 4, ".PSS") == 0;
++    return starts_movie && ends_pss;
++}
++
++void rebuild_movie_ranges_from_index() {
++    std::lock_guard<std::mutex> lock(g_movie_mu);
++    g_movie_ranges.clear();
++    if (!hd_fmv_mode_enabled()) return;
++    for (const auto &[path, e] : g_index) {
++        if (e.directory || !e.size) continue;
++        std::string norm;
++        if (!is_movie_rel(path, norm)) continue;
++        const std::uint32_t sectors = (e.size + kSector - 1) / kSector;
++        g_movie_ranges.push_back({e.sector, e.sector + sectors, norm});
++    }
++    std::sort(g_movie_ranges.begin(), g_movie_ranges.end(),
++              [](const MovieRange &a, const MovieRange &b) { return a.first < b.first; });
++}
++
++void track_movie_read(std::uint32_t sector, std::uint32_t count, const void *buf) {
++    if (!hd_fmv_mode_enabled() || !g_indexed || !count || !buf) return;
++    std::lock_guard<std::mutex> lock(g_movie_mu);
++    if (g_movie_ranges.empty()) return;
++    auto it = std::upper_bound(g_movie_ranges.begin(), g_movie_ranges.end(), sector,
++                               [](std::uint32_t s, const MovieRange &r) { return s < r.first; });
++    if (it == g_movie_ranges.begin()) return;
++    --it;
++    if (sector >= it->last) return;
++    const bool changed = !g_active_movie.active || upper(g_active_movie.rel_path) != upper(it->rel);
++    if (changed) {
++        g_active_movie.rel_path = it->rel;
++        g_active_movie.hd_path = find_hd_movie(it->rel);
++        g_active_movie.scr_seconds = -1.0;
++        g_active_movie.open_seq = ++g_movie_seq;
++        g_active_movie.active = true;
++        if (!g_active_movie.hd_path.empty()) {
++            std::fprintf(stderr, "[disc] HD FMV matched: %s -> %s\n", it->rel.c_str(), g_active_movie.hd_path.c_str());
++        } else {
++            std::fprintf(stderr, "[disc] HD FMV missing for %s in %s; falling back to realtime mode\n",
++                         it->rel.c_str(), default_hd_movies_dir().c_str());
++        }
++    }
++    g_active_movie.read_frame = ps2::frame_count();
++    const auto *bytes = static_cast<const std::uint8_t *>(buf);
++    const std::uint32_t scan = std::min<std::uint32_t>(count, 16u);
++    for (std::uint32_t i = 0; i < scan; ++i) {
++        const double scr = parse_ps_scr(bytes + static_cast<std::size_t>(i) * kSector, kSector);
++        if (scr >= 0.0) {
++            g_active_movie.scr_seconds = scr;
++            break;
++        }
++    }
++}
++
 +// Logs once per movie open when PS2_FMV_MODE=hd whether a pre-upscaled replacement exists on disk.
-+// Playback falls back cleanly to realtime deblock+EASU/RCAS when no HD video or decoder bridge is active.
 +void note_hd_movie_open(const std::string &full_path) {
 +    if (!hd_fmv_mode_enabled()) return;
 +    std::string norm = full_path;
@@ -614,32 +748,30 @@ index 340aba7..62783cb 100644
 +    const std::size_t pos = up.rfind("/MOVIE/");
 +    if (pos == std::string::npos || up.size() < 4 || up.compare(up.size() - 4, 4, ".PSS") != 0) return;
 +    const std::string rel = norm.substr(pos + 1);
++    std::lock_guard<std::mutex> lock(g_movie_mu);
++    const std::string hd = find_hd_movie(rel);
++    if (!g_active_movie.active || upper(g_active_movie.rel_path) != upper(rel)) {
++        g_active_movie.rel_path = rel;
++        g_active_movie.hd_path = hd;
++        g_active_movie.scr_seconds = -1.0;
++        g_active_movie.open_seq = ++g_movie_seq;
++        g_active_movie.active = true;
++    }
++    g_active_movie.read_frame = ps2::frame_count();
 +    static std::set<std::string> seen;
 +    if (!seen.insert(upper(rel)).second) return;
-+    const std::string base = default_hd_movies_dir();
-+    if (base.empty()) {
-+        std::fprintf(stderr, "[disc] HD FMV %s: no hd-movies directory configured (PS2_HD_MOVIES_DIR); falling back to realtime mode\n", rel.c_str());
-+        return;
++    if (!hd.empty()) {
++        std::fprintf(stderr, "[disc] HD FMV matched: %s -> %s\n", rel.c_str(), hd.c_str());
++    } else {
++        std::fprintf(stderr, "[disc] HD FMV missing for %s in %s; falling back to realtime mode\n",
++                     rel.c_str(), default_hd_movies_dir().c_str());
 +    }
-+    const std::filesystem::path stem = std::filesystem::path(base) / std::filesystem::path(rel);
-+    std::error_code ec;
-+    for (const char *ext : {".mp4", ".mkv", ".webm"}) {
-+        std::filesystem::path candidate = stem;
-+        candidate.replace_extension(ext);
-+        if (std::filesystem::is_regular_file(candidate, ec) && !ec) {
-+            const std::string cand = candidate.string();
-+            std::fprintf(stderr, "[disc] HD FMV matched: %s -> %s (external decoder bridge not yet enabled; falling back to realtime mode)\n",
-+                         rel.c_str(), cand.c_str());
-+            return;
-+        }
-+    }
-+    std::fprintf(stderr, "[disc] HD FMV missing for %s in %s; falling back to realtime mode\n", rel.c_str(), base.c_str());
 +}
 +
  // The image is untrusted (a damaged rip, or a crafted file): a directory that cannot be right is left out with one line, never
  // read past its buffer. No real directory is near this size (a record is at least 34 bytes: 16 MiB is half a million names).
  constexpr std::uint32_t kMaxDirectory = 16u << 20;
-@@ -86,9 +143,163 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
+@@ -86,9 +241,163 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
  
  void self_check();
  
@@ -803,6 +935,32 @@ index 340aba7..62783cb 100644
      std::FILE *file = os::open(path, "rb");
      if (!file) return false;
  #if defined(_WIN32)
+@@ -140,6 +449,7 @@ bool open(const std::string &name, std::uint64_t size, Reader reader, Probe prob
+     std::fprintf(stderr, "[disc] %s: %zu files, %llu sectors, layer 1 at %u\n", name.c_str(), g_index.size(),
+                  static_cast<unsigned long long>(g_size / kSector), g_layer1);
+     g_indexed = true;
++    rebuild_movie_ranges_from_index();
+     if (!os::env("PS2_DISC_CHECK").empty()) self_check();
+     return true;
+ }
+@@ -158,6 +468,7 @@ bool read(std::uint32_t sector, std::uint32_t count, void *out) {
+         if (ms > hitch::threshold_ms() / 3) std::fprintf(stderr, "[hitch] disc read of %u sectors at sector %u (%.1f MB) took %.1f ms\n", count, sector, want / 1048576.0, ms);
+     }
+     if (got < want) std::memset(static_cast<std::uint8_t *>(out) + got, 0, want - got);
++    track_movie_read(sector, count, out);
+     // A game on a two-layer disc reads the second layer with the same sector numbers, which simply continue: the layer
+     // boundary is not a gap in the image. Say so once, and say it when a read comes back short (the rest is filled with
+     // zeros, which would otherwise go unnoticed). PS2_TRACE_DISC=1 prints every read in layer 1 and past the 4 GiB line.
+@@ -217,4 +528,9 @@ std::optional<Entry> find(const std::string &raw) {
+ std::uint32_t layer1_start() { return g_layer1; }
+ std::uint64_t sector_count() { return g_size / kSector; }
+ 
++ActiveMovie active_movie() {
++    std::lock_guard<std::mutex> lock(g_movie_mu);
++    return g_active_movie;
++}
++
+ }
 diff --git a/runtime/src/dispatch.cpp b/runtime/src/dispatch.cpp
 index ed357db..22e4b4e 100644
 --- a/runtime/src/dispatch.cpp
@@ -1017,7 +1175,7 @@ index d7b8189..294f63f 100644
  
  void scan_signals(int path, const std::uint8_t *data, std::uint32_t qwc) { scan(g_scan[path], data, qwc); }
 diff --git a/runtime/src/gs/gpu/blit.wgsl b/runtime/src/gs/gpu/blit.wgsl
-index ae5f346..5be2ff8 100644
+index ae5f346..8833d1e 100644
 --- a/runtime/src/gs/gpu/blit.wgsl
 +++ b/runtime/src/gs/gpu/blit.wgsl
 @@ -1,4 +1,7 @@
@@ -1028,7 +1186,23 @@ index ae5f346..5be2ff8 100644
  // Smooth edges: how slanted an edge must be (smaller direction part / larger one) and how far along it the blend may reach.
  const EDGE_SLANT: f32 = 0.04;
  const EDGE_REACH: f32 = 6.0;
-@@ -184,10 +187,148 @@ fn edge_aa(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
+@@ -12,10 +15,15 @@ struct Blit {
+     out_width: u32,
+     out_height: u32,
+     options: u32,
++    hd_width: u32,
++    hd_height: u32,
++    hd_active: u32,
++    hd_reserved: u32,
+ }
+ 
+ @group(0) @binding(0) var<storage, read> pixels: array<u32>;
+ @group(0) @binding(1) var<uniform> blit: Blit;
++@group(0) @binding(2) var<storage, read> hd_pixels: array<u32>;
+ 
+ struct VertexOut {
+     @builtin(position) position: vec4<f32>,
+@@ -184,14 +192,180 @@ fn edge_aa(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
      return center + (select(b, a, lb < low || lb > high) - plain);
  }
  
@@ -1165,6 +1339,32 @@ index ae5f346..5be2ff8 100644
 +    return col;
 +}
 +
++fn hd_texel(x: i32, y: i32) -> vec3<f32> {
++    let cx = u32(clamp(x, 0, i32(blit.hd_width) - 1));
++    let cy = u32(clamp(y, 0, i32(blit.hd_height) - 1));
++    return unpack4x8unorm(hd_pixels[cy * blit.hd_width + cx]).rgb;
++}
++
++// Samples the pre-upscaled HD video frame (PS2_FMV_MODE=hd) with bilinear filtering.
++// Keeps pure-black GS letterbox bars untouched and lets high-contrast GS overlays/subtitles show through.
++fn hd_scene(uv: vec2<f32>) -> vec3<f32> {
++    let gs = scene(uv);
++    let lgs = luma(gs);
++    if (lgs < 0.012) { return gs; }
++    let size = vec2<f32>(f32(blit.hd_width), f32(blit.hd_height));
++    let p = uv * size - 0.5;
++    let origin = floor(p);
++    let f = p - origin;
++    let x = i32(origin.x);
++    let y = i32(origin.y);
++    let top = mix(hd_texel(x, y), hd_texel(x + 1, y), f.x);
++    let bottom = mix(hd_texel(x, y + 1), hd_texel(x + 1, y + 1), f.x);
++    let hd = mix(top, bottom, f.y);
++    // Preserve high-contrast GS subtitles/overlays in the lower band without touching normal anime line art.
++    if (uv.y > 0.72 && lgs > 0.85 && abs(lgs - luma(hd)) > 0.35) { return gs; }
++    return hd;
++}
++
  @fragment
  fn fs(in: VertexOut) -> @location(0) vec4<f32> {
 +    if ((blit.options & 8u) != 0u && (in.uv.x < 0.125 || in.uv.x > 0.875)) {
@@ -1172,17 +1372,30 @@ index ae5f346..5be2ff8 100644
 +    }
      var c: vec3<f32>;
 -    if ((blit.options & 4u) != 0u) {
-+    if ((blit.options & 16u) != 0u) {
++    if (blit.hd_active != 0u) {
++        c = hd_scene(in.uv);
++    } else if ((blit.options & 16u) != 0u) {
 +        c = fmv_realtime_scene(in.uv);
 +    } else if ((blit.options & 4u) != 0u) {
          c = sharp_scene(in.uv);
      } else {
          c = scene(in.uv);
+     }
+-    if ((blit.options & 1u) != 0u) { c = edge_aa(in.uv, c); }
++    if ((blit.options & 1u) != 0u && blit.hd_active == 0u) { c = edge_aa(in.uv, c); }
+     return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+ }
 diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
-index c99d52d..426d8d0 100644
+index c99d52d..0a1efd3 100644
 --- a/runtime/src/gs/gpu/gpu.cpp
 +++ b/runtime/src/gs/gpu/gpu.cpp
-@@ -29,6 +29,7 @@ extern const char kBlitShader[];
+@@ -1,4 +1,5 @@
+ #include "gpu.hpp"
++#include "hd_fmv.hpp"
+ #include "overlay.hpp"
+ #include "ps2/hitch.hpp"
+ #include "ps2/os.hpp"
+@@ -29,6 +30,7 @@ extern const char kBlitShader[];
  
  namespace ps2::gs {
  void swizzle_tables(std::vector<std::uint32_t> &out);
@@ -1190,7 +1403,7 @@ index c99d52d..426d8d0 100644
  }
  
  namespace ps2::gs::gpu {
-@@ -45,6 +46,9 @@ constexpr std::uint32_t kPrimWords = 28;
+@@ -45,6 +47,9 @@ constexpr std::uint32_t kPrimWords = 28;
  constexpr std::uint32_t kSetupWords = 40;  // 25 fields, then the texture, frame and depth formats as the shader needs them (fmt_words)
  constexpr std::uint32_t kDecodedWords = 4u << 20;
  constexpr std::uint32_t kDecodePrims = 64;
@@ -1200,7 +1413,20 @@ index c99d52d..426d8d0 100644
  
  
  Mode g_mode = Mode::off;
-@@ -74,10 +78,24 @@ struct Overlay {
+@@ -59,7 +64,12 @@ std::uint32_t g_frame_latency = 0;  // pictures the swap chain may keep in fligh
+ std::uint32_t g_surface_width = 0, g_surface_height = 0;
+ WGPURenderPipeline g_blit = nullptr;
+ WGPUBindGroup g_blit_group = nullptr;
++WGPUBindGroupLayout g_blit_layout = nullptr;
+ WGPUBuffer g_blit_params = nullptr;
++WGPUBuffer g_hd_buffer = nullptr;
++std::uint64_t g_hd_capacity = 0;
++std::uint64_t g_hd_uploaded_seq = 0;
++hd_fmv::Player g_hd_player;
+ // The overlay (overlay.hpp): the quick menu's panel, drawn over the game's picture in the present pass with alpha blending. Its pixels
+ // sit in a storage buffer like everything else here (no texture: the same code on every backend and in the browser build).
+ struct Overlay {
+@@ -74,10 +84,24 @@ struct Overlay {
  std::uint32_t g_field = 0, g_last_width = 0, g_last_height = 0;
  bool g_have_previous = false;
  std::uint32_t g_scale = 1, g_copy_words = 1u << 20, g_field_words = 1u << 19;
@@ -1225,7 +1451,7 @@ index c99d52d..426d8d0 100644
  WGPUQuerySet g_queries = nullptr;
  WGPUBuffer g_query_resolve = nullptr, g_query_read = nullptr;
  bool g_query_pending = false, g_query_ready = false;
-@@ -141,8 +159,8 @@ std::vector<BenchInfo> g_bench_info;
+@@ -141,8 +165,8 @@ std::vector<BenchInfo> g_bench_info;
  std::uint64_t g_vblanks = 0;
  
  // PS2_BATCH_LOG=1: once per frame, why the drawing batches ended (docs/speed.md, "The arena dip")
@@ -1236,7 +1462,7 @@ index c99d52d..426d8d0 100644
  Why g_why = kWhyFlush;
  std::uint32_t g_why_runs[kWhys] = {}, g_why_prims[kWhys] = {};
  const bool g_batch_log = std::getenv("PS2_BATCH_LOG") != nullptr;
-@@ -232,6 +250,7 @@ struct Batch {
+@@ -232,6 +256,7 @@ struct Batch {
      int minx = 1 << 30, miny = 1 << 30, maxx = -1, maxy = -1;
      std::uint32_t fbp = 0, fbw = 0, fpsm = 0, zbp = 0, zpsm = 0;
      bool zte = false, zwrite = false;
@@ -1244,7 +1470,7 @@ index c99d52d..426d8d0 100644
      std::uint32_t texflushes = 0;
      int rx0 = 0, ry0 = 0, rx1 = -2, ry1 = -2;
      Range fb_range, z_range;
-@@ -244,6 +263,7 @@ struct SetupCache {
+@@ -244,6 +269,7 @@ struct SetupCache {
      std::uint32_t flags = 0;
      std::uint64_t key = 0;
      Range tex;
@@ -1252,7 +1478,7 @@ index c99d52d..426d8d0 100644
  } g_setup_cache;
  
  struct PreOp {
-@@ -574,12 +594,16 @@ std::vector<Decode> g_decodes;
+@@ -574,12 +600,16 @@ std::vector<Decode> g_decodes;
  void plan_decodes(std::uint32_t prims) {
      Batch &b = g_batch;
      g_decodes.clear();
@@ -1270,7 +1496,7 @@ index c99d52d..426d8d0 100644
          bool shared = false;
          for (const Decode &d : g_decodes) {
              const std::uint32_t *o = b.setups.data() + d.setup * kSetupWords;
-@@ -676,6 +700,7 @@ void flush_batch() {
+@@ -676,6 +706,7 @@ void flush_batch() {
      Batch &b = g_batch;
      if (b.prims.empty()) {
          b.key = ~0ull;
@@ -1278,7 +1504,7 @@ index c99d52d..426d8d0 100644
          return;
      }
      const std::uint32_t prims = static_cast<std::uint32_t>(b.prims.size() / kPrimWords);
-@@ -775,6 +800,7 @@ void flush_batch() {
+@@ -775,6 +806,7 @@ void flush_batch() {
      b.setup_serial = 0;
      g_batch_reads.clear();
      b.key = ~0ull;
@@ -1286,7 +1512,7 @@ index c99d52d..426d8d0 100644
      b.minx = b.miny = 1 << 30;
      b.maxx = b.maxy = -1;
  }
-@@ -1035,8 +1061,10 @@ void profile_submit() {
+@@ -1035,8 +1067,10 @@ void profile_submit() {
          std::size_t info = 0;
          for (std::uint32_t i = 0; t && i < n; ++i) {
              while (info < g_command_info.size() && g_command_info[info].index < i) ++info;
@@ -1298,7 +1524,7 @@ index c99d52d..426d8d0 100644
              if (info < g_command_info.size() && g_command_info[info].index == i)
                  for (std::uint32_t v : g_command_info[info].values) std::fprintf(g_profile_out, " %u", v);
              std::fprintf(g_profile_out, "\n");
-@@ -1087,7 +1115,8 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1087,7 +1121,8 @@ void submit(WGPUTextureView present_view = nullptr) {
              std::uint64_t t[2];
              std::memcpy(t, mapped, sizeof t);
              if (t[1] > t[0]) {
@@ -1308,7 +1534,7 @@ index c99d52d..426d8d0 100644
                  ++g_measured;
              }
          }
-@@ -1178,6 +1207,25 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1178,6 +1213,25 @@ void submit(WGPUTextureView present_view = nullptr) {
  #else
      wgpuDevicePoll(g_device, false, nullptr);
  #endif
@@ -1334,7 +1560,7 @@ index c99d52d..426d8d0 100644
      g_commands.clear();
      g_command_info.clear();
      ++g_serial;
-@@ -1486,7 +1534,12 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
+@@ -1486,7 +1540,12 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
      out[4] = mask;
  }
  
@@ -1348,7 +1574,7 @@ index c99d52d..426d8d0 100644
      const Context &c = st.ctx[(attr >> 9) & 1u];
      std::uint32_t flags = 0;
      if (attr & 0x8u) flags |= 1u;
-@@ -1534,6 +1587,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
+@@ -1534,6 +1593,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
      w[22] = g_clut_slot;
      w[23] = z_max(zpsm);
      w[24] = 0xFFFFFFFFu;
@@ -1363,7 +1589,7 @@ index c99d52d..426d8d0 100644
      fmt_words(w[14], w[12], w[13], w + 25);
      fmt_words(w[3], w[1], w[2], w + 30);
      fmt_words(w[6], w[5], w[2], w + 35);
-@@ -1608,6 +1669,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
+@@ -1608,6 +1675,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
      return false;
  }
  
@@ -1413,7 +1639,16 @@ index c99d52d..426d8d0 100644
  void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *color) {
      const Vertex &c = color ? *color : v;
      rec[12 + n] = c.r | (static_cast<std::uint32_t>(c.g) << 8) | (static_cast<std::uint32_t>(c.b) << 16) | (static_cast<std::uint32_t>(c.a) << 24);
-@@ -1724,6 +1828,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+@@ -1621,7 +1731,7 @@ void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *c
+ 
+ Mode g_current_mode = Mode::off;
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(_WINDOWS_)
+ extern "C" unsigned long __stdcall GetModuleFileNameW(void *module, wchar_t *name, unsigned long size);
+ #endif
+ 
+@@ -1724,6 +1834,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
      dd.requiredLimits = &limits;
      const WGPUFeatureName timestamp_feature = WGPUFeatureName_TimestampQuery;
      g_timestamps = wgpuAdapterHasFeature(adapter, WGPUFeatureName_TimestampQuery);
@@ -1421,7 +1656,7 @@ index c99d52d..426d8d0 100644
      if (g_timestamps) {
          dd.requiredFeatureCount = 1;
          dd.requiredFeatures = &timestamp_feature;
-@@ -1769,7 +1874,9 @@ bool init(Mode m) {
+@@ -1769,7 +1880,9 @@ bool init(Mode m) {
          for (char &c : backend) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
          if (backend == "vulkan") order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"}), forced = true;
          else if (backend == "dx12" || backend == "d3d12") order.push_back({WGPUInstanceBackend_DX12, "Direct3D 12"}), forced = true;
@@ -1432,7 +1667,7 @@ index c99d52d..426d8d0 100644
      }
      if (order.empty()) {
  #ifdef _WIN32
-@@ -1777,6 +1884,9 @@ bool init(Mode m) {
+@@ -1777,6 +1890,9 @@ bool init(Mode m) {
          order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"});
  #else
          order.push_back({WGPUInstanceBackend_Primary, "the best API"});
@@ -1442,7 +1677,7 @@ index c99d52d..426d8d0 100644
  #endif
      }
  #endif
-@@ -1809,6 +1919,12 @@ bool init(Mode m) {
+@@ -1809,6 +1925,12 @@ bool init(Mode m) {
      else if (order.size() > 1) std::fprintf(stderr, "[gpu] graphics API: %s (%s could not be used, see above)\n", chosen->name, order[0].name);
      if (g_dx12_compiler) std::fprintf(stderr, "[gpu] Direct3D 12 shader compiler: %s (PS2_DX12_COMPILER=fxc|dxc picks)\n", g_dx12_compiler);
      g_queue = wgpuDeviceGetQueue(g_device);
@@ -1455,7 +1690,7 @@ index c99d52d..426d8d0 100644
  
      if (const std::string spec = os::env("PS2_GPU_PROFILE"); !spec.empty()) {
          char path[512] = {};
-@@ -1827,7 +1943,37 @@ bool init(Mode m) {
+@@ -1827,7 +1949,37 @@ bool init(Mode m) {
              g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
          }
      }
@@ -1494,7 +1729,7 @@ index c99d52d..426d8d0 100644
      g_copy_words = (1u << 20) * g_scale * g_scale;
      if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
      g_tiles_per_row = (2048 * static_cast<int>(g_scale) + g_tile - 1) / g_tile;
-@@ -1932,20 +2078,22 @@ bool init(Mode m) {
+@@ -1932,20 +2084,22 @@ bool init(Mode m) {
      return true;
  }
  
@@ -1520,7 +1755,7 @@ index c99d52d..426d8d0 100644
          cache.key = static_cast<std::uint64_t>(w[1]) | (static_cast<std::uint64_t>(w[2]) << 14) | (static_cast<std::uint64_t>(w[3]) << 20) |
                      (static_cast<std::uint64_t>(w[5]) << 26) | (static_cast<std::uint64_t>(w[6]) << 40);
          if (cache.flags & 2u) {
-@@ -2062,6 +2210,16 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2062,6 +2216,16 @@ void draw(const State &st, const Vertex *v, int count) {
          g_why = kWhyKey;
          emit_all();
      }
@@ -1537,7 +1772,7 @@ index c99d52d..426d8d0 100644
      const Range &tex = cache.tex;
      if (flags & 2u) {
          if (!b.prims.empty()) {
-@@ -2086,7 +2244,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2086,7 +2250,7 @@ void draw(const State &st, const Vertex *v, int count) {
                      const bool small = rect[2] - rect[0] < 64 && rect[3] - rect[1] < 64;
                      const bool cached = b.texflushes == g_texflushes && small && shares_frame(setup, b);
                      const bool same = shares_frame(setup, b);
@@ -1546,7 +1781,7 @@ index c99d52d..426d8d0 100644
                      if (frame || (b.zwrite && !z_untouched && used.overlaps(b.z_range.lo, b.z_range.hi))) {
                          if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) {
                              int hit = -1;
-@@ -2116,6 +2274,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2116,6 +2280,7 @@ void draw(const State &st, const Vertex *v, int count) {
          b.zpsm = setup[6];
          b.zte = false;
          b.zwrite = false;
@@ -1554,7 +1789,7 @@ index c99d52d..426d8d0 100644
          b.rx1 = -2;
      }
      b.zte = b.zte || zte;
-@@ -2368,6 +2527,10 @@ void stats() {
+@@ -2368,6 +2533,10 @@ void stats() {
      std::fprintf(stderr, "[gpu] %llu submits, dispatches:", static_cast<unsigned long long>(g_submits));
      for (int i = 0; i < kPipelines; ++i) std::fprintf(stderr, " %s %llu", kEntryPoints[i], static_cast<unsigned long long>(g_dispatches[i]));
      std::fprintf(stderr, "\n");
@@ -1565,7 +1800,7 @@ index c99d52d..426d8d0 100644
  }
  
  void configure_surface() {
-@@ -2462,6 +2625,10 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2462,6 +2631,10 @@ bool attach_surface(const SurfaceTarget &target) {
          else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
      }
      if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
@@ -1576,17 +1811,115 @@ index c99d52d..426d8d0 100644
      {
          std::string offers;
          for (std::size_t i = 0; i < caps.presentModeCount; ++i) offers += std::string(i ? ", " : "") + present_mode_name(caps.presentModes[i]);
-@@ -2646,7 +2813,8 @@ bool present(const DisplaySource &src) {
+@@ -2478,20 +2651,24 @@ bool attach_surface(const SurfaceTarget &target) {
+     WGPUShaderModuleDescriptor md = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
+     md.nextInChain = &source.chain;
+     WGPUShaderModule module = wgpuDeviceCreateShaderModule(g_device, &md);
+-    WGPUBindGroupLayoutEntry le[2] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
++    WGPUBindGroupLayoutEntry le[3] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
++                                     WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+     le[0].binding = 0;
+     le[0].visibility = WGPUShaderStage_Fragment;
+     le[0].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+     le[1].binding = 1;
+     le[1].visibility = WGPUShaderStage_Fragment;
+     le[1].buffer.type = WGPUBufferBindingType_Uniform;
++    le[2].binding = 2;
++    le[2].visibility = WGPUShaderStage_Fragment;
++    le[2].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+     WGPUBindGroupLayoutDescriptor ld = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+-    ld.entryCount = 2;
++    ld.entryCount = 3;
+     ld.entries = le;
+-    WGPUBindGroupLayout layout = wgpuDeviceCreateBindGroupLayout(g_device, &ld);
++    g_blit_layout = wgpuDeviceCreateBindGroupLayout(g_device, &ld);
+     WGPUPipelineLayoutDescriptor pld = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+     pld.bindGroupLayoutCount = 1;
+-    pld.bindGroupLayouts = &layout;
++    pld.bindGroupLayouts = &g_blit_layout;
+     WGPUPipelineLayout pipeline_layout = wgpuDeviceCreatePipelineLayout(g_device, &pld);
+     WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
+     color.format = g_surface_format;
+@@ -2508,20 +2685,24 @@ bool attach_surface(const SurfaceTarget &target) {
+     g_blit = wgpuDeviceCreateRenderPipeline(g_device, &rd);
+     wgpuShaderModuleRelease(module);
+     wgpuPipelineLayoutRelease(pipeline_layout);
+-    g_blit_params = make_buffer(32, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
+-    WGPUBindGroupEntry be[2] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
++    g_blit_params = make_buffer(48, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
++    g_hd_capacity = 4;
++    g_hd_buffer = make_buffer(g_hd_capacity, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
++    WGPUBindGroupEntry be[3] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
+     be[0].binding = 0;
+     be[0].buffer = g_scratch;
+     be[0].size = WGPU_WHOLE_SIZE;
+     be[1].binding = 1;
+     be[1].buffer = g_blit_params;
+-    be[1].size = 32;
++    be[1].size = 48;
++    be[2].binding = 2;
++    be[2].buffer = g_hd_buffer;
++    be[2].size = WGPU_WHOLE_SIZE;
+     WGPUBindGroupDescriptor bd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+-    bd.layout = layout;
+-    bd.entryCount = 2;
++    bd.layout = g_blit_layout;
++    bd.entryCount = 3;
+     bd.entries = be;
+     g_blit_group = wgpuDeviceCreateBindGroup(g_device, &bd);
+-    wgpuBindGroupLayoutRelease(layout);
+     return g_blit != nullptr;
+ }
+ 
+@@ -2646,7 +2827,46 @@ bool present(const DisplaySource &src) {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
 -    const std::uint32_t blit[8] = {src.width * g_scale, src.height * g_scale, current, previous, blend ? 1u : 0u, static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), ps2::video_options()};
 +    const std::uint32_t opts = ps2::video_options() | (ps2::gs::hud_pillarbox() ? 8u : 0u) | fmv_blit_options();
-+    const std::uint32_t blit[8] = {src.width * g_scale, src.height * g_scale, current, previous, blend ? 1u : 0u, static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), opts};
++    std::uint32_t hd_w = 0, hd_h = 0, hd_active = 0;
++    if (g_fmv_mode == FmvMode::hd) {
++        const hd_fmv::FrameView fv = g_hd_player.tick(ps2::frame_count(), g_options.pal ? 50.0 : 60.0);
++        if (fv.active && fv.pixels && fv.width && fv.height) {
++            const std::uint64_t bytes = static_cast<std::uint64_t>(fv.width) * fv.height * 4;
++            if (bytes > g_hd_capacity) {
++                if (g_blit_group) wgpuBindGroupRelease(g_blit_group);
++                if (g_hd_buffer) wgpuBufferRelease(g_hd_buffer);
++                g_hd_capacity = bytes;
++                g_hd_buffer = make_buffer(g_hd_capacity, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
++                WGPUBindGroupEntry be[3] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
++                be[0].binding = 0;
++                be[0].buffer = g_scratch;
++                be[0].size = WGPU_WHOLE_SIZE;
++                be[1].binding = 1;
++                be[1].buffer = g_blit_params;
++                be[1].size = 48;
++                be[2].binding = 2;
++                be[2].buffer = g_hd_buffer;
++                be[2].size = WGPU_WHOLE_SIZE;
++                WGPUBindGroupDescriptor bd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
++                bd.layout = g_blit_layout;
++                bd.entryCount = 3;
++                bd.entries = be;
++                g_blit_group = wgpuDeviceCreateBindGroup(g_device, &bd);
++                g_hd_uploaded_seq = 0;
++            }
++            if (fv.seq != g_hd_uploaded_seq) {
++                wgpuQueueWriteBuffer(g_queue, g_hd_buffer, 0, fv.pixels, bytes);
++                g_hd_uploaded_seq = fv.seq;
++            }
++            hd_w = fv.width;
++            hd_h = fv.height;
++            hd_active = 1u;
++        }
++    }
++    const std::uint32_t blit[12] = {src.width * g_scale, src.height * g_scale, current, previous, blend ? 1u : 0u,
++                                    static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), opts,
++                                    hd_w, hd_h, hd_active, 0u};
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
      ++g_field;
      g_have_previous = true;
-@@ -2826,7 +2994,8 @@ bool present_again() {
+@@ -2826,7 +3046,8 @@ bool present_again() {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -1596,7 +1929,7 @@ index c99d52d..426d8d0 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 20, tail, sizeof tail);
      WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g_surface, &st);
-@@ -2876,6 +3045,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
+@@ -2876,6 +3097,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
              std::memcpy(rgba.data(), mapped, bytes);
              width = newest->width;
              height = newest->height;
@@ -1611,7 +1944,7 @@ index c99d52d..426d8d0 100644
          }
          for (Copy &c : g_copies)
              if (c.ready && c.order <= newest->order) {
-@@ -2930,6 +3107,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
+@@ -2930,6 +3159,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
      height = src.height * g_scale;
      rgba.resize(static_cast<std::size_t>(width) * height);
      read_back(g_scratch, rgba.size() * 4, rgba.data());
@@ -1784,6 +2117,446 @@ index ce35d44..8137c6f 100644
  }
  
  fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
+diff --git a/runtime/src/gs/gpu/hd_fmv.hpp b/runtime/src/gs/gpu/hd_fmv.hpp
+new file mode 100644
+index 0000000..ba785a5
+--- /dev/null
++++ b/runtime/src/gs/gpu/hd_fmv.hpp
+@@ -0,0 +1,434 @@
++#pragma once
++
++#include "ps2/disc.hpp"
++#include "ps2/os.hpp"
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#endif
++
++namespace ps2::gs::gpu::hd_fmv {
++
++struct FrameView {
++    const std::uint32_t *pixels = nullptr;
++    std::uint32_t width = 0;
++    std::uint32_t height = 0;
++    std::uint64_t seq = 0;
++    bool active = false;
++};
++
++namespace detail {
++
++inline std::string quote_arg(const std::string &s) {
++    std::string out = "\"";
++    for (char c : s) {
++        if (c == '"') out += "\\\"";
++        else out += c;
++    }
++    out += '"';
++    return out;
++}
++
++inline std::string find_tool(const char *env_override, const char *base_name) {
++    namespace fs = std::filesystem;
++#ifdef _WIN32
++    const char *exe = std::strcmp(base_name, "ffmpeg") == 0 ? "ffmpeg.exe" : "ffprobe.exe";
++#else
++    const char *exe = base_name;
++#endif
++    if (env_override) {
++        const std::string over = os::env(env_override);
++        if (!over.empty()) {
++            const fs::path p(over);
++            std::error_code ec;
++            if (fs::is_regular_file(p, ec) && !ec) return p.string();
++            const fs::path joined = p / exe;
++            if (fs::is_regular_file(joined, ec) && !ec) return joined.string();
++        }
++    }
++    // Check sibling of PS2_FFMPEG when locating ffprobe.
++    if (std::strcmp(base_name, "ffprobe") == 0) {
++        const std::string ff = os::env("PS2_FFMPEG");
++        if (!ff.empty()) {
++            const fs::path p(ff);
++            std::error_code ec;
++            const fs::path sib = fs::is_directory(p, ec) ? (p / exe) : (p.parent_path() / exe);
++            if (fs::is_regular_file(sib, ec) && !ec) return sib.string();
++        }
++    }
++    // Search PATH.
++    const std::string path_env = os::env("PATH");
++#ifdef _WIN32
++    constexpr char sep = ';';
++#else
++    constexpr char sep = ':';
++#endif
++    std::size_t start = 0;
++    while (start <= path_env.size()) {
++        const std::size_t end = path_env.find(sep, start);
++        const std::string dir = path_env.substr(start, end == std::string::npos ? std::string::npos : end - start);
++        if (!dir.empty()) {
++            const fs::path cand = fs::path(dir) / exe;
++            std::error_code ec;
++            if (fs::is_regular_file(cand, ec) && !ec) return cand.string();
++        }
++        if (end == std::string::npos) break;
++        start = end + 1;
++    }
++    return {};
++}
++
++struct Pipe {
++#ifdef _WIN32
++    HANDLE read_handle = nullptr;
++    HANDLE proc_handle = nullptr;
++    HANDLE job_handle = nullptr;
++#else
++    std::FILE *fp = nullptr;
++#endif
++    bool open_read(const std::string &cmd) {
++        close();
++#ifdef _WIN32
++        SECURITY_ATTRIBUTES sa{};
++        sa.nLength = sizeof(sa);
++        sa.bInheritHandle = TRUE;
++        HANDLE read_pipe = nullptr, write_pipe = nullptr;
++        if (!CreatePipe(&read_pipe, &write_pipe, &sa, 1u << 20)) return false;
++        SetHandleInformation(read_pipe, HANDLE_FLAG_INHERIT, 0);
++        // Never inherit parent's stderr/stdout pipes (prevents ffmpeg from keeping log readers/subprocess.run open on exit).
++        HANDLE nul_err = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
++        // Restrict inherited handles to ONLY write_pipe (and nul_err) so ffmpeg never pins the log tee pipe in on_exit().
++        STARTUPINFOEXA siex{};
++        siex.StartupInfo.cb = sizeof(siex);
++        siex.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
++        siex.StartupInfo.wShowWindow = SW_HIDE;
++        siex.StartupInfo.hStdOutput = write_pipe;
++        siex.StartupInfo.hStdError = (nul_err != INVALID_HANDLE_VALUE) ? nul_err : nullptr;
++        siex.StartupInfo.hStdInput = nullptr;
++        HANDLE inherit_list[2] = {write_pipe, nul_err};
++        DWORD inherit_count = (nul_err != INVALID_HANDLE_VALUE) ? 2u : 1u;
++        SIZE_T attr_size = 0;
++        InitializeProcThreadAttributeList(nullptr, 1, 0, &attr_size);
++        std::vector<std::uint8_t> attr_buf(attr_size);
++        LPPROC_THREAD_ATTRIBUTE_LIST attr_list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attr_buf.data());
++        DWORD flags = CREATE_NO_WINDOW;
++        if (InitializeProcThreadAttributeList(attr_list, 1, 0, &attr_size) &&
++            UpdateProcThreadAttribute(attr_list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
++                                      inherit_list, inherit_count * sizeof(HANDLE), nullptr, nullptr)) {
++            siex.lpAttributeList = attr_list;
++            flags |= EXTENDED_STARTUPINFO_PRESENT;
++        }
++        PROCESS_INFORMATION pi{};
++        std::string mutable_cmd = cmd;
++        const BOOL ok = CreateProcessA(nullptr, mutable_cmd.data(), nullptr, nullptr, TRUE,
++                                       flags, nullptr, nullptr, &siex.StartupInfo, &pi);
++        if (siex.lpAttributeList) DeleteProcThreadAttributeList(siex.lpAttributeList);
++        CloseHandle(write_pipe);
++        if (nul_err != INVALID_HANDLE_VALUE) CloseHandle(nul_err);
++        if (!ok) {
++            CloseHandle(read_pipe);
++            return false;
++        }
++        // Attach child to a kill-on-close Job Object so ffmpeg exits even under std::_Exit() or crash.
++        HANDLE job = CreateJobObjectA(nullptr, nullptr);
++        if (job) {
++            JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
++            jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
++            SetInformationJobObject(job, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
++            AssignProcessToJobObject(job, pi.hProcess);
++        }
++        CloseHandle(pi.hThread);
++        std::lock_guard<std::mutex> lock(pipe_mu_);
++        read_handle = read_pipe;
++        proc_handle = pi.hProcess;
++        job_handle = job;
++        return true;
++#else
++        fp = popen(cmd.c_str(), "r");
++        return fp != nullptr;
++#endif
++    }
++
++    bool read_exact(void *dst, std::size_t bytes) {
++        auto *out = static_cast<std::uint8_t *>(dst);
++        std::size_t got_total = 0;
++        while (got_total < bytes) {
++#ifdef _WIN32
++            HANDLE rh = nullptr;
++            {
++                std::lock_guard<std::mutex> lock(pipe_mu_);
++                rh = read_handle;
++            }
++            if (!rh) return false;
++            DWORD got = 0;
++            const DWORD want = static_cast<DWORD>(std::min<std::size_t>(bytes - got_total, 1u << 20));
++            if (!ReadFile(rh, out + got_total, want, &got, nullptr) || got == 0) return false;
++            got_total += got;
++#else
++            if (!fp) return false;
++            const std::size_t got = std::fread(out + got_total, 1, bytes - got_total, fp);
++            if (got == 0) return false;
++            got_total += got;
++#endif
++        }
++        return true;
++    }
++
++    void terminate_process() {
++#ifdef _WIN32
++        std::lock_guard<std::mutex> lock(pipe_mu_);
++        if (proc_handle) {
++            TerminateProcess(proc_handle, 0);
++            WaitForSingleObject(proc_handle, 500);
++            CloseHandle(proc_handle);
++            proc_handle = nullptr;
++        }
++        if (job_handle) {
++            CloseHandle(job_handle);
++            job_handle = nullptr;
++        }
++#else
++        (void)0;
++#endif
++    }
++
++    void close() {
++#ifdef _WIN32
++        terminate_process();
++        std::lock_guard<std::mutex> lock(pipe_mu_);
++        if (read_handle) {
++            CloseHandle(read_handle);
++            read_handle = nullptr;
++        }
++#else
++        if (fp) {
++            pclose(fp);
++            fp = nullptr;
++        }
++#endif
++    }
++
++    ~Pipe() { close(); }
++private:
++#ifdef _WIN32
++    std::mutex pipe_mu_;
++#endif
++};
++
++inline bool probe_video(const std::string &ffprobe, const std::string &video_path,
++                        std::uint32_t &w, std::uint32_t &h, double &fps) {
++    if (ffprobe.empty()) return false;
++    const std::string cmd = quote_arg(ffprobe) +
++                            " -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate"
++                            " -of csv=p=0:s=x " + quote_arg(video_path);
++    Pipe pipe;
++    if (!pipe.open_read(cmd)) return false;
++    char buf[128] = {};
++    std::size_t n = 0;
++    while (n + 1 < sizeof(buf)) {
++        char ch = 0;
++        if (!pipe.read_exact(&ch, 1)) break;
++        if (ch == '\n' || ch == '\r') break;
++        buf[n++] = ch;
++    }
++    pipe.close();
++    unsigned pw = 0, ph = 0, num = 0, den = 1;
++    if (std::sscanf(buf, "%ux%ux%u/%u", &pw, &ph, &num, &den) >= 2 && pw > 0 && ph > 0) {
++        w = pw;
++        h = ph;
++        fps = (num > 0 && den > 0) ? static_cast<double>(num) / static_cast<double>(den) : 29.97;
++        return true;
++    }
++    return false;
++}
++
++}  // namespace detail
++
++class Player {
++public:
++    ~Player() {
++        stopping_.store(true, std::memory_order_release);
++        pipe_.terminate_process();
++        // Avoid joining during static destruction on Windows (ExitProcess may already have stopped worker threads).
++        if (worker_.joinable()) worker_.detach();
++        pipe_.close();
++    }
++
++    void stop() {
++        stopping_.store(true, std::memory_order_release);
++        // Terminate child first so ReadFile receives EOF/ERROR_BROKEN_PIPE, then join, then close read_handle.
++        pipe_.terminate_process();
++        if (worker_.joinable()) worker_.join();
++        pipe_.close();
++        std::lock_guard<std::mutex> lock(mu_);
++        active_ = false;
++        current_path_.clear();
++        has_frame_ = false;
++        stopping_.store(false, std::memory_order_release);
++    }
++
++    // Updates playback state for the current emulation frame and returns the latest decoded HD RGBA frame (if active).
++    FrameView tick(std::uint64_t game_frame, double game_fps) {
++        const std::string forced = os::env("PS2_HD_FMV_FILE");
++        std::string want_path;
++        double want_scr = -1.0;
++        std::uint64_t want_seq = 0;
++        bool want_active = false;
++
++        if (!forced.empty()) {
++            want_path = forced;
++            want_seq = 1;
++            want_active = true;
++            if (const std::string st = os::env("PS2_HD_FMV_START"); !st.empty()) want_scr = std::atof(st.c_str());
++        } else {
++            const disc::ActiveMovie m = disc::active_movie();
++            if (m.active && !m.hd_path.empty() && game_frame >= m.read_frame && (game_frame - m.read_frame) <= 600) {
++                want_path = m.hd_path;
++                want_scr = m.scr_seconds;
++                want_seq = m.open_seq;
++                want_active = true;
++            }
++        }
++
++        if (!want_active) {
++            if (active_ || worker_.joinable()) stop();
++            return {};
++        }
++
++        target_frame_.store(game_frame, std::memory_order_relaxed);
++        const bool need_start = (!active_ || want_path != current_path_ || want_seq != current_seq_);
++        if (need_start) {
++            start_stream(want_path, want_seq, want_scr >= 0.0 ? want_scr : 0.0, game_frame, game_fps > 0.0 ? game_fps : 50.0);
++        }
++
++        std::lock_guard<std::mutex> lock(mu_);
++        if (!active_ || !has_frame_ || width_ == 0 || height_ == 0) return {};
++        return FrameView{front_.data(), width_, height_, frame_seq_, true};
++    }
++
++private:
++    void start_stream(const std::string &path, std::uint64_t seq, double start_sec,
++                      std::uint64_t base_frame, double game_fps) {
++        stop();
++        const std::string ffmpeg = detail::find_tool("PS2_FFMPEG", "ffmpeg");
++        const std::string ffprobe = detail::find_tool("PS2_FFPROBE", "ffprobe");
++        if (ffmpeg.empty()) {
++            if (!warned_no_ffmpeg_) {
++                warned_no_ffmpeg_ = true;
++                std::fprintf(stderr, "[hd-fmv] ffmpeg not found (set PS2_FFMPEG or add to PATH); falling back to realtime mode\n");
++            }
++            return;
++        }
++        std::uint32_t w = 0, h = 0;
++        double fps = 29.97;
++        if (!detail::probe_video(ffprobe, path, w, h, fps)) {
++            std::fprintf(stderr, "[hd-fmv] cannot probe %s (ffprobe=%s); falling back to realtime mode\n",
++                         path.c_str(), ffprobe.empty() ? "missing" : ffprobe.c_str());
++            current_path_ = path;
++            current_seq_ = seq;
++            active_ = false;
++            return;
++        }
++        char ss_buf[32];
++        std::snprintf(ss_buf, sizeof(ss_buf), "%.3f", std::max(0.0, start_sec));
++        const std::string cmd = detail::quote_arg(ffmpeg) +
++                                " -hide_banner -loglevel error -ss " + ss_buf +
++                                " -i " + detail::quote_arg(path) +
++                                " -f rawvideo -pix_fmt rgba -";
++        if (!pipe_.open_read(cmd)) {
++            std::fprintf(stderr, "[hd-fmv] failed to spawn ffmpeg for %s; falling back to realtime mode\n", path.c_str());
++            current_path_ = path;
++            current_seq_ = seq;
++            active_ = false;
++            return;
++        }
++        {
++            std::lock_guard<std::mutex> lock(mu_);
++            width_ = w;
++            height_ = h;
++            video_fps_ = fps;
++            game_fps_ = game_fps;
++            base_frame_ = base_frame;
++            start_sec_ = std::max(0.0, start_sec);
++            current_path_ = path;
++            current_seq_ = seq;
++            front_.assign(static_cast<std::size_t>(w) * h, 0);
++            back_.assign(static_cast<std::size_t>(w) * h, 0);
++            has_frame_ = false;
++            active_ = true;
++            ++frame_seq_;
++        }
++        std::fprintf(stderr, "[hd-fmv] playing %s (%ux%u @ %.2f fps, start %.2f s) via ffmpeg pipe\n",
++                     path.c_str(), w, h, fps, std::max(0.0, start_sec));
++        stopping_.store(false, std::memory_order_release);
++        worker_ = std::thread([this, w, h, fps, base_frame, game_fps] {
++            const std::size_t bytes = static_cast<std::size_t>(w) * h * 4;
++            std::uint64_t decoded = 0;
++            while (!stopping_.load(std::memory_order_acquire)) {
++                // Pace reader to game frame clock so pause freezes cleanly and fast-forward stays synced.
++                if (decoded > 0) {
++                    const std::uint64_t cur_gf = target_frame_.load(std::memory_order_relaxed);
++                    const double elapsed_game_s = cur_gf >= base_frame
++                                                      ? static_cast<double>(cur_gf - base_frame) / game_fps
++                                                      : 0.0;
++                    const double next_video_s = static_cast<double>(decoded) / fps;
++                    if (next_video_s > elapsed_game_s + (0.5 / fps)) {
++                        std::this_thread::sleep_for(std::chrono::milliseconds(4));
++                        continue;
++                    }
++                }
++                if (!pipe_.read_exact(back_.data(), bytes)) break;
++                {
++                    std::lock_guard<std::mutex> lock(mu_);
++                    front_.swap(back_);
++                    has_frame_ = true;
++                    ++frame_seq_;
++                }
++                ++decoded;
++            }
++            if (!stopping_.load(std::memory_order_acquire)) {
++                std::lock_guard<std::mutex> lock(mu_);
++                active_ = false;
++            }
++        });
++    }
++
++    detail::Pipe pipe_;
++    std::thread worker_;
++    std::mutex mu_;
++    std::atomic<bool> stopping_{false};
++    std::atomic<std::uint64_t> target_frame_{0};
++    std::vector<std::uint32_t> front_;
++    std::vector<std::uint32_t> back_;
++    std::uint32_t width_ = 0;
++    std::uint32_t height_ = 0;
++    double video_fps_ = 29.97;
++    double game_fps_ = 50.0;
++    double start_sec_ = 0.0;
++    std::uint64_t base_frame_ = 0;
++    std::uint64_t current_seq_ = 0;
++    std::uint64_t frame_seq_ = 0;
++    std::string current_path_;
++    bool has_frame_ = false;
++    bool active_ = false;
++    bool warned_no_ffmpeg_ = false;
++};
++
++}  // namespace ps2::gs::gpu::hd_fmv
 diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
 index fca1849..472ffee 100644
 --- a/runtime/src/gs/gs.cpp
