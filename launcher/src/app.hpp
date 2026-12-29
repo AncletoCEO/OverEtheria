@@ -35,6 +35,7 @@ struct Config {
     std::string hud = "safe";  // 2D layer with widescreen: safe (centred 4:3) or wide (full width)
     bool upscale2d = false;    // opt-in runtime upscale of FMV and HUD 2D sampling (PS2_UPSCALE2D=1)
     std::string fmv_mode = "none";  // none, realtime (deblock + EASU/RCAS), hd (opt-in pack with fallback)
+    bool fmv_hd_ai = false;         // when generating HD pack, use realesrgan-ncnn-vulkan instead of ffmpeg filter
     bool ntsc = false;      // false: PAL (50 Hz), true: NTSC (60 Hz)
     Bindings bindings = default_bindings();
 };

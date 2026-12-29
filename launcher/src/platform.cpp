@@ -407,8 +407,9 @@ bool start_hd_pack(const Config &c, const std::string &log_path) {
     SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
     HANDLE log = CreateFileW(wide(log_path).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit,
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const char *encoder = (c.fmv_hd_ai && tool_in_path("realesrgan-ncnn-vulkan")) ? "realesrgan" : "ffmpeg";
     const std::string inner = "python \"" + script.string() + "\" --disc \"" + c.assets +
-                              "\" --scale 2 --hw auto --filter anime --crf 16 --resume --out \"" + out_dir + "\"";
+                              "\" --scale 2 --encoder " + encoder + " --hw auto --filter anime --crf 16 --resume --out \"" + out_dir + "\"";
     std::wstring cmd = wide(inner);
     STARTUPINFOW si{};
     si.cb = sizeof si;
@@ -428,8 +429,9 @@ bool start_hd_pack(const Config &c, const std::string &log_path) {
     g_hd_pack = pi;
     return true;
 #else
+    const std::string encoder = (c.fmv_hd_ai && tool_in_path("realesrgan-ncnn-vulkan")) ? "realesrgan" : "ffmpeg";
     std::vector<std::string> args = {"python3", script.string(), "--disc", c.assets,
-                                     "--scale", "2", "--hw", "auto", "--filter", "anime",
+                                     "--scale", "2", "--encoder", encoder, "--hw", "auto", "--filter", "anime",
                                      "--crf", "16", "--resume", "--out", out_dir};
     std::vector<char *> argv;
     for (auto &a : args) argv.push_back(a.data());

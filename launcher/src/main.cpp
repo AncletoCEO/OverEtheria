@@ -674,6 +674,10 @@ int main(int argc, char **argv) {
                                       hd_has_ffmpeg ? "OK" : "MISSING", hd_has_esrgan ? "OK" : "no");
                         wrapped_disabled(tools_buf);
                     }
+                    ImGui::BeginDisabled(!hd_has_esrgan || hd_generating);
+                    if (ImGui::Checkbox(i18n::tr(i18n::Key::FmvHdUseAi), &config.fmv_hd_ai)) dirty = true;
+                    ImGui::EndDisabled();
+                    wrapped_disabled(i18n::tr(i18n::Key::FmvHdUseAiHint));
                     if (!assets_ok) {
                         wrapped_colored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), i18n::tr(i18n::Key::FmvHdNeedAssets));
                     } else if (!hd_has_ffmpeg) {

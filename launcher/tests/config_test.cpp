@@ -47,6 +47,7 @@ int main() {
     check(defaults.hud == "safe", "default HUD mode is safe 4:3");
     check(!defaults.upscale2d, "default upscale2d is off");
     check(defaults.fmv_mode == "none", "default fmv_mode is none");
+    check(!defaults.fmv_hd_ai, "default fmv_hd_ai is off");
     check(defaults.bindings[0].name == std::string("dpad_up"), "default bindings start with dpad_up");
     check(defaults.bindings[16].keys == std::vector<std::string>({"Left Shift", "Mouse X2"}),
           "default binding keeps keys with spaces");
@@ -66,6 +67,7 @@ int main() {
     out.hud = "wide";
     out.upscale2d = true;
     out.fmv_mode = "realtime";
+    out.fmv_hd_ai = true;
     out.ntsc = true;
     out.bindings[0].keys = {"Up", "Keypad 8"};
     out.bindings[12].keys = {"Space", "Return", "Keypad Enter"};
@@ -83,6 +85,7 @@ int main() {
     check(in.hud == "wide", "hud mode roundtrips");
     check(in.upscale2d, "upscale2d roundtrips");
     check(in.fmv_mode == "realtime", "fmv_mode roundtrips");
+    check(in.fmv_hd_ai, "fmv_hd_ai roundtrips");
     check(in.bindings[0].keys == out.bindings[0].keys, "binding with a space roundtrips");
     check(in.bindings[12].keys == out.bindings[12].keys, "multi-word binding roundtrips");
     check(in.bindings[16].keys == out.bindings[16].keys, "Left Shift roundtrips");
@@ -103,7 +106,7 @@ int main() {
     {
         std::ofstream f(path, std::ios::binary);
         f << "\xEF\xBB\xBF# comment\n; another\n"
-             "ISO = /tmp/a.iso\nSCALE = 9\nfilter = soft\nFullscreen = TRUE\nwidescreen = 0\nhud = extended\nupscale2d = ON\nfmv_mode = a\nvideo = NTSC\n"
+             "ISO = /tmp/a.iso\nSCALE = 9\nfilter = soft\nFullscreen = TRUE\nwidescreen = 0\nhud = extended\nupscale2d = ON\nfmv_mode = a\nfmv_hd_ai = on\nvideo = NTSC\n"
              "bind.dpad_up = W, Up Arrow\nbind.cross = Space,  Return , Keypad Enter\n"
              "unknown = ignored\nno equals here\n";
     }
@@ -116,6 +119,7 @@ int main() {
     check(parsed.hud == "wide", "hud alias extended maps to wide");
     check(parsed.upscale2d, "upscale2d alias on maps to true");
     check(parsed.fmv_mode == "hd", "fmv_mode alias a maps to hd");
+    check(parsed.fmv_hd_ai, "fmv_hd_ai alias on maps to true");
     check(parsed.bindings[0].keys == std::vector<std::string>({"W", "Up Arrow"}), "bind keys split on commas and keep spaces");
     check(parsed.bindings[12].keys == std::vector<std::string>({"Space", "Return", "Keypad Enter"}),
           "bind keys trim around commas");
