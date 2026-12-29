@@ -410,12 +410,9 @@ int main(int argc, char **argv) {
     std::string hd_pack_log = (fs::path(oe::data_dir()) / "hd-pack.log").string();
     std::string hd_pack_message;
     bool hd_generating = false;
-    bool hd_has_ffmpeg = false;
-    bool hd_has_esrgan = false;
-    int hd_cached_count = 0;
+    bool hd_has_ffmpeg = oe::hd_ffmpeg_available();
+    int hd_cached_count = oe::count_hd_movies();
     Uint32 hd_last_poll = 0;
-    oe::hd_tools_available(hd_has_ffmpeg, hd_has_esrgan);
-    hd_cached_count = oe::count_hd_movies();
 #if !defined(_WIN32)
     bool picker_open = false;
     std::string picker_dir;
@@ -655,7 +652,7 @@ int main(int argc, char **argv) {
                         }
                     } else if (now - hd_last_poll > 1500) {
                         hd_last_poll = now;
-                        oe::hd_tools_available(hd_has_ffmpeg, hd_has_esrgan);
+                        hd_has_ffmpeg = oe::hd_ffmpeg_available();
                         hd_cached_count = oe::count_hd_movies();
                     }
                     const std::string hd_dir = oe::default_hd_movies_dir();
@@ -671,13 +668,9 @@ int main(int argc, char **argv) {
                     {
                         char tools_buf[256];
                         std::snprintf(tools_buf, sizeof tools_buf, i18n::tr(i18n::Key::FmvHdToolsFmt),
-                                      hd_has_ffmpeg ? "OK" : "MISSING", hd_has_esrgan ? "OK" : "no");
+                                      hd_has_ffmpeg ? "OK" : "MISSING");
                         wrapped_disabled(tools_buf);
                     }
-                    ImGui::BeginDisabled(!hd_has_esrgan || hd_generating);
-                    if (ImGui::Checkbox(i18n::tr(i18n::Key::FmvHdUseAi), &config.fmv_hd_ai)) dirty = true;
-                    ImGui::EndDisabled();
-                    wrapped_disabled(i18n::tr(i18n::Key::FmvHdUseAiHint));
                     if (!assets_ok) {
                         wrapped_colored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), i18n::tr(i18n::Key::FmvHdNeedAssets));
                     } else if (!hd_has_ffmpeg) {

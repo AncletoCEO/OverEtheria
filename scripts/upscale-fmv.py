@@ -12,7 +12,7 @@ Usage examples:
 
 Requirements:
   - Inventory and --dry-run work with pure Python (no external tools).
-  - Actual upscaling requires ffmpeg (and optionally realesrgan-ncnn-vulkan for AI upscaling).
+  - Actual upscaling requires ffmpeg.
 """
 from __future__ import annotations
 
@@ -44,9 +44,8 @@ FRAME_RATES: Dict[int, float] = {
     8: 60.0,
 }
 
-# Approximate MB/s throughput used for upfront estimates when no prior run is recorded.
+# Approximate MB/min throughput used for upfront estimates when no prior run is recorded.
 ESTIMATE_MB_PER_MIN_FFMPEG = 180.0
-ESTIMATE_MB_PER_MIN_REALESRGAN = 14.0
 ESTIMATE_SIZE_MULTIPLIER_PER_SCALE = 0.32  # H.264/HEVC vs MPEG-2 PSS at ~2x scale
 
 
@@ -137,44 +136,20 @@ def detect_tools(ffmpeg_dir: Optional[pathlib.Path] = None) -> Dict[str, Optiona
     return {
         "ffmpeg": find("ffmpeg"),
         "ffprobe": find("ffprobe"),
-        "realesrgan": find("realesrgan-ncnn-vulkan"),
     }
 
 
-def choose_encoder(requested: str, tools: Dict[str, Optional[str]]) -> Tuple[Optional[str], Optional[str]]:
-    """Return (chosen_encoder, error_message)."""
-    has_ffmpeg = bool(tools.get("ffmpeg"))
-    has_esrgan = bool(tools.get("realesrgan"))
-    if requested == "realesrgan":
-        if not has_esrgan:
-            return None, "realesrgan-ncnn-vulkan not found in PATH"
-        if not has_ffmpeg:
-            return None, "ffmpeg is required alongside realesrgan-ncnn-vulkan for muxing/encoding"
-        return "realesrgan", None
-    if requested == "ffmpeg":
-        if not has_ffmpeg:
-            return None, "ffmpeg not found in PATH"
-        return "ffmpeg", None
-    # auto
-    if has_esrgan and has_ffmpeg:
-        return "realesrgan", None
-    if has_ffmpeg:
-        return "ffmpeg", None
-    return None, "neither ffmpeg nor realesrgan-ncnn-vulkan found in PATH"
-
-
-def estimate_pack(files: List[pathlib.Path], scale: int, encoder: Optional[str]) -> Dict[str, object]:
+def estimate_pack(files: List[pathlib.Path], scale: int) -> Dict[str, object]:
     total_bytes = sum(p.stat().st_size for p in files)
     total_mb = total_bytes / (1024.0 * 1024.0)
     est_out_mb = total_mb * max(1.0, float(scale) * ESTIMATE_SIZE_MULTIPLIER_PER_SCALE)
-    rate = ESTIMATE_MB_PER_MIN_REALESRGAN if encoder == "realesrgan" else ESTIMATE_MB_PER_MIN_FFMPEG
-    est_minutes = total_mb / rate if rate > 0 else 0.0
+    est_minutes = total_mb / ESTIMATE_MB_PER_MIN_FFMPEG if ESTIMATE_MB_PER_MIN_FFMPEG > 0 else 0.0
     return {
         "count": len(files),
         "input_mb": round(total_mb, 2),
         "estimated_output_mb": round(est_out_mb, 2),
         "estimated_minutes": round(est_minutes, 1),
-        "encoder_assumption": encoder or "ffmpeg",
+        "encoder_assumption": "ffmpeg",
     }
 
 
@@ -258,59 +233,6 @@ def build_ffmpeg_cmd(
     return cmd
 
 
-def run_realesrgan_job(
-    ffmpeg: str,
-    realesrgan: str,
-    src: pathlib.Path,
-    dst: pathlib.Path,
-    scale: int,
-    width: int,
-    height: int,
-    fps: float,
-    crf: int,
-    preset: str,
-    model: str = "realesr-animevideov3",
-) -> None:
-    """Extract frames with ffmpeg, upscale with realesrgan-ncnn-vulkan, and re-encode video-only MP4."""
-    esrgan_scale = 4 if model == "realesrgan-x4plus-anime" else max(2, min(4, scale))
-    if abs(fps - 29.97) < 0.02:
-        rate = "30000/1001"
-    elif abs(fps - 23.976) < 0.02:
-        rate = "24000/1001"
-    else:
-        rate = f"{fps:.3f}" if fps > 0 else "30000/1001"
-    target_w = max(2, (width * scale) & ~1)
-    target_h = max(2, (height * scale) & ~1)
-    # Use output directory (real disk) instead of /tmp, which is often RAM-backed tmpfs on Linux/Arch.
-    with tempfile.TemporaryDirectory(prefix=".oe-hd-fmv-", dir=str(dst.parent)) as tmp:
-        tmp_dir = pathlib.Path(tmp)
-        in_dir = tmp_dir / "in"
-        out_dir = tmp_dir / "out"
-        in_dir.mkdir()
-        out_dir.mkdir()
-        subprocess.run(
-            [ffmpeg, "-y", "-hide_banner", "-loglevel", "warning", "-i", str(src), "-q:v", "2", str(in_dir / "f_%06d.png")],
-            check=True,
-        )
-        subprocess.run(
-            [realesrgan, "-i", str(in_dir), "-o", str(out_dir), "-s", str(esrgan_scale), "-n", model, "-f", "png"],
-            check=True,
-        )
-        enc_cmd = [
-            ffmpeg, "-y", "-hide_banner", "-loglevel", "warning",
-            "-framerate", rate,
-            "-i", str(out_dir / "f_%06d.png"),
-        ]
-        if esrgan_scale != scale:
-            enc_cmd += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos+accurate_rnd"]
-        enc_cmd += [
-            "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-            "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
-            str(dst),
-        ]
-        subprocess.run(enc_cmd, check=True)
-
-
 def plan_jobs(
     disc_dir: pathlib.Path,
     out_dir: pathlib.Path,
@@ -362,8 +284,6 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--out", type=pathlib.Path, default=default_output_dir(), help="Output directory outside repo")
     parser.add_argument("--only", action="append", help="Filter substring (e.g. TITLE.PSS); repeatable")
     parser.add_argument("--scale", type=int, default=2, choices=[2, 3, 4], help="Upscale multiplier (default: 2)")
-    parser.add_argument("--encoder", choices=["auto", "realesrgan", "ffmpeg"], default="auto", help="Upscaler backend")
-    parser.add_argument("--model", default="realesr-animevideov3", help="Real-ESRGAN model name (default: realesr-animevideov3)")
     parser.add_argument("--hw", choices=["auto", "qsv", "cpu"], default="auto", help="ffmpeg video encoder acceleration (default: auto)")
     parser.add_argument("--filter", dest="filter_preset", choices=["fast", "anime"], default="anime", help="ffmpeg deblock/sharpen preset (default: anime)")
     parser.add_argument("--crf", type=int, default=16, help="libx264/QSV quality (lower = sharper, default: 16)")
@@ -396,8 +316,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
 
     tools = detect_tools(args.ffmpeg_dir)
-    chosen, tool_err = choose_encoder(args.encoder, tools)
-    est = estimate_pack(files, args.scale, chosen)
+    chosen = "ffmpeg" if tools.get("ffmpeg") else None
+    est = estimate_pack(files, args.scale)
     manifest = load_manifest(manifest_path)
     jobs = plan_jobs(disc_dir, out_dir, files, manifest, args.scale, args.resume)
     pending = [j for j in jobs if not j["skip"]]
@@ -405,13 +325,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(
         f"[upscale-fmv] Found {est['count']} .PSS file(s), {est['input_mb']:.1f} MiB total "
         f"(scale {args.scale}x, est. output ~{est['estimated_output_mb']:.1f} MiB, "
-        f"est. time ~{est['estimated_minutes']:.1f} min via {est['encoder_assumption']})."
+        f"est. time ~{est['estimated_minutes']:.1f} min via ffmpeg)."
     )
     print(f"[upscale-fmv] Output: {out_dir}")
     print(
         f"[upscale-fmv] Tools: ffmpeg={'yes' if tools['ffmpeg'] else 'MISSING'}, "
-        f"ffprobe={'yes' if tools['ffprobe'] else 'missing'}, "
-        f"realesrgan-ncnn-vulkan={'yes' if tools['realesrgan'] else 'missing'}"
+        f"ffprobe={'yes' if tools['ffprobe'] else 'missing'}"
     )
     print(f"[upscale-fmv] Jobs: {len(pending)} pending, {len(jobs) - len(pending)} skipped (resume={args.resume})")
 
@@ -427,10 +346,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if not chosen:
-        print(f"[upscale-fmv] ERROR: {tool_err}. Install ffmpeg (and optionally realesrgan-ncnn-vulkan) and re-run.", file=sys.stderr)
+        print("[upscale-fmv] ERROR: ffmpeg not found in PATH. Install ffmpeg and re-run.", file=sys.stderr)
         return 3
 
-    chosen_hw = "cpu" if args.dry_run or chosen != "ffmpeg" else choose_hw_encoder(args.hw, tools.get("ffmpeg"))
+    chosen_hw = choose_hw_encoder(args.hw, tools.get("ffmpeg"))
     manifest["schema"] = MANIFEST_SCHEMA
     manifest["source_disc"] = str(disc_dir)
     manifest["out_dir"] = str(out_dir)
@@ -438,7 +357,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     manifest["encoder"] = chosen
     manifest["hw"] = chosen_hw
     manifest["filter"] = args.filter_preset
-    print(f"[upscale-fmv] Encoding via {chosen} (hw={chosen_hw}, filter={args.filter_preset})")
+    print(f"[upscale-fmv] Encoding via ffmpeg (hw={chosen_hw}, filter={args.filter_preset})")
     manifest_files = manifest.setdefault("files", {})
     assert isinstance(manifest_files, dict)
 
@@ -450,17 +369,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         dst.parent.mkdir(parents=True, exist_ok=True)
         tmp_dst = dst.with_suffix(".partial.mp4")
         t0 = time.monotonic()
-        print(f"[upscale-fmv] ({idx}/{len(pending)}) {job['rel']} -> {job['rel_out']} ({chosen}) ...", flush=True)
+        print(f"[upscale-fmv] ({idx}/{len(pending)}) {job['rel']} -> {job['rel_out']} (ffmpeg) ...", flush=True)
         try:
-            if chosen == "realesrgan":
-                assert tools["ffmpeg"] and tools["realesrgan"]
-                run_realesrgan_job(tools["ffmpeg"], tools["realesrgan"], src, tmp_dst, args.scale,
-                                   int(job["width"]), int(job["height"]), float(job["fps"]), args.crf, args.preset, args.model)
-            else:
-                assert tools["ffmpeg"]
-                cmd = build_ffmpeg_cmd(tools["ffmpeg"], src, tmp_dst, args.scale, int(job["width"]), int(job["height"]),
-                                       args.crf, args.preset, chosen_hw, args.filter_preset)
-                subprocess.run(cmd, check=True)
+            assert tools["ffmpeg"]
+            cmd = build_ffmpeg_cmd(tools["ffmpeg"], src, tmp_dst, args.scale, int(job["width"]), int(job["height"]),
+                                   args.crf, args.preset, chosen_hw, args.filter_preset)
+            subprocess.run(cmd, check=True)
             tmp_dst.replace(dst)
             elapsed = round(time.monotonic() - t0, 2)
             manifest_files[str(job["rel"])] = {

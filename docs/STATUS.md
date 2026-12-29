@@ -60,7 +60,7 @@ CI: `.github/workflows/release.yml` builds and packages both x86-64 platforms.
 | Five languages (EN/FR/DE/IT/ES) | working | text and accents rendered (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | working | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
 | Japanese version (`Oz`) | working | 291 units / 3 overlays; window and headless menu/prologue/gameplay with combos; PAL/JA differences documented (`fe73c76`, `4c19cc0`) |
-| Launcher | working | prepares/launches from ISO; Linux ISO picker; Video tab 1×–6× + filter + HUD safe/wide + «Upscale FMV & HUD» + 3 FMV modes + one-click HD pack generator (`--scale 2`, optional Real-ESRGAN AI toggle `fmv_hd_ai`, wrapped hints + scroll); MD5 validation of the user ISO; progress/exact error; CLI smoke tests (`58834ce`, `c5bbd85`, `91db737`, `2c04dcb`) |
+| Launcher | working | prepares/launches from ISO; Linux ISO picker; Video tab 1×–6× + filter + HUD safe/wide + «Upscale FMV & HUD» + 3 FMV modes + one-click `ffmpeg` HD pack generator (`--scale 2`, wrapped hints + scroll); MD5 validation of the user ISO; progress/exact error; CLI smoke tests (`58834ce`, `c5bbd85`, `2c04dcb`) |
 
 ## MWo modules
 

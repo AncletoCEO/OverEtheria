@@ -47,14 +47,11 @@ class TestUpscaleFmv(unittest.TestCase):
             self.assertEqual(len(only), 1)
             self.assertEqual(only[0].name, "TITLE.PSS")
 
-    def test_choose_encoder_fallback(self):
-        self.assertEqual(MOD.choose_encoder("auto", {"ffmpeg": None, "realesrgan": None})[0], None)
-        self.assertEqual(MOD.choose_encoder("auto", {"ffmpeg": "/bin/ffmpeg", "realesrgan": None})[0], "ffmpeg")
-        self.assertEqual(
-            MOD.choose_encoder("auto", {"ffmpeg": "/bin/ffmpeg", "realesrgan": "/bin/esrgan"})[0],
-            "realesrgan",
-        )
-        self.assertEqual(MOD.choose_encoder("realesrgan", {"ffmpeg": "/bin/ffmpeg", "realesrgan": None})[0], None)
+    def test_detect_tools_ffmpeg_only(self):
+        tools = MOD.detect_tools()
+        self.assertIn("ffmpeg", tools)
+        self.assertIn("ffprobe", tools)
+        self.assertNotIn("realesrgan", tools)
 
     def test_resume_skips_completed_matching_file(self):
         with tempfile.TemporaryDirectory() as td:

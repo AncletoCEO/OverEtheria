@@ -64,7 +64,7 @@ restantes y los overlays de misión aún no preregistrados.
 | Idiomas | ✅ los 5 (EN/FR/DE/IT/ES) con acentos |
 | Versión japonesa (`Oz`, `SLPM_660.33`) | ✅ 291 unidades/3 overlays; ventana + headless menú/prólogo/gameplay; diferencias PAL/JA documentadas |
 | Memory card | ✅ detectada; guardado/carga real sobre la card 100% (99 page writes, ECC fine, Load Game 36:03); faltan partida nueva/tutorial + JP |
-| Launcher (ISO + video + controls + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + «Upscale FMV y HUD» + selector de 3 modos FMV (`none`/`realtime`/`hd`, generador del pack HD en un clic y toggle opcional de IA Real-ESRGAN), textos con wrap + scroll en Video, validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
+| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + «Upscale FMV y HUD» + selector de 3 modos FMV (`none`/`realtime`/`hd`, generador del pack HD con `ffmpeg` en un clic), textos con wrap + scroll en Video, validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
 | Misión completa | ⏳ pendiente (fin de misión) |
 | Port a otras consolas | ⏳ pendiente (backends del runtime) |
 
@@ -86,13 +86,13 @@ En la pestaña **Video** del launcher (o mediante `PS2_FMV_MODE=none|realtime|hd
 - **`realtime`**: *deblocking* MPEG-2 ligero (`ipu.cpp`) + escalado adaptativo EASU/RCAS y *deblock* 8×8 selectivo una vez por cuadro (`blit.wgsl`). Desacopla `PS2_UPSCALE2D` de `raster()` desde `2×` (`+23,6 %` a `+50,6 %` FPS en `3×`/`6×`, `blockiness -28,0 %`).
 - **`hd`** (opcional): reemplaza `MOVIE/xx/*.PSS` en vivo vía pipe de `ffmpeg` sincronizado por timestamp SCR MPEG-2 PS (con RCAS 4-tap en `blit.wgsl` y fallback automático a `realtime` si falta un vídeo).
   - El botón **Generar pack HD** del launcher ejecuta el `scripts/upscale-fmv.py` empaquetado (`--scale 2` → `1024×896` / `1024×640`, **independiente de la resolución interna 3D** `1×–6×`, reanudable, guardado en `<data_dir>/hd-movies`).
-  - Por defecto usa `ffmpeg` (`--filter anime`, `--crf 16`, `--hw auto` con Intel QuickSync cuando está disponible). Si tenés `realesrgan-ncnn-vulkan` instalado, podés activarlo con el checkbox **Usar escalado con IA (Real-ESRGAN)** (`fmv_hd_ai = 1`, modelo `realesr-animevideov3`).
-  - Para otra escala (`3×`/`4×`), un vídeo puntual (`--only TITLE.PSS`) u otro modelo (`--model realesrgan-x4plus-anime`), ejecutá el script directo:
+  - Usa `ffmpeg` (`--filter anime`, `--crf 16`, `--hw auto` con Intel QuickSync cuando está disponible).
+  - Para otra escala (`3×`/`4×`) o un vídeo puntual (`--only TITLE.PSS`), ejecutá el script directo:
 
 ```bash
 python3 scripts/upscale-fmv.py \
   --disc ~/.local/share/OverEtheria/game/disc \
-  --scale 2 --encoder ffmpeg --filter anime --crf 16 --resume \
+  --scale 2 --filter anime --crf 16 --resume \
   --out ~/.local/share/OverEtheria/hd-movies
 ```
 

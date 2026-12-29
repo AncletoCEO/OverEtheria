@@ -60,7 +60,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x8
 | Cinco idiomas (EN/FR/DE/IT/ES) | funciona | texto y acentos renderizados (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | funciona | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
 | Versión japonesa (`Oz`) | funciona | 291 unidades / 3 overlays; ventana y headless hasta menú/prólogo/gameplay con combos; diferencias PAL/JA documentadas (`fe73c76`, `4c19cc0`) |
-| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide + «Upscale FMV y HUD» + 3 modos FMV + generador del pack HD en un clic (`--scale 2`, toggle opcional IA Real-ESRGAN `fmv_hd_ai`, wrap de textos + scroll); validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `c5bbd85`, `91db737`, `2c04dcb`) |
+| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide + «Upscale FMV y HUD» + 3 modos FMV + generador del pack HD con `ffmpeg` en un clic (`--scale 2`, wrap de textos + scroll); validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `c5bbd85`, `2c04dcb`) |
 
 ## Módulos `MWo`
 

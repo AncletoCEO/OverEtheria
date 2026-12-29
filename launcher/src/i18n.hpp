@@ -70,8 +70,6 @@ enum class Key {
     FmvHdPackStatusFmt,
     FmvHdPackMissing,
     FmvHdToolsFmt,
-    FmvHdUseAi,
-    FmvHdUseAiHint,
     FmvHdNeedFfmpeg,
     FmvHdNeedAssets,
     FmvHdGenerate,

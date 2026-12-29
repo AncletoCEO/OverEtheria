@@ -35,7 +35,6 @@ struct Config {
     std::string hud = "safe";  // 2D layer with widescreen: safe (centred 4:3) or wide (full width)
     bool upscale2d = false;    // opt-in runtime upscale of FMV and HUD 2D sampling (PS2_UPSCALE2D=1)
     std::string fmv_mode = "none";  // none, realtime (deblock + EASU/RCAS), hd (opt-in pack with fallback)
-    bool fmv_hd_ai = false;         // when generating HD pack, use realesrgan-ncnn-vulkan instead of ffmpeg filter
     bool ntsc = false;      // false: PAL (50 Hz), true: NTSC (60 Hz)
     Bindings bindings = default_bindings();
 };
@@ -73,7 +72,7 @@ bool read_keys_ini(Config &c);
 bool prepare_game(const Config &c, const std::string &log_path);  // starts the build script
 bool prepare_running();
 int prepare_wait();
-void hd_tools_available(bool &has_ffmpeg, bool &has_esrgan);      // checks PATH for ffmpeg / realesrgan-ncnn-vulkan
+bool hd_ffmpeg_available();                                       // checks PATH for ffmpeg
 bool start_hd_pack(const Config &c, const std::string &log_path); // runs scripts/upscale-fmv.py --resume
 bool hd_pack_running();
 int hd_pack_wait();
