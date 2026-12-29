@@ -31,7 +31,7 @@ namespace {
 
 constexpr const char *kTitle = "OverEtheria";
 #ifndef OE_VERSION
-#define OE_VERSION "1.0.3"
+#define OE_VERSION "1.0.4"
 #endif
 
 void wrapped_disabled(const char *text) {

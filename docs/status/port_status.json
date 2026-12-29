@@ -289,15 +289,15 @@
     {
       "name": "Windows x86-64",
       "status": "working",
-      "evidence": "release v1.0.3",
-      "measured": "OverEtheria-1.0.3-windows-x86_64.zip",
+      "evidence": "release v1.0.4",
+      "measured": "OverEtheria-1.0.4-windows-x86_64.zip",
       "note": "CI de release en .github/workflows/release.yml"
     },
     {
       "name": "Linux x86-64",
       "status": "working",
-      "evidence": "release v1.0.3",
-      "measured": "OverEtheria-1.0.3-linux-x86_64.AppImage"
+      "evidence": "release v1.0.4",
+      "measured": "OverEtheria-1.0.4-linux-x86_64.AppImage"
     },
     {
       "name": "PS Vita",

@@ -77,6 +77,13 @@
       "title": "Release v1.0.3: generador HD en un clic, texto ajustado, RCAS en modo HD y filtro anime",
       "metric": "launcher: botón Generar pack HD con detección de ffmpeg/Real-ESRGAN, progreso en vivo, crear carpeta hd-movies antes de abrir, wrap en todos los hints y scroll en Video; blit.wgsl hd_scene con RCAS 4-tap clamped (movie 3× u1 26,18 fps, p50 37,30 ms, hitches 129); upscale-fmv.py default --filter anime (cas=0.50) --crf 16; 41/41 Python, i18n 143 keys",
       "repro": "docs/analysis/12-fmv-modes.md"
+    },
+    {
+      "date": "2026-12-29",
+      "commit": "91db737",
+      "title": "Release v1.0.4: toggle explícito de IA (Real-ESRGAN) y fixes para Linux/AMD Vulkan",
+      "metric": "upscale-fmv.py: modelo realesr-animevideov3 (soporta 2×/3×/4× nativo), temporal en disco real (evita llenar /tmp tmpfs en Arch/EndeavourOS) y fps exacto 30000/1001; launcher: toggle persistido fmv_hd_ai (apagado por defecto, siempre usa ffmpeg salvo que se active); 41/41 Python, i18n 145 keys, config_test/update_test PASS",
+      "repro": "docs/analysis/12-fmv-modes.md"
     }
   ]
 }
