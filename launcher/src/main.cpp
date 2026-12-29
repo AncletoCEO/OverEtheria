@@ -33,6 +33,18 @@ constexpr const char *kTitle = "OverEtheria";
 #ifndef OE_VERSION
 #define OE_VERSION "1.0.2"
 #endif
+
+void wrapped_disabled(const char *text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+}
+
+void wrapped_colored(const ImVec4 &color, const char *text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+}
 constexpr const char *kVersion = OE_VERSION;
 
 std::string clean(const std::string &text) {
@@ -505,9 +517,9 @@ int main(int argc, char **argv) {
                     if (iso.ok) config.serial = iso.serial;
                 }
                 ImGui::SameLine();
-                ImGui::TextDisabled("%s", config.iso.empty() ? i18n::tr(i18n::Key::NoFileChosen) : config.iso.c_str());
-                ImGui::TextColored(iso_ok ? ImVec4(0.4f, 0.9f, 0.5f, 1.0f) : ImVec4(0.9f, 0.55f, 0.45f, 1.0f),
-                                   "%s", iso.message.empty() ? i18n::tr(i18n::Key::ChooseIsoHint) : iso.message.c_str());
+                wrapped_disabled(config.iso.empty() ? i18n::tr(i18n::Key::NoFileChosen) : config.iso.c_str());
+                wrapped_colored(iso_ok ? ImVec4(0.4f, 0.9f, 0.5f, 1.0f) : ImVec4(0.9f, 0.55f, 0.45f, 1.0f),
+                                iso.message.empty() ? i18n::tr(i18n::Key::ChooseIsoHint) : iso.message.c_str());
 
                 ImGui::Spacing();
                 ImGui::Separator();
@@ -564,6 +576,8 @@ int main(int argc, char **argv) {
             }
 
             if (ImGui::BeginTabItem(i18n::tr(i18n::Key::TabVideo))) {
+                const float bottom_reserve = 84.0f;
+                ImGui::BeginChild("##video_scroll", ImVec2(0.0f, std::max(120.0f, ImGui::GetContentRegionAvail().y - bottom_reserve)), false);
                 ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::InternalResolution));
                 for (int s = 1; s <= 6; ++s) {
@@ -573,7 +587,7 @@ int main(int argc, char **argv) {
                     }
                     if (s < 6) ImGui::SameLine();
                 }
-                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::ResolutionHint));
+                wrapped_disabled(i18n::tr(i18n::Key::ResolutionHint));
                 ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::PresentationFilter));
                 const char *filter_values[] = {"integer", "bilinear", "cas"};
@@ -586,12 +600,10 @@ int main(int argc, char **argv) {
                     }
                     if (f < 2) ImGui::SameLine();
                 }
-                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::FilterHint));
+                wrapped_disabled(i18n::tr(i18n::Key::FilterHint));
                 ImGui::Spacing();
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::UpscaleFmvHud), &config.upscale2d)) dirty = true;
-                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("%s", i18n::tr(i18n::Key::UpscaleFmvHudHint));
-                ImGui::PopStyleColor();
+                wrapped_disabled(i18n::tr(i18n::Key::UpscaleFmvHudHint));
                 ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::FmvQualityMode));
                 const char *fmv_values[] = {"none", "realtime", "hd"};
@@ -603,9 +615,7 @@ int main(int argc, char **argv) {
                     }
                     if (m < 2) ImGui::SameLine();
                 }
-                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("%s", i18n::tr(i18n::Key::FmvModeHint));
-                ImGui::PopStyleColor();
+                wrapped_disabled(i18n::tr(i18n::Key::FmvModeHint));
                 if (config.fmv_mode == "hd") {
                     const int hd_count = oe::count_hd_movies();
                     const std::string hd_dir = oe::default_hd_movies_dir();
@@ -614,9 +624,7 @@ int main(int argc, char **argv) {
                         ImGui::TextWrapped(i18n::tr(i18n::Key::FmvHdPackStatusFmt), hd_count, hd_dir.c_str());
                         ImGui::PopStyleColor();
                     } else {
-                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.75f, 0.3f, 1.0f));
-                        ImGui::TextWrapped("%s", i18n::tr(i18n::Key::FmvHdPackMissing));
-                        ImGui::PopStyleColor();
+                        wrapped_colored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), i18n::tr(i18n::Key::FmvHdPackMissing));
                     }
                     if (ImGui::Button(i18n::tr(i18n::Key::OpenContentFolder))) {
                         std::error_code ec;
@@ -627,7 +635,7 @@ int main(int argc, char **argv) {
                 ImGui::Spacing();
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Fullscreen), &config.fullscreen)) dirty = true;
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Widescreen), &config.widescreen)) dirty = true;
-                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::WidescreenHint));
+                wrapped_disabled(i18n::tr(i18n::Key::WidescreenHint));
                 ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::HudMode));
                 if (ImGui::RadioButton(i18n::tr(i18n::Key::Hud43), config.hud == "safe")) {
@@ -639,7 +647,7 @@ int main(int argc, char **argv) {
                     config.hud = "wide";
                     dirty = true;
                 }
-                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::HudHint));
+                wrapped_disabled(i18n::tr(i18n::Key::HudHint));
                 ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::VideoFormat));
                 if (ImGui::RadioButton("PAL (50 Hz)", !config.ntsc)) {
@@ -651,7 +659,8 @@ int main(int argc, char **argv) {
                     config.ntsc = true;
                     dirty = true;
                 }
-                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::VideoFormatHint));
+                wrapped_disabled(i18n::tr(i18n::Key::VideoFormatHint));
+                ImGui::EndChild();
                 ImGui::EndTabItem();
             }
 
@@ -713,7 +722,7 @@ int main(int argc, char **argv) {
                 if (ImGui::Button(i18n::tr(i18n::Key::ResetCard))) confirm_card_reset = true;
                 ImGui::EndDisabled();
                 if (confirm_card_reset) {
-                    ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), "%s", i18n::tr(i18n::Key::ResetWarning));
+                    wrapped_colored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), i18n::tr(i18n::Key::ResetWarning));
                     if (ImGui::Button(i18n::tr(i18n::Key::YesDelete))) {
                         fs::remove(config.memcard, ec);
                         confirm_card_reset = false;
@@ -722,7 +731,7 @@ int main(int argc, char **argv) {
                     if (ImGui::Button(i18n::tr(i18n::Key::Cancel))) confirm_card_reset = false;
                 }
                 ImGui::Spacing();
-                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::QuickSavesHint));
+                wrapped_disabled(i18n::tr(i18n::Key::QuickSavesHint));
                 ImGui::EndTabItem();
             }
 
@@ -797,7 +806,7 @@ int main(int argc, char **argv) {
         }
         if (running) {
             ImGui::SameLine();
-            ImGui::TextDisabled("%s", i18n::tr(i18n::Key::GameOpenHint));
+            wrapped_disabled(i18n::tr(i18n::Key::GameOpenHint));
         }
         ImGui::End();
 
