@@ -1386,7 +1386,7 @@ index ae5f346..8833d1e 100644
      return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
  }
 diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
-index c99d52d..0a1efd3 100644
+index c99d52d..7575f2a 100644
 --- a/runtime/src/gs/gpu/gpu.cpp
 +++ b/runtime/src/gs/gpu/gpu.cpp
 @@ -1,4 +1,5 @@
@@ -1690,7 +1690,7 @@ index c99d52d..0a1efd3 100644
  
      if (const std::string spec = os::env("PS2_GPU_PROFILE"); !spec.empty()) {
          char path[512] = {};
-@@ -1827,7 +1949,37 @@ bool init(Mode m) {
+@@ -1827,7 +1949,38 @@ bool init(Mode m) {
              g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
          }
      }
@@ -1716,8 +1716,9 @@ index c99d52d..0a1efd3 100644
 +    if (const char *upscale = std::getenv("PS2_UPSCALE2D"); upscale && std::atoi(upscale) != 0) {
 +        if (g_scale <= 1u) {
 +            std::fprintf(stderr, "[gpu] PS2_UPSCALE2D=1 is a no-op at PS2_SCALE=1 (no internal resampling to improve)\n");
-+        } else if (g_fmv_mode != FmvMode::none && g_scale >= 4u) {
-+            // Decouple per-pixel 16-tap Catmull-Rom in raster() over 64-144 MiB VRAM; blit.wgsl handles scaling once per frame.
++        } else if (g_fmv_mode != FmvMode::none && g_scale >= 2u) {
++            // Decouple per-pixel 16-tap Catmull-Rom in raster(); window-space blit handles scaling once per frame
++            // (measured +26% FPS on menu 3x, +41% FPS on movie 3x, +51% FPS on movie 6x).
 +            g_upscale2d = false;
 +            std::fprintf(stderr, "[gpu] PS2_FMV_MODE=%s: decoupling PS2_UPSCALE2D from raster() at PS2_SCALE=%u (window-space blit replaces it)\n",
 +                         g_fmv_mode == FmvMode::realtime ? "realtime" : "hd", g_scale);
@@ -1729,7 +1730,7 @@ index c99d52d..0a1efd3 100644
      g_copy_words = (1u << 20) * g_scale * g_scale;
      if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
      g_tiles_per_row = (2048 * static_cast<int>(g_scale) + g_tile - 1) / g_tile;
-@@ -1932,20 +2084,22 @@ bool init(Mode m) {
+@@ -1932,20 +2085,22 @@ bool init(Mode m) {
      return true;
  }
  
@@ -1755,7 +1756,7 @@ index c99d52d..0a1efd3 100644
          cache.key = static_cast<std::uint64_t>(w[1]) | (static_cast<std::uint64_t>(w[2]) << 14) | (static_cast<std::uint64_t>(w[3]) << 20) |
                      (static_cast<std::uint64_t>(w[5]) << 26) | (static_cast<std::uint64_t>(w[6]) << 40);
          if (cache.flags & 2u) {
-@@ -2062,6 +2216,16 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2062,6 +2217,16 @@ void draw(const State &st, const Vertex *v, int count) {
          g_why = kWhyKey;
          emit_all();
      }
@@ -1772,7 +1773,7 @@ index c99d52d..0a1efd3 100644
      const Range &tex = cache.tex;
      if (flags & 2u) {
          if (!b.prims.empty()) {
-@@ -2086,7 +2250,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2086,7 +2251,7 @@ void draw(const State &st, const Vertex *v, int count) {
                      const bool small = rect[2] - rect[0] < 64 && rect[3] - rect[1] < 64;
                      const bool cached = b.texflushes == g_texflushes && small && shares_frame(setup, b);
                      const bool same = shares_frame(setup, b);
@@ -1781,7 +1782,7 @@ index c99d52d..0a1efd3 100644
                      if (frame || (b.zwrite && !z_untouched && used.overlaps(b.z_range.lo, b.z_range.hi))) {
                          if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) {
                              int hit = -1;
-@@ -2116,6 +2280,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2116,6 +2281,7 @@ void draw(const State &st, const Vertex *v, int count) {
          b.zpsm = setup[6];
          b.zte = false;
          b.zwrite = false;
@@ -1789,7 +1790,7 @@ index c99d52d..0a1efd3 100644
          b.rx1 = -2;
      }
      b.zte = b.zte || zte;
-@@ -2368,6 +2533,10 @@ void stats() {
+@@ -2368,6 +2534,10 @@ void stats() {
      std::fprintf(stderr, "[gpu] %llu submits, dispatches:", static_cast<unsigned long long>(g_submits));
      for (int i = 0; i < kPipelines; ++i) std::fprintf(stderr, " %s %llu", kEntryPoints[i], static_cast<unsigned long long>(g_dispatches[i]));
      std::fprintf(stderr, "\n");
@@ -1800,7 +1801,7 @@ index c99d52d..0a1efd3 100644
  }
  
  void configure_surface() {
-@@ -2462,6 +2631,10 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2462,6 +2632,10 @@ bool attach_surface(const SurfaceTarget &target) {
          else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
      }
      if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
@@ -1811,7 +1812,7 @@ index c99d52d..0a1efd3 100644
      {
          std::string offers;
          for (std::size_t i = 0; i < caps.presentModeCount; ++i) offers += std::string(i ? ", " : "") + present_mode_name(caps.presentModes[i]);
-@@ -2478,20 +2651,24 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2478,20 +2652,24 @@ bool attach_surface(const SurfaceTarget &target) {
      WGPUShaderModuleDescriptor md = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
      md.nextInChain = &source.chain;
      WGPUShaderModule module = wgpuDeviceCreateShaderModule(g_device, &md);
@@ -1840,7 +1841,7 @@ index c99d52d..0a1efd3 100644
      WGPUPipelineLayout pipeline_layout = wgpuDeviceCreatePipelineLayout(g_device, &pld);
      WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
      color.format = g_surface_format;
-@@ -2508,20 +2685,24 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2508,20 +2686,24 @@ bool attach_surface(const SurfaceTarget &target) {
      g_blit = wgpuDeviceCreateRenderPipeline(g_device, &rd);
      wgpuShaderModuleRelease(module);
      wgpuPipelineLayoutRelease(pipeline_layout);
@@ -1871,7 +1872,7 @@ index c99d52d..0a1efd3 100644
      return g_blit != nullptr;
  }
  
-@@ -2646,7 +2827,46 @@ bool present(const DisplaySource &src) {
+@@ -2646,7 +2828,46 @@ bool present(const DisplaySource &src) {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -1919,7 +1920,7 @@ index c99d52d..0a1efd3 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
      ++g_field;
      g_have_previous = true;
-@@ -2826,7 +3046,8 @@ bool present_again() {
+@@ -2826,7 +3047,8 @@ bool present_again() {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
@@ -1929,7 +1930,7 @@ index c99d52d..0a1efd3 100644
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 20, tail, sizeof tail);
      WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g_surface, &st);
-@@ -2876,6 +3097,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
+@@ -2876,6 +3098,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
              std::memcpy(rgba.data(), mapped, bytes);
              width = newest->width;
              height = newest->height;
@@ -1944,7 +1945,7 @@ index c99d52d..0a1efd3 100644
          }
          for (Copy &c : g_copies)
              if (c.ready && c.order <= newest->order) {
-@@ -2930,6 +3159,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
+@@ -2930,6 +3160,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
      height = src.height * g_scale;
      rgba.resize(static_cast<std::size_t>(width) * height);
      read_back(g_scratch, rgba.size() * 4, rgba.data());

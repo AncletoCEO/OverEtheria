@@ -92,7 +92,32 @@ Captura determinista `state-movie` `frame_08820.ppm` (`1536×1341`, `PS2_SCALE=3
 | **`hd` (`EPI00.mp4` en vivo)** | **`3×`** | **`0`** | **`25.49`** (`-2.0%`) | **`37.73`** | **`63.41`** | `38.05` | `0` |
 
 - Fallback verificado cuando el directorio HD está vacío (`TEST 2`): salida limpia `exit=0` en `4,6 s` usando `realtime`.
-- Límite pendiente opcional: probar escenas con subtítulos quemados en GS / fades reales y opcionalmente añadir soporte `realesrgan-ncnn-vulkan` en una máquina con GPU dedicada (o QuickSync `h264_qsv` en `upscale-fmv.py` para acelerar el encode de los 61 vídeos).
+- Límite pendiente opcional: probar escenas con subtítulos quemados en GS / fades reales y opcionalmente añadir soporte `realesrgan-ncnn-vulkan` en una máquina con GPU dedicada.
+
+## 5. Experimentos adicionales: `h264_qsv`, filtro `anime` y desacople en `2×–3×`
+
+### 5.1 Encoders y filtros en `EPI00.PSS` (`34,8 MiB`, `1024×896`)
+
+| Preset | Tiempo | Salida | `blockiness` (8×8) | `laplacian_energy` | SSIM vs `x264` | RMSE |
+|---|---:|---:|---:|---:|---:|---:|
+| `orig_bilin` (PS2 2×) | — | `34.8 MiB` (PSS) | `1.213` | `1.444` | — | — |
+| `libx264 veryfast crf=18` (`fast`) | `30.16 s` | `35.6 MiB` | `0.711` | `1.873` | `1.00000` | `0.000` |
+| **`h264_qsv global_quality=20`** (`--hw auto`) | **`18.43 s` (`1.64×`)** | **`14.4 MiB` (`2.48×` menor)** | `0.774` | `1.744` (`+20.8%` vs bil.) | **`0.99987`** | `1.122` |
+| `libx264` `deblock=strong+hqdn3d+cas` (`anime`) | `37.76 s` | `35.6 MiB` | **`0.691`** | **`1.875`** | `0.99991` | `0.958` |
+
+- `scripts/upscale-fmv.py` añade `--hw auto|qsv|cpu` (default `auto`, sondea `h264_qsv` antes de elegirlo) y `--filter fast|anime`. Probado extremo a extremo en `MOVIE/00/M04_E1.PSS` (`hw=qsv, filter=anime`, `exit=0`).
+- Pack estimado de 61 vídeos con `h264_qsv`: **`~1,2 GiB`** y **`~24 min`** en lugar de `~3,0 GiB` / `~40 min` en CPU.
+
+### 5.2 Desacople de `PS2_UPSCALE2D` extendido a `PS2_SCALE >= 2` (en `realtime`/`hd`)
+
+Con `PS2_UPSCALE2D=1` + `PS2_FMV_MODE=realtime` a `PS2_SCALE=3` (`work/perf/fmv-decoupled-s3-u1`):
+
+| Escena | `3×` acoplado (`u1`) | `3×` desacoplado (`realtime`) | Delta FPS | Delta `p95` | Hitches |
+|---|---:|---:|---:|---:|---:|
+| `movie` | `18.77 fps` (`p50 52.62` / `p95 59.14`) | **`25.21 fps`** (`p50 41.20` / `p95 52.01`) | **`+34.3%`** | **`-12.1%`** | `209 → 158` |
+| `menu` | `32.74 fps` (`p50 29.98` / `p95 40.37`) | **`40.46 fps`** (`p50 24.54` / `p95 27.54`) | **`+23.6%`** | **`-31.8%`** | **`22 → 0`** |
+
+- `PS2_FMV_MODE=none` mantiene `PS2_UPSCALE2D` intacto.
 
 ## 5. Comandos de reproducción
 

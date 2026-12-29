@@ -102,6 +102,12 @@ class TestUpscaleFmv(unittest.TestCase):
         cmd = MOD.build_ffmpeg_cmd("ffmpeg", pathlib.Path("a.pss"), pathlib.Path("b.mp4"), 2, 512, 448)
         self.assertIn("-an", cmd)
         self.assertIn("scale=1024:896:flags=lanczos+accurate_rnd", " ".join(cmd))
+        cmd_qsv = MOD.build_ffmpeg_cmd(
+            "ffmpeg", pathlib.Path("a.pss"), pathlib.Path("b.mp4"), 2, 512, 448, hw="qsv", filter_preset="anime"
+        )
+        self.assertIn("h264_qsv", cmd_qsv)
+        self.assertIn("cas=0.35", " ".join(cmd_qsv))
+        self.assertIn("format=nv12", " ".join(cmd_qsv))
 
 
 if __name__ == "__main__":

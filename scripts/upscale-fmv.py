@@ -202,6 +202,39 @@ def save_manifest(path: pathlib.Path, manifest: Dict[str, object]) -> None:
     tmp.replace(path)
 
 
+def probe_qsv(ffmpeg: Optional[str]) -> bool:
+    """Return True if Intel QuickSync h264_qsv works on this machine."""
+    if not ffmpeg:
+        return False
+    try:
+        res = subprocess.run(
+            [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=128x128:d=0.04",
+             "-frames:v", "1", "-c:v", "h264_qsv", "-f", "null", "-"],
+            capture_output=True,
+            timeout=10,
+        )
+        return res.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def choose_hw_encoder(requested: str, ffmpeg: Optional[str]) -> str:
+    """Return 'qsv' or 'cpu' for ffmpeg video encoding."""
+    if requested == "cpu":
+        return "cpu"
+    if requested == "qsv":
+        return "qsv" if probe_qsv(ffmpeg) else "cpu"
+    return "qsv" if probe_qsv(ffmpeg) else "cpu"
+
+
+def build_filter_chain(scale: int, width: int, height: int, filter_preset: str = "fast") -> str:
+    target_w = max(2, (width * scale) & ~1)
+    target_h = max(2, (height * scale) & ~1)
+    if filter_preset == "anime":
+        return f"deblock=filter=strong:block=4:alpha=0.14:beta=0.07,hqdn3d=1.5:1.5:3:3,scale={target_w}:{target_h}:flags=lanczos+accurate_rnd,cas=0.35"
+    return f"deblock=filter=weak:block=4,scale={target_w}:{target_h}:flags=lanczos+accurate_rnd,unsharp=3:3:0.35:3:3:0.0"
+
+
 def build_ffmpeg_cmd(
     ffmpeg: str,
     src: pathlib.Path,
@@ -211,34 +244,18 @@ def build_ffmpeg_cmd(
     height: int,
     crf: int = 18,
     preset: str = "medium",
+    hw: str = "cpu",
+    filter_preset: str = "fast",
 ) -> List[str]:
-    """Build an ffmpeg command using high-quality deblock + Lanczos scaling + unsharp."""
-    target_w = max(2, (width * scale) & ~1)
-    target_h = max(2, (height * scale) & ~1)
-    vf = f"deblock=filter=weak:block=4,scale={target_w}:{target_h}:flags=lanczos+accurate_rnd,unsharp=3:3:0.35:3:3:0.0"
-    return [
-        ffmpeg,
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "warning",
-        "-i",
-        str(src),
-        "-vf",
-        vf,
-        "-c:v",
-        "libx264",
-        "-preset",
-        preset,
-        "-crf",
-        str(crf),
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        "-an",  # Audio continues to be driven natively by the game's SPU2/ADPCM stream.
-        str(dst),
-    ]
+    """Build an ffmpeg command using deblock + Lanczos scaling + sharpening (CPU libx264 or Intel QSV)."""
+    vf = build_filter_chain(scale, width, height, filter_preset)
+    cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "warning", "-i", str(src)]
+    if hw == "qsv":
+        cmd += ["-vf", vf + ",format=nv12", "-c:v", "h264_qsv", "-global_quality", str(max(18, crf + 2))]
+    else:
+        cmd += ["-vf", vf, "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
+    cmd += ["-movflags", "+faststart", "-an", str(dst)]
+    return cmd
 
 
 def run_realesrgan_job(
@@ -333,6 +350,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--only", action="append", help="Filter substring (e.g. TITLE.PSS); repeatable")
     parser.add_argument("--scale", type=int, default=2, choices=[2, 3, 4], help="Upscale multiplier (default: 2)")
     parser.add_argument("--encoder", choices=["auto", "realesrgan", "ffmpeg"], default="auto", help="Upscaler backend")
+    parser.add_argument("--hw", choices=["auto", "qsv", "cpu"], default="auto", help="ffmpeg video encoder acceleration (default: auto)")
+    parser.add_argument("--filter", dest="filter_preset", choices=["fast", "anime"], default="fast", help="ffmpeg deblock/sharpen preset")
     parser.add_argument("--crf", type=int, default=18, help="libx264 CRF quality (default: 18)")
     parser.add_argument("--preset", default="medium", help="libx264 preset (default: medium)")
     parser.add_argument("--resume", action="store_true", help="Skip videos already completed in manifest")
@@ -397,11 +416,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[upscale-fmv] ERROR: {tool_err}. Install ffmpeg (and optionally realesrgan-ncnn-vulkan) and re-run.", file=sys.stderr)
         return 3
 
+    chosen_hw = "cpu" if args.dry_run or chosen != "ffmpeg" else choose_hw_encoder(args.hw, tools.get("ffmpeg"))
     manifest["schema"] = MANIFEST_SCHEMA
     manifest["source_disc"] = str(disc_dir)
     manifest["out_dir"] = str(out_dir)
     manifest["scale"] = args.scale
     manifest["encoder"] = chosen
+    manifest["hw"] = chosen_hw
+    manifest["filter"] = args.filter_preset
+    print(f"[upscale-fmv] Encoding via {chosen} (hw={chosen_hw}, filter={args.filter_preset})")
     manifest_files = manifest.setdefault("files", {})
     assert isinstance(manifest_files, dict)
 
@@ -420,7 +443,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 run_realesrgan_job(tools["ffmpeg"], tools["realesrgan"], src, tmp_dst, args.scale, float(job["fps"]), args.crf, args.preset)
             else:
                 assert tools["ffmpeg"]
-                cmd = build_ffmpeg_cmd(tools["ffmpeg"], src, tmp_dst, args.scale, int(job["width"]), int(job["height"]), args.crf, args.preset)
+                cmd = build_ffmpeg_cmd(tools["ffmpeg"], src, tmp_dst, args.scale, int(job["width"]), int(job["height"]),
+                                       args.crf, args.preset, chosen_hw, args.filter_preset)
                 subprocess.run(cmd, check=True)
             tmp_dst.replace(dst)
             elapsed = round(time.monotonic() - t0, 2)
