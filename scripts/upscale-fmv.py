@@ -231,7 +231,7 @@ def build_filter_chain(scale: int, width: int, height: int, filter_preset: str =
     target_w = max(2, (width * scale) & ~1)
     target_h = max(2, (height * scale) & ~1)
     if filter_preset == "anime":
-        return f"deblock=filter=strong:block=4:alpha=0.14:beta=0.07,hqdn3d=1.5:1.5:3:3,scale={target_w}:{target_h}:flags=lanczos+accurate_rnd,cas=0.35"
+        return f"deblock=filter=strong:block=4:alpha=0.14:beta=0.07,hqdn3d=1.5:1.5:3:3,scale={target_w}:{target_h}:flags=lanczos+accurate_rnd,cas=0.50"
     return f"deblock=filter=weak:block=4,scale={target_w}:{target_h}:flags=lanczos+accurate_rnd,unsharp=3:3:0.35:3:3:0.0"
 
 
@@ -242,16 +242,16 @@ def build_ffmpeg_cmd(
     scale: int,
     width: int,
     height: int,
-    crf: int = 18,
+    crf: int = 16,
     preset: str = "medium",
     hw: str = "cpu",
-    filter_preset: str = "fast",
+    filter_preset: str = "anime",
 ) -> List[str]:
     """Build an ffmpeg command using deblock + Lanczos scaling + sharpening (CPU libx264 or Intel QSV)."""
     vf = build_filter_chain(scale, width, height, filter_preset)
     cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "warning", "-i", str(src)]
     if hw == "qsv":
-        cmd += ["-vf", vf + ",format=nv12", "-c:v", "h264_qsv", "-global_quality", str(max(18, crf + 2))]
+        cmd += ["-vf", vf + ",format=nv12", "-c:v", "h264_qsv", "-global_quality", str(max(16, crf))]
     else:
         cmd += ["-vf", vf, "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
     cmd += ["-movflags", "+faststart", "-an", str(dst)]
@@ -351,8 +351,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--scale", type=int, default=2, choices=[2, 3, 4], help="Upscale multiplier (default: 2)")
     parser.add_argument("--encoder", choices=["auto", "realesrgan", "ffmpeg"], default="auto", help="Upscaler backend")
     parser.add_argument("--hw", choices=["auto", "qsv", "cpu"], default="auto", help="ffmpeg video encoder acceleration (default: auto)")
-    parser.add_argument("--filter", dest="filter_preset", choices=["fast", "anime"], default="fast", help="ffmpeg deblock/sharpen preset")
-    parser.add_argument("--crf", type=int, default=18, help="libx264 CRF quality (default: 18)")
+    parser.add_argument("--filter", dest="filter_preset", choices=["fast", "anime"], default="anime", help="ffmpeg deblock/sharpen preset (default: anime)")
+    parser.add_argument("--crf", type=int, default=16, help="libx264/QSV quality (lower = sharper, default: 16)")
     parser.add_argument("--preset", default="medium", help="libx264 preset (default: medium)")
     parser.add_argument("--resume", action="store_true", help="Skip videos already completed in manifest")
     parser.add_argument("--dry-run", action="store_true", help="Inspect inventory and print estimates only")

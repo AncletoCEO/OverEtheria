@@ -13,12 +13,12 @@ un runtime nativo portable, sin emulador, que después se pueda llevar a otras c
 
 ## Descargas
 
-Última release: **[v1.0.2](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
+Última release: **[v1.0.3](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
 
 | Plataforma | Archivo |
 |---|---|
-| Windows (x86-64) | `OverEtheria-1.0.2-windows-x86_64.zip` |
-| Linux (x86-64) | `OverEtheria-1.0.2-linux-x86_64.AppImage` |
+| Windows (x86-64) | `OverEtheria-1.0.3-windows-x86_64.zip` |
+| Linux (x86-64) | `OverEtheria-1.0.3-linux-x86_64.AppImage` |
 
 El paquete trae el launcher, los scripts y los parches. **No incluye contenido del
 juego**: al abrirlo pedís tu ISO, el launcher clona el runtime, construye el juego en tu

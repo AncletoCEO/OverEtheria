@@ -408,7 +408,7 @@ bool start_hd_pack(const Config &c, const std::string &log_path) {
     HANDLE log = CreateFileW(wide(log_path).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit,
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     const std::string inner = "python \"" + script.string() + "\" --disc \"" + c.assets +
-                              "\" --scale 2 --hw auto --filter fast --resume --out \"" + out_dir + "\"";
+                              "\" --scale 2 --hw auto --filter anime --crf 16 --resume --out \"" + out_dir + "\"";
     std::wstring cmd = wide(inner);
     STARTUPINFOW si{};
     si.cb = sizeof si;
@@ -429,8 +429,8 @@ bool start_hd_pack(const Config &c, const std::string &log_path) {
     return true;
 #else
     std::vector<std::string> args = {"python3", script.string(), "--disc", c.assets,
-                                     "--scale", "2", "--hw", "auto", "--filter", "fast",
-                                     "--resume", "--out", out_dir};
+                                     "--scale", "2", "--hw", "auto", "--filter", "anime",
+                                     "--crf", "16", "--resume", "--out", out_dir};
     std::vector<char *> argv;
     for (auto &a : args) argv.push_back(a.data());
     argv.push_back(nullptr);

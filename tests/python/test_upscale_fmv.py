@@ -106,7 +106,7 @@ class TestUpscaleFmv(unittest.TestCase):
             "ffmpeg", pathlib.Path("a.pss"), pathlib.Path("b.mp4"), 2, 512, 448, hw="qsv", filter_preset="anime"
         )
         self.assertIn("h264_qsv", cmd_qsv)
-        self.assertIn("cas=0.35", " ".join(cmd_qsv))
+        self.assertIn("cas=0.50", " ".join(cmd_qsv))
         self.assertIn("format=nv12", " ".join(cmd_qsv))
 
 

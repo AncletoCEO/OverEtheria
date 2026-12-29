@@ -70,6 +70,13 @@
       "title": "Release v1.0.2: modos seleccionables de calidad de FMV (none/realtime/hd) y desacople 2×–6×",
       "metric": "realtime: movie 6× 5,63→8,48 fps (+50,6 %), menu 6× 10,45→12,74 fps (+21,9 %), movie 3× 18,77→25,21 fps (+34,3 %), menu 3× 32,74→40,46 fps (+23,6 %, 0 hitches), blockiness 1,358→0,978 (-28,0 %, SSIM 0,99999); hd (ffmpeg/QSV live pipe + SCR sync): TITLE.mp4 1024×896 blockiness 1,618/1,383→1,020, EPI00.mp4 3× u1 19,84 fps / 6× u1 8,21 fps, QSV 1,64× más rápido y 2,48× más liviano (SSIM 0,99987); 8/8 CI, 41/41 Python, launcher EN/ES",
       "repro": "docs/analysis/12-fmv-modes.md"
+    },
+    {
+      "date": "2026-12-28",
+      "commit": "c5bbd85",
+      "title": "Release v1.0.3: generador HD en un clic, texto ajustado, RCAS en modo HD y filtro anime",
+      "metric": "launcher: botón Generar pack HD con detección de ffmpeg/Real-ESRGAN, progreso en vivo, crear carpeta hd-movies antes de abrir, wrap en todos los hints y scroll en Video; blit.wgsl hd_scene con RCAS 4-tap clamped (movie 3× u1 26,18 fps, p50 37,30 ms, hitches 129); upscale-fmv.py default --filter anime (cas=0.50) --crf 16; 41/41 Python, i18n 143 keys",
+      "repro": "docs/analysis/12-fmv-modes.md"
     }
   ]
 }

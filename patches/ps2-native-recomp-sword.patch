@@ -1175,7 +1175,7 @@ index d7b8189..294f63f 100644
  
  void scan_signals(int path, const std::uint8_t *data, std::uint32_t qwc) { scan(g_scan[path], data, qwc); }
 diff --git a/runtime/src/gs/gpu/blit.wgsl b/runtime/src/gs/gpu/blit.wgsl
-index ae5f346..8833d1e 100644
+index ae5f346..349abb0 100644
 --- a/runtime/src/gs/gpu/blit.wgsl
 +++ b/runtime/src/gs/gpu/blit.wgsl
 @@ -1,4 +1,7 @@
@@ -1202,7 +1202,7 @@ index ae5f346..8833d1e 100644
  
  struct VertexOut {
      @builtin(position) position: vec4<f32>,
-@@ -184,14 +192,180 @@ fn edge_aa(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
+@@ -184,14 +192,195 @@ fn edge_aa(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
      return center + (select(b, a, lb < low || lb > high) - plain);
  }
  
@@ -1345,7 +1345,8 @@ index ae5f346..8833d1e 100644
 +    return unpack4x8unorm(hd_pixels[cy * blit.hd_width + cx]).rgb;
 +}
 +
-+// Samples the pre-upscaled HD video frame (PS2_FMV_MODE=hd) with bilinear filtering.
++// Samples the pre-upscaled HD video frame (PS2_FMV_MODE=hd) with bilinear reconstruction + RCAS sharpening
++// so 2x (1024x896) anime video stays crisp when presented at 1080p/1440p without halos.
 +// Keeps pure-black GS letterbox bars untouched and lets high-contrast GS overlays/subtitles show through.
 +fn hd_scene(uv: vec2<f32>) -> vec3<f32> {
 +    let gs = scene(uv);
@@ -1357,9 +1358,23 @@ index ae5f346..8833d1e 100644
 +    let f = p - origin;
 +    let x = i32(origin.x);
 +    let y = i32(origin.y);
-+    let top = mix(hd_texel(x, y), hd_texel(x + 1, y), f.x);
-+    let bottom = mix(hd_texel(x, y + 1), hd_texel(x + 1, y + 1), f.x);
-+    let hd = mix(top, bottom, f.y);
++    let t00 = hd_texel(x, y);
++    let t10 = hd_texel(x + 1, y);
++    let t01 = hd_texel(x, y + 1);
++    let t11 = hd_texel(x + 1, y + 1);
++    let hd_base = mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
++    // 4-tap cross RCAS around the nearest HD texel for crisp edges with local min/max clamping (zero ringing).
++    let cx = i32(floor(uv.x * size.x));
++    let cy = i32(floor(uv.y * size.y));
++    let n = hd_texel(cx, cy - 1);
++    let s = hd_texel(cx, cy + 1);
++    let w = hd_texel(cx - 1, cy);
++    let e = hd_texel(cx + 1, cy);
++    let mn = min(min(min(n, s), min(w, e)), hd_base);
++    let mx = max(max(max(n, s), max(w, e)), hd_base);
++    let amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3<f32>(0.0001)), vec3<f32>(0.0), vec3<f32>(1.0)));
++    let avg4 = (n + s + w + e) * 0.25;
++    let hd = clamp(hd_base + (hd_base - avg4) * (amp * 0.42), mn, mx);
 +    // Preserve high-contrast GS subtitles/overlays in the lower band without touching normal anime line art.
 +    if (uv.y > 0.72 && lgs > 0.85 && abs(lgs - luma(hd)) > 0.35) { return gs; }
 +    return hd;
