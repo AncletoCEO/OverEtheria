@@ -13,12 +13,12 @@ portable native runtime, without an emulator, that can later be brought to other
 
 ## Downloads
 
-Latest release: **[v1.0.1](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
+Latest release: **[v1.0.2](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
 
 | Platform | File |
 |---|---|
-| Windows (x86-64) | `OverEtheria-1.0.1-windows-x86_64.zip` |
-| Linux (x86-64) | `OverEtheria-1.0.1-linux-x86_64.AppImage` |
+| Windows (x86-64) | `OverEtheria-1.0.2-windows-x86_64.zip` |
+| Linux (x86-64) | `OverEtheria-1.0.2-linux-x86_64.AppImage` |
 
 The package ships the launcher, the scripts and the patches. **It does not include game
 content**: when you open it you pick your ISO, the launcher clones the runtime, builds the
@@ -56,14 +56,14 @@ the remaining galleries and the remaining pre-registered mission overlays are st
 | Main menu | ✅ `Story Mode / Start New` |
 | Opening cutscene | ✅ 3D scene, portrait and dialogue, ~33 fps |
 | Gameplay (Prologue, Chapters 1–20, extra stages, Aventura de secuaces) | ✅ HUD, combat, movement, camera, 50/60 Hz tick and pause/resume measured |
-| Internal scaling / filters | ✅ 1×–6× (512×447→3072×2682 captures, fps table), integer/bilinear/CAS filters and opt-in FMV/HUD 2D upscale (`PS2_UPSCALE2D`, Catmull-Rom; off = byte-identical) |
+| Internal scaling / filters | ✅ 1×–6× (512×447→3072×2682 captures, fps table), integer/bilinear/CAS filters, opt-in FMV/HUD 2D upscale (`PS2_UPSCALE2D`) and 3 FMV quality modes (`PS2_FMV_MODE=none\|realtime\|hd`: deblock+EASU/RCAS decoupling `2×–6×`, opt-in `ffmpeg`/QuickSync HD pack with SCR sync and fallback) |
 | Presented as 16:9 | ✅ Hor+ FOV, HUD/dialogue in 4:3 safe area (or full-width HUD), FMV/menus pillarbox |
 | Audio (SPU2) | ✅ music (ADMA) and effects; release leak fixed (#16); `PS2_TRACE_SPU2` + `REVERB=0` control PASS 10000 frames |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` and 60.0 fps |
 | Languages | ✅ all 5 (EN/FR/DE/IT/ES) with accents |
 | Japanese version (`Oz`, `SLPM_660.33`) | ✅ 291 units/3 overlays; window + headless menu/prologue/gameplay; PAL/JA differences documented |
 | Memory card | ✅ detected; real save/reload on the 100% card (99 page writes, ECC fine, Load Game 36:03); new-game/tutorial + JP saves pending |
-| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter + HUD mode + «Upscale FMV & HUD», MD5 validation of the ISO, live progress, exact errors, CLI/config/i18n tests |
+| Launcher (ISO + video + controls + launch) | ✅ Linux ISO picker, Video 1×–6× + filter + HUD mode + «Upscale FMV & HUD» + 3-way FMV quality mode (`none`/`realtime`/`hd` with HD pack status), MD5 validation of the ISO, live progress, exact errors, CLI/config/i18n tests |
 | Full mission | ⏳ pending (end of mission) |
 | Port to other consoles | ⏳ pending (runtime backends) |
 

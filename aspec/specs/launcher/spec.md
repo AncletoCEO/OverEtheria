@@ -118,3 +118,29 @@ SHALL pasarla al runtime al lanzar sin añadir argumentos de línea de comandos.
   el modo de HUD
 - **THEN** esos ajustes siguen funcionando y persistiéndose igual, y el nuevo upscale 2D
   no los modifica automáticamente
+
+### Requirement: Selector de modo FMV y estado del pack HD en el launcher
+
+La pestaña Video del launcher SHALL exponer un selector de tres opciones (`None (original)`,
+`Realtime (deblock + FSR)`, `HD pack (opt-in)` en EN; equivalentes en ES) persistido en
+`launcher.ini` (`fmv_mode = none|realtime|hd`) y exportado como `PS2_FMV_MODE` (más
+`PS2_HD_MOVIES_DIR` en modo `hd`). La generación del pack HD (`scripts/upscale-fmv.py`) SHALL ser
+una acción explícita e independiente del `prepare` obligatorio y nunca SHALL almacenar vídeos
+generados dentro del repositorio.
+
+#### Scenario: Persistencia y exportación al runtime
+
+- **WHEN** el usuario selecciona `realtime` o `hd`, guarda/reinicia el launcher y lanza el juego
+- **THEN** la selección persiste en `launcher.ini` y el proceso del juego recibe el valor
+  correspondiente en `PS2_FMV_MODE`
+
+#### Scenario: Preparación obligatoria sin bloqueo de IA
+
+- **WHEN** el usuario ejecuta la preparación inicial del juego desde su ISO
+- **THEN** el `prepare` no ejecuta Real-ESRGAN ni exige `ffmpeg` ni genera vídeos HD
+
+#### Scenario: Estado del pack HD en la interfaz
+
+- **WHEN** el usuario selecciona el modo `hd` en la pestaña Video
+- **THEN** la interfaz muestra cuántos vídeos HD locales se detectaron en la carpeta de datos
+  (o aviso de tiempo/espacio si aún no existen) y un botón para abrir dicha carpeta

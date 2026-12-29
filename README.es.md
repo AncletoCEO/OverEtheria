@@ -13,12 +13,12 @@ un runtime nativo portable, sin emulador, que después se pueda llevar a otras c
 
 ## Descargas
 
-Última release: **[v1.0.1](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
+Última release: **[v1.0.2](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
 
 | Plataforma | Archivo |
 |---|---|
-| Windows (x86-64) | `OverEtheria-1.0.1-windows-x86_64.zip` |
-| Linux (x86-64) | `OverEtheria-1.0.1-linux-x86_64.AppImage` |
+| Windows (x86-64) | `OverEtheria-1.0.2-windows-x86_64.zip` |
+| Linux (x86-64) | `OverEtheria-1.0.2-linux-x86_64.AppImage` |
 
 El paquete trae el launcher, los scripts y los parches. **No incluye contenido del
 juego**: al abrirlo pedís tu ISO, el launcher clona el runtime, construye el juego en tu
@@ -57,14 +57,14 @@ restantes y los overlays de misión aún no preregistrados.
 | Menú principal | ✅ `Story Mode / Start New` |
 | Cutscene inicial | ✅ escena 3D, retrato y diálogo, ~33 fps |
 | Gameplay (Prólogo, Capítulos 1–20, etapas extra, Aventura de secuaces) | ✅ HUD, combate, movimiento, cámara, tick 50/60 Hz y pausa/reanudación medidos |
-| Escala interna / filtros | ✅ 1×–6× (capturas 512×447→3072×2682, tabla de fps), filtros entero/bilineal/CAS y upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`, Catmull-Rom; apagado = byte-idéntico) |
+| Escala interna / filtros | ✅ 1×–6× (capturas 512×447→3072×2682, tabla de fps), filtros entero/bilineal/CAS, upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`) y 3 modos de calidad de FMV (`PS2_FMV_MODE=none\|realtime\|hd`: deblock+EASU/RCAS con desacople `2×–6×`, pack HD opt-in `ffmpeg`/QuickSync con sync SCR y fallback) |
 | Presentación 16:9 | ✅ FOV Hor+, HUD/diálogo en área segura 4:3 (o HUD a ancho completo), pillarbox de FMV/menús |
 | Audio (SPU2) | ✅ música (ADMA) y efectos; fuga del release corregida (#16); `PS2_TRACE_SPU2` + control `REVERB=0` PASS 10000 frames |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` y 60.0 fps |
 | Idiomas | ✅ los 5 (EN/FR/DE/IT/ES) con acentos |
 | Versión japonesa (`Oz`, `SLPM_660.33`) | ✅ 291 unidades/3 overlays; ventana + headless menú/prólogo/gameplay; diferencias PAL/JA documentadas |
 | Memory card | ✅ detectada; guardado/carga real sobre la card 100% (99 page writes, ECC fine, Load Game 36:03); faltan partida nueva/tutorial + JP |
-| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + «Upscale FMV y HUD», validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
+| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + «Upscale FMV y HUD» + selector de 3 modos FMV (`none`/`realtime`/`hd` con estado del pack HD), validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
 | Misión completa | ⏳ pendiente (fin de misión) |
 | Port a otras consolas | ⏳ pendiente (backends del runtime) |
 

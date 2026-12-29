@@ -63,6 +63,13 @@
       "title": "Release v1.0.1: optimización de rendimiento del recomp y 24/24 overlays AOT",
       "metric": "1×: chapter1 27,54→55,80 fps (2,03×), chapter2 35,35→63,67 fps, play 30,70→57,28 fps, modes 108,28→116,84 fps; 3× UPSCALE2D=1: movie 11,28→19,88 fps (1,76×), chapter1 7,75→12,34 fps; ram_spin_watch genérico −14 a −53 % CPU (unit_0089 12,7→1,7 % ch1, 25,0→1,1 % modes); 24/24 overlays MWo AOT (PS2_EE_LIVE=0, ee-live=0, vu-live=0); 8/8 CI, 33/33 Python, SHA-256 byte-exacto",
       "repro": "docs/analysis/11-rendimiento.md"
+    },
+    {
+      "date": "2026-12-28",
+      "commit": "a168bc5",
+      "title": "Release v1.0.2: modos seleccionables de calidad de FMV (none/realtime/hd) y desacople 2×–6×",
+      "metric": "realtime: movie 6× 5,63→8,48 fps (+50,6 %), menu 6× 10,45→12,74 fps (+21,9 %), movie 3× 18,77→25,21 fps (+34,3 %), menu 3× 32,74→40,46 fps (+23,6 %, 0 hitches), blockiness 1,358→0,978 (-28,0 %, SSIM 0,99999); hd (ffmpeg/QSV live pipe + SCR sync): TITLE.mp4 1024×896 blockiness 1,618/1,383→1,020, EPI00.mp4 3× u1 19,84 fps / 6× u1 8,21 fps, QSV 1,64× más rápido y 2,48× más liviano (SSIM 0,99987); 8/8 CI, 41/41 Python, launcher EN/ES",
+      "repro": "docs/analysis/12-fmv-modes.md"
     }
   ]
 }

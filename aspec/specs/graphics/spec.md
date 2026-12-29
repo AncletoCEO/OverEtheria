@@ -118,6 +118,44 @@ del panel translúcido o una tira de borde de 1 px) que la referencia 4:3 tambi�
 
 #### Scenario: Referencia 4:3 con líneas propias del juego
 
+- **WHEN** se compara el diálogo de dos retratos en 16:9 con HUD seguro frente a la referencia 4:3
+  y la referencia 4:3 contiene un haz o tira de 1 px del propio juego
+- **THEN** esas líneas propias del juego no se cuentan como regresiones ni costuras añadidas
+
+### Requirement: Modos seleccionables de calidad de FMV (`none`, `realtime`, `hd`)
+
+El runtime y el launcher SHALL ofrecer tres modos excluyentes para la reproducción y escalado de
+FMVs (`PS2_FMV_MODE=none|realtime|hd`), siendo `none` el valor por defecto:
+
+- `none`: comportamiento base sin deblocking ni reemplazo de vídeo, idéntico a `v1.0.1`.
+- `realtime`: *deblocking* ligero en los bordes internos 8×8 de luma en `ipu.cpp` (`kCsc`,
+  apagable con `PS2_IPU_DEBLOCK=0`) y escalado en el *present pass* (`blit.wgsl`, 12 lecturas
+  EASU anisotrópico + RCAS acotado + *deblock* 8×8 selectivo, ejecutado una vez por cuadro a
+  resolución de ventana). Desacopla `PS2_UPSCALE2D` de `raster()` desde `PS2_SCALE >= 2`.
+- `hd`: reemplazo opt-in en el host de `MOVIE/xx/*.PSS` por vídeos pre-upscaleados generados
+  por el usuario en su carpeta de datos local (`scripts/upscale-fmv.py` con soporte `--hw auto|qsv|cpu`
+  y `--filter fast|anime`), sincronizados vía timestamp SCR MPEG-2 PS (`00 00 01 BA`) y pipe
+  binario de `ffmpeg`, con composición de franjas negras/subtítulos GS y fallback automático a
+  `realtime` cuando falte el vídeo o `ffmpeg`.
+
+#### Scenario: Modo por defecto sin cambios
+
+- **WHEN** `PS2_FMV_MODE` no está definido o vale `none`
+- **THEN** el juego reproduce los FMVs con la salida de la línea base (`v1.0.1`), sin coste
+  adicional de CPU ni de GPU
+
+#### Scenario: Modo `realtime` desacopla `PS2_UPSCALE2D` desde `2×`
+
+- **WHEN** el usuario activa `PS2_FMV_MODE=realtime` con `PS2_SCALE >= 2`
+- **THEN** el deblocking corre en `ipu.cpp` y el escalado ocurre una vez por cuadro en `blit.wgsl`,
+  mejorando FPS en `movie`/`menu` a `3×` y `6×` y reduciendo el *blocking* 8×8
+
+#### Scenario: Reproducción HD y fallback seguro
+
+- **WHEN** el usuario selecciona `PS2_FMV_MODE=hd`
+- **THEN** si existe el `.mp4`/`.mkv`/`.webm` correspondiente y `ffmpeg`, se reproduce sincronizado
+  a `ps2::frame_count()` y SCR; si falta, cae limpiamente a `realtime` sin bloquear ni cerrar el juego
+
 - **WHEN** la misma escena de diálogo se captura en 4:3
 - **THEN** las líneas que ya existen en esa referencia 4:3 (haz de luz 3D tras el panel
   translúcido, tira de borde de 1 px) se conservan igual en 16:9 y no se corrigen en el
