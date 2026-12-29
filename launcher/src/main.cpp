@@ -589,7 +589,9 @@ int main(int argc, char **argv) {
                 ImGui::TextDisabled("%s", i18n::tr(i18n::Key::FilterHint));
                 ImGui::Spacing();
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::UpscaleFmvHud), &config.upscale2d)) dirty = true;
-                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::UpscaleFmvHudHint));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", i18n::tr(i18n::Key::UpscaleFmvHudHint));
+                ImGui::PopStyleColor();
                 ImGui::Spacing();
                 ImGui::TextUnformatted(i18n::tr(i18n::Key::FmvQualityMode));
                 const char *fmv_values[] = {"none", "realtime", "hd"};
@@ -601,16 +603,26 @@ int main(int argc, char **argv) {
                     }
                     if (m < 2) ImGui::SameLine();
                 }
-                ImGui::TextDisabled("%s", i18n::tr(i18n::Key::FmvModeHint));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", i18n::tr(i18n::Key::FmvModeHint));
+                ImGui::PopStyleColor();
                 if (config.fmv_mode == "hd") {
                     const int hd_count = oe::count_hd_movies();
                     const std::string hd_dir = oe::default_hd_movies_dir();
                     if (hd_count > 0) {
-                        ImGui::TextColored(ImVec4(0.45f, 0.9f, 0.55f, 1.0f), i18n::tr(i18n::Key::FmvHdPackStatusFmt), hd_count, hd_dir.c_str());
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.9f, 0.55f, 1.0f));
+                        ImGui::TextWrapped(i18n::tr(i18n::Key::FmvHdPackStatusFmt), hd_count, hd_dir.c_str());
+                        ImGui::PopStyleColor();
                     } else {
-                        ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), "%s", i18n::tr(i18n::Key::FmvHdPackMissing));
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.75f, 0.3f, 1.0f));
+                        ImGui::TextWrapped("%s", i18n::tr(i18n::Key::FmvHdPackMissing));
+                        ImGui::PopStyleColor();
                     }
-                    if (ImGui::Button(i18n::tr(i18n::Key::OpenContentFolder))) oe::open_path(hd_dir);
+                    if (ImGui::Button(i18n::tr(i18n::Key::OpenContentFolder))) {
+                        std::error_code ec;
+                        std::filesystem::create_directories(hd_dir, ec);
+                        oe::open_path(hd_dir);
+                    }
                 }
                 ImGui::Spacing();
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::Fullscreen), &config.fullscreen)) dirty = true;
