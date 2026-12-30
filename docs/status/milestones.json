@@ -84,6 +84,13 @@
       "title": "Release v1.0.4: toggle explícito de IA (Real-ESRGAN) y fixes para Linux/AMD Vulkan",
       "metric": "upscale-fmv.py: modelo realesr-animevideov3 (soporta 2×/3×/4× nativo), temporal en disco real (evita llenar /tmp tmpfs en Arch/EndeavourOS) y fps exacto 30000/1001; launcher: toggle persistido fmv_hd_ai (apagado por defecto, siempre usa ffmpeg salvo que se active); 41/41 Python, i18n 145 keys, config_test/update_test PASS",
       "repro": "docs/analysis/12-fmv-modes.md"
+    },
+    {
+      "date": "2026-12-30",
+      "commit": "f40c0a5",
+      "title": "Release v1.0.5: pillarbox 4:3 en FMVs y tarjetas de capítulo, FMV Pack HD solo ffmpeg y reemplazo opt-in de texturas 2D HD",
+      "metric": "FMVs 4:3 centrados (160 px barras en 1280×720) en 16:9 safe y --hud-wide en none/realtime/hd + banda vertical 512×320 (y0=64/448); tarjetas de capítulo 4:3 garantizado y texturas HD 2D por hash (hd_tex.hpp + decoded[] sin superar 8 storage buffers, Cap. 6/7 1080p con texto animado intacto); scripts/upscale-textures.py (SPAN 2x_AniSD_G6i1_SPAN_215K + fallback ffmpeg rgba); 9/9 runtime C++ (incl. ps2hdtextest), 52/52 Python, launcher 53/53 config_test / 148 claves i18n",
+      "repro": "docs/analysis/13-fmv-pillarbox-titlecards.md"
     }
   ]
 }
