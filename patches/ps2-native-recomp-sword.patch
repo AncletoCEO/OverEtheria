@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index fc673ba..08bb4b0 100644
+index fc673ba..ca4e6c8 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -15,6 +15,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,24 +32,27 @@ index fc673ba..08bb4b0 100644
      if(EMSCRIPTEN)
          target_compile_options(ps2runtime PUBLIC --use-port=emdawnwebgpu)
          target_link_options(ps2runtime PUBLIC --use-port=emdawnwebgpu)
-@@ -189,6 +194,16 @@ if(NOT EMSCRIPTEN)
+@@ -189,6 +194,19 @@ if(NOT EMSCRIPTEN)
      if(WIN32)
          target_link_libraries(ps2iopboundstest PRIVATE synchronization)
      endif()
 +    # the SPU2 voice envelope's exponential release reaches zero (issue #16), no game needed: ninja ps2spu2test
 +    add_executable(ps2spu2test EXCLUDE_FROM_ALL tests/spu2_envelope.cpp)
 +    target_include_directories(ps2spu2test PRIVATE runtime/src)
-+    # folder-mode disc reads served from the extracted files, no game needed: ninja ps2disctest
++    # folder extraction / disc checks: ninja ps2disctest
 +    add_executable(ps2disctest EXCLUDE_FROM_ALL tests/disc_folder.cpp)
 +    target_include_directories(ps2disctest PRIVATE runtime/src)
 +    target_link_libraries(ps2disctest PRIVATE ps2runtime)
 +    if(WIN32)
 +        target_link_libraries(ps2disctest PRIVATE synchronization)
 +    endif()
++    # HD texture hash, PNG codec, folder index and LRU: ninja ps2hdtextest
++    add_executable(ps2hdtextest EXCLUDE_FROM_ALL tests/hd_tex.cpp)
++    target_include_directories(ps2hdtextest PRIVATE runtime/src "${CMAKE_CURRENT_SOURCE_DIR}/tests")
  endif()
  
  if(PS2_GENERATED)
-@@ -220,6 +235,9 @@ if(PS2_GENERATED)
+@@ -220,6 +238,9 @@ if(PS2_GENERATED)
  
      add_executable(ps2run host/main.cpp)
      target_link_libraries(ps2run PRIVATE ps2game ps2runtime)
@@ -59,7 +62,7 @@ index fc673ba..08bb4b0 100644
      if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
          target_sources(ps2run PRIVATE host/profile.cpp)
          target_compile_definitions(ps2run PRIVATE PS2_PROFILE)
-@@ -254,6 +272,9 @@ if(PS2_GENERATED)
+@@ -254,6 +275,9 @@ if(PS2_GENERATED)
          # the game controller path tested with SDL's virtual controllers, no game needed: ninja -C build/native-<game> ps2padtest
          add_executable(ps2padtest EXCLUDE_FROM_ALL host/pad_test.cpp host/window.cpp host/keymap.cpp host/quickmenu.cpp host/stretch.cpp)
          target_include_directories(ps2padtest PRIVATE runtime/src)
@@ -585,7 +588,7 @@ index caf4151..9a8951c 100644
  
  struct WindowTarget {
 diff --git a/runtime/src/disc.cpp b/runtime/src/disc.cpp
-index 340aba7..a91dab8 100644
+index 340aba7..b417aad 100644
 --- a/runtime/src/disc.cpp
 +++ b/runtime/src/disc.cpp
 @@ -1,13 +1,18 @@
@@ -624,7 +627,7 @@ index 340aba7..a91dab8 100644
  std::uint32_t u32(const std::uint8_t *p) {
      std::uint32_t v;
      std::memcpy(&v, p, 4);
-@@ -33,6 +48,146 @@ std::string upper(std::string s) {
+@@ -33,6 +48,166 @@ std::string upper(std::string s) {
      return s;
  }
  
@@ -634,6 +637,11 @@ index 340aba7..a91dab8 100644
 +        for (char &ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
 +        return low == "hd" || low == "a";
 +    }();
++    return enabled;
++}
++
++bool trace_movie_enabled() {
++    static const bool enabled = std::getenv("PS2_TRACE_MOVIE") != nullptr;
 +    return enabled;
 +}
 +
@@ -691,7 +699,6 @@ index 340aba7..a91dab8 100644
 +void rebuild_movie_ranges_from_index() {
 +    std::lock_guard<std::mutex> lock(g_movie_mu);
 +    g_movie_ranges.clear();
-+    if (!hd_fmv_mode_enabled()) return;
 +    for (const auto &[path, e] : g_index) {
 +        if (e.directory || !e.size) continue;
 +        std::string norm;
@@ -704,7 +711,7 @@ index 340aba7..a91dab8 100644
 +}
 +
 +void track_movie_read(std::uint32_t sector, std::uint32_t count, const void *buf) {
-+    if (!hd_fmv_mode_enabled() || !g_indexed || !count || !buf) return;
++    if (!g_indexed || !count || !buf) return;
 +    std::lock_guard<std::mutex> lock(g_movie_mu);
 +    if (g_movie_ranges.empty()) return;
 +    auto it = std::upper_bound(g_movie_ranges.begin(), g_movie_ranges.end(), sector,
@@ -715,15 +722,21 @@ index 340aba7..a91dab8 100644
 +    const bool changed = !g_active_movie.active || upper(g_active_movie.rel_path) != upper(it->rel);
 +    if (changed) {
 +        g_active_movie.rel_path = it->rel;
-+        g_active_movie.hd_path = find_hd_movie(it->rel);
++        g_active_movie.hd_path = hd_fmv_mode_enabled() ? find_hd_movie(it->rel) : std::string();
 +        g_active_movie.scr_seconds = -1.0;
 +        g_active_movie.open_seq = ++g_movie_seq;
 +        g_active_movie.active = true;
-+        if (!g_active_movie.hd_path.empty()) {
-+            std::fprintf(stderr, "[disc] HD FMV matched: %s -> %s\n", it->rel.c_str(), g_active_movie.hd_path.c_str());
-+        } else {
-+            std::fprintf(stderr, "[disc] HD FMV missing for %s in %s; falling back to realtime mode\n",
-+                         it->rel.c_str(), default_hd_movies_dir().c_str());
++        if (trace_movie_enabled()) {
++            std::fprintf(stderr, "[movie] f%llu open %s seq %llu\n", static_cast<unsigned long long>(ps2::frame_count()),
++                         it->rel.c_str(), static_cast<unsigned long long>(g_active_movie.open_seq));
++        }
++        if (hd_fmv_mode_enabled()) {
++            if (!g_active_movie.hd_path.empty()) {
++                std::fprintf(stderr, "[disc] HD FMV matched: %s -> %s\n", it->rel.c_str(), g_active_movie.hd_path.c_str());
++            } else {
++                std::fprintf(stderr, "[disc] HD FMV missing for %s in %s; falling back to realtime mode\n",
++                             it->rel.c_str(), default_hd_movies_dir().c_str());
++            }
 +        }
 +    }
 +    g_active_movie.read_frame = ps2::frame_count();
@@ -734,6 +747,16 @@ index 340aba7..a91dab8 100644
 +        if (scr >= 0.0) {
 +            g_active_movie.scr_seconds = scr;
 +            break;
++        }
++    }
++    if (trace_movie_enabled()) {
++        static std::uint64_t last_frame = ~0ull;
++        static std::uint64_t last_seq = 0;
++        if (g_active_movie.read_frame != last_frame || g_active_movie.open_seq != last_seq) {
++            last_frame = g_active_movie.read_frame;
++            last_seq = g_active_movie.open_seq;
++            std::fprintf(stderr, "[movie] f%llu read %s scr %.3f\n", static_cast<unsigned long long>(last_frame),
++                         g_active_movie.rel_path.c_str(), g_active_movie.scr_seconds);
 +        }
 +    }
 +}
@@ -771,7 +794,7 @@ index 340aba7..a91dab8 100644
  // The image is untrusted (a damaged rip, or a crafted file): a directory that cannot be right is left out with one line, never
  // read past its buffer. No real directory is near this size (a record is at least 34 bytes: 16 MiB is half a million names).
  constexpr std::uint32_t kMaxDirectory = 16u << 20;
-@@ -86,9 +241,163 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
+@@ -86,9 +261,166 @@ void index_layer(std::uint32_t pvd_sector, std::uint32_t base) {
  
  void self_check();
  
@@ -819,6 +842,8 @@ index 340aba7..a91dab8 100644
 +    g_layer1 = 0;
 +    g_index.clear();
 +    g_indexed = false;
++    std::lock_guard<std::mutex> movies(g_movie_mu);
++    g_movie_ranges.clear();
 +}
 +
 +bool open_folder(const std::string &dir) {
@@ -867,6 +892,7 @@ index 340aba7..a91dab8 100644
 +    g_size = static_cast<std::uint64_t>(next) * kSector;
 +    g_layer1 = 0;
 +    g_indexed = true;
++    rebuild_movie_ranges_from_index();
 +    g_reader = [](std::uint64_t offset, void *out, std::size_t bytes) -> std::size_t {
 +        std::lock_guard<std::mutex> hold(g_folder_lock);
 +        auto *dst = static_cast<std::uint8_t *>(out);
@@ -935,7 +961,7 @@ index 340aba7..a91dab8 100644
      std::FILE *file = os::open(path, "rb");
      if (!file) return false;
  #if defined(_WIN32)
-@@ -140,6 +449,7 @@ bool open(const std::string &name, std::uint64_t size, Reader reader, Probe prob
+@@ -140,6 +472,7 @@ bool open(const std::string &name, std::uint64_t size, Reader reader, Probe prob
      std::fprintf(stderr, "[disc] %s: %zu files, %llu sectors, layer 1 at %u\n", name.c_str(), g_index.size(),
                   static_cast<unsigned long long>(g_size / kSector), g_layer1);
      g_indexed = true;
@@ -943,7 +969,7 @@ index 340aba7..a91dab8 100644
      if (!os::env("PS2_DISC_CHECK").empty()) self_check();
      return true;
  }
-@@ -158,6 +468,7 @@ bool read(std::uint32_t sector, std::uint32_t count, void *out) {
+@@ -158,6 +491,7 @@ bool read(std::uint32_t sector, std::uint32_t count, void *out) {
          if (ms > hitch::threshold_ms() / 3) std::fprintf(stderr, "[hitch] disc read of %u sectors at sector %u (%.1f MB) took %.1f ms\n", count, sector, want / 1048576.0, ms);
      }
      if (got < want) std::memset(static_cast<std::uint8_t *>(out) + got, 0, want - got);
@@ -951,7 +977,28 @@ index 340aba7..a91dab8 100644
      // A game on a two-layer disc reads the second layer with the same sector numbers, which simply continue: the layer
      // boundary is not a gap in the image. Say so once, and say it when a read comes back short (the rest is filled with
      // zeros, which would otherwise go unnoticed). PS2_TRACE_DISC=1 prints every read in layer 1 and past the 4 GiB line.
-@@ -217,4 +528,9 @@ std::optional<Entry> find(const std::string &raw) {
+@@ -209,6 +543,20 @@ std::optional<Entry> find(const std::string &raw) {
+     const auto semi = path.find(';');
+     if (semi != std::string::npos) path = path.substr(0, semi);
+     while (!path.empty() && path.front() == '/') path.erase(path.begin());
++    // PS2_MOVIE_ALIAS=<from>=<to>: test aid that serves one movie file's sectors for another
++    // (e.g. a 512x320 movie in a state that plays a 512x448 one).
++    static const std::string alias = os::env("PS2_MOVIE_ALIAS");
++    if (!alias.empty()) {
++        const auto eq = alias.find('=');
++        if (eq != std::string::npos) {
++            std::string from = alias.substr(0, eq), to = alias.substr(eq + 1);
++            for (std::string *s : {&from, &to}) {
++                std::replace(s->begin(), s->end(), '\\', '/');
++                while (!s->empty() && s->front() == '/') s->erase(s->begin());
++            }
++            if (upper(path) == upper(from)) path = to;
++        }
++    }
+     auto it = g_index.find(upper(path));
+     if (it == g_index.end()) return std::nullopt;
+     return it->second;
+@@ -217,4 +565,9 @@ std::optional<Entry> find(const std::string &raw) {
  std::uint32_t layer1_start() { return g_layer1; }
  std::uint64_t sector_count() { return g_size / kSector; }
  
@@ -1175,7 +1222,7 @@ index d7b8189..294f63f 100644
  
  void scan_signals(int path, const std::uint8_t *data, std::uint32_t qwc) { scan(g_scan[path], data, qwc); }
 diff --git a/runtime/src/gs/gpu/blit.wgsl b/runtime/src/gs/gpu/blit.wgsl
-index ae5f346..349abb0 100644
+index ae5f346..871e412 100644
 --- a/runtime/src/gs/gpu/blit.wgsl
 +++ b/runtime/src/gs/gpu/blit.wgsl
 @@ -1,4 +1,7 @@
@@ -1202,7 +1249,7 @@ index ae5f346..349abb0 100644
  
  struct VertexOut {
      @builtin(position) position: vec4<f32>,
-@@ -184,14 +192,195 @@ fn edge_aa(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
+@@ -184,14 +192,218 @@ fn edge_aa(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
      return center + (select(b, a, lb < low || lb > high) - plain);
  }
  
@@ -1339,6 +1386,16 @@ index ae5f346..349abb0 100644
 +    return col;
 +}
 +
++// Vertical letterbox band of a 512x320 movie inside the 512x448 picture: hd_reserved holds y0 in the
++// low 16 bits and y1 in the high 16 bits, as fractions of the picture height (0 = the whole height).
++fn hd_band() -> vec2<f32> {
++    if (blit.hd_reserved == 0u) { return vec2<f32>(0.0, 1.0); }
++    let y0 = f32(blit.hd_reserved & 0xFFFFu) / 65535.0;
++    let y1 = f32((blit.hd_reserved >> 16u) & 0xFFFFu) / 65535.0;
++    if (y1 <= y0) { return vec2<f32>(0.0, 1.0); }
++    return vec2<f32>(y0, y1);
++}
++
 +fn hd_texel(x: i32, y: i32) -> vec3<f32> {
 +    let cx = u32(clamp(x, 0, i32(blit.hd_width) - 1));
 +    let cy = u32(clamp(y, 0, i32(blit.hd_height) - 1));
@@ -1347,13 +1404,19 @@ index ae5f346..349abb0 100644
 +
 +// Samples the pre-upscaled HD video frame (PS2_FMV_MODE=hd) with bilinear reconstruction + RCAS sharpening
 +// so 2x (1024x896) anime video stays crisp when presented at 1080p/1440p without halos.
++// uv is the GS sampling coordinate (already remapped to 4:3 when the 2D layer was not squeezed);
++// huv is the HD sampling coordinate, remapped to [0.125, 0.875] by kOptHdPillarbox (bit 32) and mapped to
++// the letterbox band when hd_reserved is set.
 +// Keeps pure-black GS letterbox bars untouched and lets high-contrast GS overlays/subtitles show through.
-+fn hd_scene(uv: vec2<f32>) -> vec3<f32> {
++fn hd_scene(uv: vec2<f32>, huv: vec2<f32>) -> vec3<f32> {
 +    let gs = scene(uv);
 +    let lgs = luma(gs);
 +    if (lgs < 0.012) { return gs; }
++    let band = hd_band();
++    if (huv.y < band.x || huv.y > band.y) { return gs; }
++    let hu = vec2<f32>(huv.x, (huv.y - band.x) / max(band.y - band.x, 0.0001));
 +    let size = vec2<f32>(f32(blit.hd_width), f32(blit.hd_height));
-+    let p = uv * size - 0.5;
++    let p = hu * size - 0.5;
 +    let origin = floor(p);
 +    let f = p - origin;
 +    let x = i32(origin.x);
@@ -1364,8 +1427,8 @@ index ae5f346..349abb0 100644
 +    let t11 = hd_texel(x + 1, y + 1);
 +    let hd_base = mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
 +    // 4-tap cross RCAS around the nearest HD texel for crisp edges with local min/max clamping (zero ringing).
-+    let cx = i32(floor(uv.x * size.x));
-+    let cy = i32(floor(uv.y * size.y));
++    let cx = i32(floor(hu.x * size.x));
++    let cy = i32(floor(hu.y * size.y));
 +    let n = hd_texel(cx, cy - 1);
 +    let s = hd_texel(cx, cy + 1);
 +    let w = hd_texel(cx - 1, cy);
@@ -1385,50 +1448,89 @@ index ae5f346..349abb0 100644
 +    if ((blit.options & 8u) != 0u && (in.uv.x < 0.125 || in.uv.x > 0.875)) {
 +        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
 +    }
++    // kOptGsPillarbox (bit 64): the 2D layer was drawn at full width (--hud-wide) and the present pass
++    // maps the centred 4:3 box back over it, so every GS read goes through the remapped coordinate.
++    var uv = in.uv;
++    if ((blit.options & 64u) != 0u) { uv.x = (uv.x - 0.125) / 0.75; }
      var c: vec3<f32>;
 -    if ((blit.options & 4u) != 0u) {
+-        c = sharp_scene(in.uv);
 +    if (blit.hd_active != 0u) {
-+        c = hd_scene(in.uv);
++        // kOptHdPillarbox (bit 32): the clean 4:3 HD video fills the centred 4:3 box without stretching or cropping.
++        var huv = in.uv;
++        if ((blit.options & 32u) != 0u) { huv.x = (huv.x - 0.125) / 0.75; }
++        c = hd_scene(uv, huv);
 +    } else if ((blit.options & 16u) != 0u) {
-+        c = fmv_realtime_scene(in.uv);
++        c = fmv_realtime_scene(uv);
 +    } else if ((blit.options & 4u) != 0u) {
-         c = sharp_scene(in.uv);
++        c = sharp_scene(uv);
      } else {
-         c = scene(in.uv);
+-        c = scene(in.uv);
++        c = scene(uv);
      }
 -    if ((blit.options & 1u) != 0u) { c = edge_aa(in.uv, c); }
-+    if ((blit.options & 1u) != 0u && blit.hd_active == 0u) { c = edge_aa(in.uv, c); }
++    if ((blit.options & 1u) != 0u && blit.hd_active == 0u) { c = edge_aa(uv, c); }
      return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
  }
 diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
-index c99d52d..7575f2a 100644
+index c99d52d..99dda8f 100644
 --- a/runtime/src/gs/gpu/gpu.cpp
 +++ b/runtime/src/gs/gpu/gpu.cpp
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  #include "gpu.hpp"
 +#include "hd_fmv.hpp"
++#include "hd_tex.hpp"
  #include "overlay.hpp"
  #include "ps2/hitch.hpp"
  #include "ps2/os.hpp"
-@@ -29,6 +30,7 @@ extern const char kBlitShader[];
+@@ -19,16 +21,23 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <deque>
++#include <filesystem>
++#include <fstream>
+ #include <memory>
+ #include <string>
+ #include <thread>
+ #include <unordered_map>
++#include <unordered_set>
+ 
+ extern const char kGsShader[];
+ extern const char kBlitShader[];
  
  namespace ps2::gs {
  void swizzle_tables(std::vector<std::uint32_t> &out);
 +bool hud_pillarbox();
++bool frame_fullscreen_2d();
++bool frame_has_3d();
++bool frame_titlecard();
  }
  
  namespace ps2::gs::gpu {
-@@ -45,6 +47,9 @@ constexpr std::uint32_t kPrimWords = 28;
- constexpr std::uint32_t kSetupWords = 40;  // 25 fields, then the texture, frame and depth formats as the shader needs them (fmt_words)
+@@ -42,9 +51,21 @@ constexpr std::uint32_t kParamStride = 256;
+ constexpr std::uint32_t kClutSlots = 2048;
+ constexpr std::uint32_t kClutEntries = 512;
+ constexpr std::uint32_t kPrimWords = 28;
+-constexpr std::uint32_t kSetupWords = 40;  // 25 fields, then the texture, frame and depth formats as the shader needs them (fmt_words)
++constexpr std::uint32_t kSetupWords = 43;  // 25 fields, 3 × Fmt (15 words), then the HD texture offset/width/height
  constexpr std::uint32_t kDecodedWords = 4u << 20;
  constexpr std::uint32_t kDecodePrims = 64;
 +// Setup.flags bit 17: a 2D layer shape (FMV, HUD, dialogues, menus; is_2d_layer in gs.cpp) when PS2_UPSCALE2D is on and
-+// PS2_SCALE > 1. Declared early so plan_decodes() can pre-decode 2D upscale textures even for small batches (FMV/HUD).
++// PS2_SCALE > 1. Declared early so plan_decodes() can pre-decode 2D textures even for small batches (FMV/HUD).
 +constexpr std::uint32_t kFlagUpscale2D = 1u << 17;
++// Setup.flags bit 18: sample the HD PNG replacement stored in the extended decoded[] region.
++constexpr std::uint32_t kFlagHdTex = 1u << 18;
++// Upper decoded[] region reserved for HD textures (64 MiB of 32-bit words).
++constexpr std::uint32_t kHdTextureWordsBudget = 16u << 20;
++// blit.options bits added for 4:3 pillarbox in widescreen (blit.wgsl).
++constexpr std::uint32_t kOptHdPillarbox = 32u;  // sample the HD frame through (u - 0.125) / 0.75
++constexpr std::uint32_t kOptGsPillarbox = 64u;  // the 2D layer was not squeezed: read the GS through (u - 0.125) / 0.75
++// Frames after the last movie sector read during which the movie is still on screen (measured in docs/analysis/13-*.md).
++constexpr std::uint64_t kMovieLiveGraceFrames = 90u;
  
  
  Mode g_mode = Mode::off;
-@@ -59,7 +64,12 @@ std::uint32_t g_frame_latency = 0;  // pictures the swap chain may keep in fligh
+@@ -59,7 +80,13 @@ std::uint32_t g_frame_latency = 0;  // pictures the swap chain may keep in fligh
  std::uint32_t g_surface_width = 0, g_surface_height = 0;
  WGPURenderPipeline g_blit = nullptr;
  WGPUBindGroup g_blit_group = nullptr;
@@ -1437,11 +1539,12 @@ index c99d52d..7575f2a 100644
 +WGPUBuffer g_hd_buffer = nullptr;
 +std::uint64_t g_hd_capacity = 0;
 +std::uint64_t g_hd_uploaded_seq = 0;
++std::uint32_t g_hd_active_last = 0;
 +hd_fmv::Player g_hd_player;
  // The overlay (overlay.hpp): the quick menu's panel, drawn over the game's picture in the present pass with alpha blending. Its pixels
  // sit in a storage buffer like everything else here (no texture: the same code on every backend and in the browser build).
  struct Overlay {
-@@ -74,10 +84,24 @@ struct Overlay {
+@@ -74,10 +101,44 @@ struct Overlay {
  std::uint32_t g_field = 0, g_last_width = 0, g_last_height = 0;
  bool g_have_previous = false;
  std::uint32_t g_scale = 1, g_copy_words = 1u << 20, g_field_words = 1u << 19;
@@ -1458,6 +1561,26 @@ index c99d52d..7575f2a 100644
 +    // Bit 4 (16u) enables realtime MPEG-2 deblock + EASU/RCAS blit; bits 8..11 carry PS2_SCALE for 8x8 block alignment.
 +    return 16u | ((g_scale & 0xFu) << 8u);
 +}
++
++// 4:3 pillarbox in widescreen: force side bars and the 4:3 remap while a movie is playing, and remap
++// whole-screen 2D pictures (menus, title cards); 4:3 (not widescreen) keeps every new bit clear.
++std::uint32_t present_blit_options(std::uint32_t hd_active) {
++    std::uint32_t opts = ps2::video_options() | fmv_blit_options();
++    if (!g_options.widescreen) return opts;
++    const bool full2d = ps2::gs::frame_fullscreen_2d();
++    const bool has3d = ps2::gs::frame_has_3d();
++    const bool titlecard = ps2::gs::frame_titlecard();
++    bool movie_live = false;
++    if (ps2::disc::ActiveMovie m = ps2::disc::active_movie(); m.active) {
++        const std::uint64_t now = ps2::frame_count();
++        movie_live = now >= m.read_frame && now - m.read_frame <= kMovieLiveGraceFrames;
++    }
++    const bool fmv_active = hd_active != 0u || (movie_live && !has3d);
++    if (full2d || fmv_active || titlecard) opts |= 8u;
++    if (hd_active != 0u) opts |= kOptHdPillarbox;
++    if (g_options.hud_wide && (full2d || fmv_active || titlecard)) opts |= kOptGsPillarbox;
++    return opts;
++}
  
  std::uint32_t field_base(std::uint32_t field) { return g_copy_words + (field & 1u) * g_field_words; }
  
@@ -1466,7 +1589,7 @@ index c99d52d..7575f2a 100644
  WGPUQuerySet g_queries = nullptr;
  WGPUBuffer g_query_resolve = nullptr, g_query_read = nullptr;
  bool g_query_pending = false, g_query_ready = false;
-@@ -141,8 +165,8 @@ std::vector<BenchInfo> g_bench_info;
+@@ -141,8 +202,8 @@ std::vector<BenchInfo> g_bench_info;
  std::uint64_t g_vblanks = 0;
  
  // PS2_BATCH_LOG=1: once per frame, why the drawing batches ended (docs/speed.md, "The arena dip")
@@ -1477,7 +1600,42 @@ index c99d52d..7575f2a 100644
  Why g_why = kWhyFlush;
  std::uint32_t g_why_runs[kWhys] = {}, g_why_prims[kWhys] = {};
  const bool g_batch_log = std::getenv("PS2_BATCH_LOG") != nullptr;
-@@ -232,6 +256,7 @@ struct Batch {
+@@ -196,6 +257,34 @@ struct Range {
+     }
+ };
+ 
++// HD texture replacement state. g_hd_mirror mirrors every GS VRAM upload/copy into the 4 MiB CPU
++// layout (gpu mode only; the CPU renderer already updates it) so asset textures can be decoded once
++// for hashing; when HD replacement and dump are off, none of this runs and the output is unchanged.
++struct TexHashEntry {
++    std::uint64_t key = 0, hash = 0;
++    Range range;
++    std::uint32_t clut_slot = 0, clut_gen = 0;
++};
++std::unordered_map<std::uint64_t, TexHashEntry> g_tex_hashes;
++std::uint64_t g_tex_hash_epoch = 0;
++std::uint64_t g_page_gen[512] = {};
++std::uint64_t g_page_hash[512] = {};
++bool g_page_has_hash[512] = {};
++std::unordered_set<std::uint64_t> g_dumped_hashes;
++std::uint32_t g_clut_gen[2048] = {};
++std::vector<std::uint32_t> g_clut_cpu;
++hd_tex::FolderIndex g_hd_index;
++hd_tex::LruCache g_hd_lru;
++std::unordered_map<std::uint64_t, std::pair<std::uint32_t, std::uint32_t>> g_hd_dims;
++std::uint64_t g_hd_lru_serial = 0;
++bool g_hd_mirror = false, g_hd_active = false;
++std::string g_dump_dir, g_hd_dir;
++void bump_page_range(const Range &r);
++void mirror_upload(const struct Image &im, const std::uint8_t *bytes, std::uint32_t lead_bits, std::uint32_t pixels, std::uint32_t start);
++void mirror_local_copy(const State &s);
++void mirror_load_clut(std::uint32_t slot, std::uint32_t old_slot, std::uint32_t cbp, std::uint32_t cpsm,
++                      std::uint32_t csm, std::uint32_t csa, std::uint32_t texclut, bool eight);
++
+ // A growing array of 32-bit words for the shape records of the open batch. std::vector's insert costs more than the copy it makes
+ // (it runs once per shape, about 50,000 times a frame), and growing it by hand does not zero the new words first.
+ struct Words {
+@@ -232,18 +321,21 @@ struct Batch {
      int minx = 1 << 30, miny = 1 << 30, maxx = -1, maxy = -1;
      std::uint32_t fbp = 0, fbw = 0, fpsm = 0, zbp = 0, zpsm = 0;
      bool zte = false, zwrite = false;
@@ -1485,15 +1643,140 @@ index c99d52d..7575f2a 100644
      std::uint32_t texflushes = 0;
      int rx0 = 0, ry0 = 0, rx1 = -2, ry1 = -2;
      Range fb_range, z_range;
-@@ -244,6 +269,7 @@ struct SetupCache {
+ } g_batch;
+ 
+ struct SetupCache {
+-    std::uint32_t generation = ~0u, clut = ~0u, serial = 0;
++    std::uint32_t generation = ~0u, clut = ~0u, clut_gen = 0, serial = 0;
++    std::uint64_t hd_serial = 0, hd_epoch = 0;
+     std::uint64_t attr = ~0ull;
+     std::uint32_t setup[kSetupWords] = {};
      std::uint32_t flags = 0;
      std::uint64_t key = 0;
      Range tex;
-+    bool upscale = false;
++    bool upscale = false, hd_candidate = false;
  } g_setup_cache;
  
  struct PreOp {
-@@ -574,12 +600,16 @@ std::vector<Decode> g_decodes;
+@@ -566,6 +658,117 @@ bool rendered(const Range &r) {
+     return false;
+ }
+ 
++// A page generation only changes when the touched 8 KiB page actually has different bytes,
++// so games that re-upload identical textures every frame do not re-hash or re-dump them.
++void bump_page_range(const Range &r) {
++    if (!g_hd_mirror) return;
++    const std::uint8_t *mem = gs::memory();
++    Range changed;
++    for (std::uint64_t at = r.lo; at < r.hi; at += 8192) {
++        const std::uint32_t p = (at >> 13) & 511u;
++        const std::uint64_t h = hd_tex::fnv1a64(mem + (static_cast<std::uint64_t>(p) << 13), 8192);
++        if (!g_page_has_hash[p]) {
++            g_page_has_hash[p] = true;
++            g_page_hash[p] = h;
++            ++g_page_gen[p];
++            changed.add(static_cast<std::uint64_t>(p) << 13, (static_cast<std::uint64_t>(p) << 13) + 8192);
++        } else if (g_page_hash[p] != h) {
++            g_page_hash[p] = h;
++            ++g_page_gen[p];
++            changed.add(static_cast<std::uint64_t>(p) << 13, (static_cast<std::uint64_t>(p) << 13) + 8192);
++        }
++    }
++    if (changed.hi <= changed.lo) return;
++    bool erased = false;
++    for (auto it = g_tex_hashes.begin(); it != g_tex_hashes.end();) {
++        if (it->second.range.overlaps(changed.lo, changed.hi)) {
++            it = g_tex_hashes.erase(it);
++            erased = true;
++        } else {
++            ++it;
++        }
++    }
++    if (erased) ++g_tex_hash_epoch;
++}
++
++void mirror_upload(const Image &im, const std::uint8_t *bytes, std::uint32_t lead_bits, std::uint32_t pixels, std::uint32_t start) {
++    if (!g_hd_mirror || !pixels || !im.rrw) return;
++    const std::uint32_t bpp = im.bpp;
++    for (std::uint32_t p = 0; p < pixels; ++p) {
++        const std::uint64_t bit = lead_bits + static_cast<std::uint64_t>(p) * bpp;
++        std::uint32_t value = 0;
++        if (bpp == 4) {
++            const std::uint8_t b = bytes[bit >> 3];
++            value = (bit & 4u) ? (b >> 4) & 15u : b & 15u;
++        } else {
++            const std::size_t off = static_cast<std::size_t>(bit >> 3);
++            const std::uint32_t width = std::min(bpp / 8u, 4u);
++            for (std::uint32_t k = 0; k < width; ++k) value |= static_cast<std::uint32_t>(bytes[off + k]) << (8u * k);
++        }
++        const std::uint32_t idx = start + p;
++        const std::uint32_t x = (im.dsax + idx % im.rrw) & 0x7FFu;
++        const std::uint32_t y = (im.dsay + idx / im.rrw) & 0x7FFu;
++        gs::write_pixel(im.dpsm, im.dbp, im.dbw, x, y, value);
++    }
++}
++
++void mirror_local_copy(const State &s) {
++    if (!g_hd_mirror) return;
++    const std::uint64_t buf = s.bitbltbuf, pos = s.trxpos, reg = s.trxreg;
++    const std::uint32_t sbp = static_cast<std::uint32_t>(buf) & 0x3FFFu, sbw = static_cast<std::uint32_t>(buf >> 16) & 0x3Fu, spsm = static_cast<std::uint32_t>(buf >> 24) & 0x3Fu;
++    const std::uint32_t dbp = static_cast<std::uint32_t>(buf >> 32) & 0x3FFFu, dbw = static_cast<std::uint32_t>(buf >> 48) & 0x3Fu, dpsm = static_cast<std::uint32_t>(buf >> 56) & 0x3Fu;
++    const std::uint32_t ssax = static_cast<std::uint32_t>(pos) & 0x7FFu, ssay = static_cast<std::uint32_t>(pos >> 16) & 0x7FFu;
++    const std::uint32_t dsax = static_cast<std::uint32_t>(pos >> 32) & 0x7FFu, dsay = static_cast<std::uint32_t>(pos >> 48) & 0x7FFu;
++    const std::uint32_t dir = static_cast<std::uint32_t>(pos >> 59) & 3u;
++    const std::uint32_t rrw = static_cast<std::uint32_t>(reg) & 0x7FFu, rrh = static_cast<std::uint32_t>(reg >> 32) & 0x7FFu;
++    if (!rrw || !rrh) return;
++    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(rrw) * rrh);
++    for (std::uint32_t y = 0; y < rrh; ++y)
++        for (std::uint32_t x = 0; x < rrw; ++x)
++            pixels[y * rrw + x] = gs::read_pixel(spsm, sbp, sbw, (ssax + x) & 0x7FFu, (ssay + y) & 0x7FFu);
++    for (std::uint32_t y = 0; y < rrh; ++y) {
++        const std::uint32_t sy = (dir & 2u) ? rrh - 1 - y : y;
++        for (std::uint32_t x = 0; x < rrw; ++x) {
++            const std::uint32_t sx = (dir & 1u) ? rrw - 1 - x : x;
++            gs::write_pixel(dpsm, dbp, dbw, (dsax + x) & 0x7FFu, (dsay + y) & 0x7FFu, pixels[sy * rrw + sx]);
++        }
++    }
++}
++
++void mirror_load_clut(std::uint32_t slot, std::uint32_t old_slot, std::uint32_t cbp, std::uint32_t cpsm,
++                      std::uint32_t csm, std::uint32_t csa, std::uint32_t texclut, bool eight) {
++    if (!g_hd_mirror || g_clut_cpu.empty() || slot >= kClutSlots) return;
++    const std::uint32_t base = slot * kClutEntries;
++    if (old_slot < kClutSlots) {
++        std::memcpy(&g_clut_cpu[base], &g_clut_cpu[old_slot * kClutEntries], kClutEntries * sizeof(std::uint32_t));
++    } else {
++        std::memset(&g_clut_cpu[base], 0, kClutEntries * sizeof(std::uint32_t));
++    }
++    const std::uint32_t entries = eight ? 256u : 16u;
++    for (std::uint32_t i = 0; i < entries; ++i) {
++        std::uint32_t x = 0, y = 0, target = 0;
++        if (csm) {
++            const std::uint32_t cbw = texclut & 0x3Fu, cou = (texclut >> 6) & 0x3Fu, cov = (texclut >> 12) & 0x3FFu;
++            x = cou * 16u + i;
++            y = cov;
++            target = (csa * 16u + i) & 511u;
++            g_clut_cpu[base + target] = gs::read_pixel(cpsm == 0 ? 0x00u : cpsm, cbp, cbw, x, y);
++            continue;
++        }
++        if (eight) {
++            const std::uint32_t j = (i & ~0x18u) | ((i & 0x08u) << 1) | ((i & 0x10u) >> 1);
++            x = j & 15u;
++            y = j >> 4;
++            target = i;
++        } else {
++            x = i & 7u;
++            y = i >> 3;
++            target = ((csa & 15u) * 16u + i) & 255u;
++        }
++        g_clut_cpu[base + target] = gs::read_pixel(cpsm == 0 ? 0x00u : cpsm, cbp, 1u, x, y);
++    }
++}
++
+ struct Decode {
+     std::uint32_t setup, offset, words;
+ };
+@@ -574,12 +777,16 @@ std::vector<Decode> g_decodes;
  void plan_decodes(std::uint32_t prims) {
      Batch &b = g_batch;
      g_decodes.clear();
@@ -1511,7 +1794,7 @@ index c99d52d..7575f2a 100644
          bool shared = false;
          for (const Decode &d : g_decodes) {
              const std::uint32_t *o = b.setups.data() + d.setup * kSetupWords;
-@@ -676,6 +706,7 @@ void flush_batch() {
+@@ -676,6 +883,7 @@ void flush_batch() {
      Batch &b = g_batch;
      if (b.prims.empty()) {
          b.key = ~0ull;
@@ -1519,7 +1802,7 @@ index c99d52d..7575f2a 100644
          return;
      }
      const std::uint32_t prims = static_cast<std::uint32_t>(b.prims.size() / kPrimWords);
-@@ -775,6 +806,7 @@ void flush_batch() {
+@@ -775,6 +983,7 @@ void flush_batch() {
      b.setup_serial = 0;
      g_batch_reads.clear();
      b.key = ~0ull;
@@ -1527,7 +1810,18 @@ index c99d52d..7575f2a 100644
      b.minx = b.miny = 1 << 30;
      b.maxx = b.maxy = -1;
  }
-@@ -1035,8 +1067,10 @@ void profile_submit() {
+@@ -884,6 +1093,10 @@ std::uint64_t queue_upload(const std::uint8_t *bytes, std::size_t size, std::uin
+     op.y0 = im.dsay + first;
+     op.y1 = im.dsay + last;
+     op.image = im.id;
++    if (g_hd_mirror) {
++        mirror_upload(im, bytes, lead_bits, pixels, im.done);
++        bump_page_range(op.range);
++    }
+     queue_pre(op);
+     im.done += pixels;
+     return used;
+@@ -1035,8 +1248,10 @@ void profile_submit() {
          std::size_t info = 0;
          for (std::uint32_t i = 0; t && i < n; ++i) {
              while (info < g_command_info.size() && g_command_info[info].index < i) ++info;
@@ -1539,7 +1833,7 @@ index c99d52d..7575f2a 100644
              if (info < g_command_info.size() && g_command_info[info].index == i)
                  for (std::uint32_t v : g_command_info[info].values) std::fprintf(g_profile_out, " %u", v);
              std::fprintf(g_profile_out, "\n");
-@@ -1087,7 +1121,8 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1087,7 +1302,8 @@ void submit(WGPUTextureView present_view = nullptr) {
              std::uint64_t t[2];
              std::memcpy(t, mapped, sizeof t);
              if (t[1] > t[0]) {
@@ -1549,7 +1843,7 @@ index c99d52d..7575f2a 100644
                  ++g_measured;
              }
          }
-@@ -1178,6 +1213,25 @@ void submit(WGPUTextureView present_view = nullptr) {
+@@ -1178,6 +1394,25 @@ void submit(WGPUTextureView present_view = nullptr) {
  #else
      wgpuDevicePoll(g_device, false, nullptr);
  #endif
@@ -1575,7 +1869,7 @@ index c99d52d..7575f2a 100644
      g_commands.clear();
      g_command_info.clear();
      ++g_serial;
-@@ -1486,7 +1540,12 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
+@@ -1486,7 +1721,12 @@ void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint3
      out[4] = mask;
  }
  
@@ -1589,7 +1883,7 @@ index c99d52d..7575f2a 100644
      const Context &c = st.ctx[(attr >> 9) & 1u];
      std::uint32_t flags = 0;
      if (attr & 0x8u) flags |= 1u;
-@@ -1534,6 +1593,14 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
+@@ -1534,9 +1774,18 @@ std::uint32_t make_setup(const State &st, std::uint64_t attr, std::uint32_t *w)
      w[22] = g_clut_slot;
      w[23] = z_max(zpsm);
      w[24] = 0xFFFFFFFFu;
@@ -1604,7 +1898,11 @@ index c99d52d..7575f2a 100644
      fmt_words(w[14], w[12], w[13], w + 25);
      fmt_words(w[3], w[1], w[2], w + 30);
      fmt_words(w[6], w[5], w[2], w + 35);
-@@ -1608,6 +1675,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
++    w[40] = w[41] = w[42] = 0;
+     return flags;
+ }
+ 
+@@ -1608,6 +1857,49 @@ bool drawn_under(const Batch &b, const int rect[4]) {
      return false;
  }
  
@@ -1654,7 +1952,7 @@ index c99d52d..7575f2a 100644
  void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *color) {
      const Vertex &c = color ? *color : v;
      rec[12 + n] = c.r | (static_cast<std::uint32_t>(c.g) << 8) | (static_cast<std::uint32_t>(c.b) << 16) | (static_cast<std::uint32_t>(c.a) << 24);
-@@ -1621,7 +1731,7 @@ void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *c
+@@ -1621,7 +1913,7 @@ void attrs(std::uint32_t *rec, int n, const Vertex &v, bool fst, const Vertex *c
  
  Mode g_current_mode = Mode::off;
  
@@ -1663,7 +1961,7 @@ index c99d52d..7575f2a 100644
  extern "C" unsigned long __stdcall GetModuleFileNameW(void *module, wchar_t *name, unsigned long size);
  #endif
  
-@@ -1724,6 +1834,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+@@ -1724,6 +2016,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
      dd.requiredLimits = &limits;
      const WGPUFeatureName timestamp_feature = WGPUFeatureName_TimestampQuery;
      g_timestamps = wgpuAdapterHasFeature(adapter, WGPUFeatureName_TimestampQuery);
@@ -1671,7 +1969,7 @@ index c99d52d..7575f2a 100644
      if (g_timestamps) {
          dd.requiredFeatureCount = 1;
          dd.requiredFeatures = &timestamp_feature;
-@@ -1769,7 +1880,9 @@ bool init(Mode m) {
+@@ -1769,7 +2062,9 @@ bool init(Mode m) {
          for (char &c : backend) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
          if (backend == "vulkan") order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"}), forced = true;
          else if (backend == "dx12" || backend == "d3d12") order.push_back({WGPUInstanceBackend_DX12, "Direct3D 12"}), forced = true;
@@ -1682,7 +1980,7 @@ index c99d52d..7575f2a 100644
      }
      if (order.empty()) {
  #ifdef _WIN32
-@@ -1777,6 +1890,9 @@ bool init(Mode m) {
+@@ -1777,6 +2072,9 @@ bool init(Mode m) {
          order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"});
  #else
          order.push_back({WGPUInstanceBackend_Primary, "the best API"});
@@ -1692,7 +1990,7 @@ index c99d52d..7575f2a 100644
  #endif
      }
  #endif
-@@ -1809,6 +1925,12 @@ bool init(Mode m) {
+@@ -1809,6 +2107,12 @@ bool init(Mode m) {
      else if (order.size() > 1) std::fprintf(stderr, "[gpu] graphics API: %s (%s could not be used, see above)\n", chosen->name, order[0].name);
      if (g_dx12_compiler) std::fprintf(stderr, "[gpu] Direct3D 12 shader compiler: %s (PS2_DX12_COMPILER=fxc|dxc picks)\n", g_dx12_compiler);
      g_queue = wgpuDeviceGetQueue(g_device);
@@ -1705,7 +2003,7 @@ index c99d52d..7575f2a 100644
  
      if (const std::string spec = os::env("PS2_GPU_PROFILE"); !spec.empty()) {
          char path[512] = {};
-@@ -1827,7 +1949,38 @@ bool init(Mode m) {
+@@ -1827,7 +2131,68 @@ bool init(Mode m) {
              g_bench.reps = std::clamp<unsigned long long>(reps, 1, 500);
          }
      }
@@ -1742,15 +2040,229 @@ index c99d52d..7575f2a 100644
 +            std::fprintf(stderr, "[gpu] PS2_UPSCALE2D=1: FMV/HUD 2D layer high-quality sampling at PS2_SCALE=%u\n", g_scale);
 +        }
 +    }
++    const std::string hd_request = os::env("PS2_HD_TEXTURES");
++    g_dump_dir = os::env("PS2_DUMP_TEXTURES_DIR");
++    if (!g_dump_dir.empty()) {
++        std::error_code ec;
++        std::filesystem::create_directories(std::filesystem::u8path(g_dump_dir), ec);
++    }
++    if (!hd_request.empty() && hd_request != "0") {
++        g_hd_dir = os::env("PS2_HD_TEXTURES_DIR");
++        if (g_hd_dir.empty()) {
++#if defined(_WIN32)
++            const std::string local = os::env("LOCALAPPDATA");
++            if (!local.empty()) g_hd_dir = local + "\\OverEtheria\\hd-textures";
++#else
++            const std::string xdg = os::env("XDG_DATA_HOME");
++            if (!xdg.empty()) g_hd_dir = xdg + "/OverEtheria/hd-textures";
++            else {
++                const std::string home = os::env("HOME");
++                if (!home.empty()) g_hd_dir = home + "/.local/share/OverEtheria/hd-textures";
++            }
++#endif
++        }
++        const std::size_t files = g_hd_index.scan(g_hd_dir);
++        g_hd_active = files > 0;
++        if (files) std::fprintf(stderr, "[hd-tex] PS2_HD_TEXTURES=1: %zu PNG file(s) in %s\n", files, g_hd_dir.c_str());
++        else std::fprintf(stderr, "[hd-tex] PS2_HD_TEXTURES=1: no <hash16>*.png files in %s\n", g_hd_dir.c_str());
++    }
++    g_hd_mirror = g_hd_active || !g_dump_dir.empty();
++    if (g_hd_mirror) g_clut_cpu.assign(static_cast<std::size_t>(kClutSlots) * kClutEntries, 0);
++    g_hd_lru.reset(g_hd_active ? kHdTextureWordsBudget : 0);
++    if (!g_dump_dir.empty() && !g_hd_active) std::fprintf(stderr, "[gpu] PS2_DUMP_TEXTURES_DIR=%s: dumping asset textures only\n", g_dump_dir.c_str());
      g_copy_words = (1u << 20) * g_scale * g_scale;
      if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
      g_tiles_per_row = (2048 * static_cast<int>(g_scale) + g_tile - 1) / g_tile;
-@@ -1932,20 +2085,22 @@ bool init(Mode m) {
+@@ -1843,7 +2208,8 @@ bool init(Mode m) {
+     g_clut = make_buffer(static_cast<std::uint64_t>(kClutSlots) * kClutEntries * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst);
+     g_scratch = make_buffer((static_cast<std::uint64_t>(g_copy_words) + 2ull * g_field_words) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc);
+     g_cache = make_buffer(static_cast<std::uint64_t>(kCacheWords) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
+-    g_decoded = make_buffer(static_cast<std::uint64_t>(kDecodedWords) * 4, WGPUBufferUsage_Storage);
++    g_decoded = make_buffer(static_cast<std::uint64_t>(kDecodedWords + (g_hd_active ? kHdTextureWordsBudget : 0)) * 4,
++                            WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
+     if (const char *decode = std::getenv("PS2_DECODE")) g_decode = std::atoi(decode) != 0;
+     g_cache_copy.assign(kCacheWords, 0);
+     g_readback = make_buffer(static_cast<std::uint64_t>(g_copy_words) * 4, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+@@ -1932,20 +2298,213 @@ bool init(Mode m) {
      return true;
  }
  
 -void draw(const State &st, const Vertex *v, int count) {
-+void draw(const State &st, const Vertex *v, int count, bool upscale2d) {
++bool hd_is_indexed(std::uint32_t psm) {
++    return psm == 0x13u || psm == 0x1Bu || psm == 0x14u || psm == 0x24u || psm == 0x2Cu;
++}
++
++std::uint32_t hd_expand16(std::uint32_t c, std::uint32_t ta0, std::uint32_t ta1, bool aem) {
++    const std::uint32_t r = (c & 0x1Fu) << 3u;
++    const std::uint32_t g = ((c >> 5u) & 0x1Fu) << 3u;
++    const std::uint32_t b = ((c >> 10u) & 0x1Fu) << 3u;
++    std::uint32_t a = ta0;
++    if ((c & 0x8000u) != 0u) a = ta1;
++    else if (aem && (c & 0x7FFFu) == 0u) a = 0;
++    return r | (g << 8u) | (b << 16u) | (a << 24u);
++}
++
++// Mirrors gs.wgsl convert() so the CPU canonical hash matches the texture the shader draws.
++std::uint32_t hd_convert(const std::uint32_t *w, std::uint32_t flags, std::uint32_t raw) {
++    const std::uint32_t psm = w[14];
++    const std::uint32_t ta0 = w[20] & 0xFFu, ta1 = (w[20] >> 8u) & 0xFFu;
++    const bool aem = (flags & 32768u) != 0u;
++    switch (psm) {
++    case 0x00u: case 0x30u:
++        return raw;
++    case 0x01u: case 0x31u: {
++        std::uint32_t a = ta0;
++        if (aem && (raw & 0xFFFFFFu) == 0u) a = 0;
++        return (raw & 0xFFFFFFu) | (a << 24u);
++    }
++    case 0x02u: case 0x0Au: case 0x32u: case 0x3Au:
++        return hd_expand16(raw, ta0, ta1, aem);
++    case 0x13u: case 0x1Bu: {
++        const std::size_t index = static_cast<std::size_t>(w[22] & 2047u) * kClutEntries + (raw & 255u);
++        if (g_clut_cpu.empty() || index >= g_clut_cpu.size()) return raw;
++        const std::uint32_t e = g_clut_cpu[index];
++        return (w[16] == 0x00u || w[16] == 0x01u) ? e : hd_expand16(e, ta0, ta1, aem);
++    }
++    case 0x14u: case 0x24u: case 0x2Cu: {
++        const std::uint32_t slot = ((w[17] & 15u) * 16u + (raw & 15u)) & 511u;
++        const std::size_t index = static_cast<std::size_t>(w[22] & 2047u) * kClutEntries + slot;
++        if (g_clut_cpu.empty() || index >= g_clut_cpu.size()) return raw;
++        const std::uint32_t e = g_clut_cpu[index];
++        return (w[16] == 0x00u || w[16] == 0x01u) ? e : hd_expand16(e, ta0, ta1, aem);
++    }
++    default:
++        return raw;
++    }
++}
++
++std::uint64_t hd_desc_key(const std::uint32_t *w, std::uint32_t flags) {
++    const std::uint32_t fields[11] = {w[12], w[13], w[14], w[15], w[16], w[17], w[20], w[22] & 2047u,
++                                      flags & 0x2000u, flags & 0x8000u, 0u};
++    return hd_tex::fnv1a64(reinterpret_cast<const std::uint8_t *>(fields), sizeof fields);
++}
++
++bool hd_decode_hash(const std::uint32_t *w, std::uint32_t flags, std::uint64_t key, std::uint64_t &hash) {
++    const std::uint32_t tw = w[15] & 0xFFu, th = w[15] >> 8u;
++    if (tw > 10u || th > 10u) return false;
++    const std::uint32_t width = 1u << tw, height = 1u << th;
++    if (width < 64u || height < 64u) return false;
++    const std::uint32_t psm = w[14];
++    if (hd_is_indexed(psm) && g_clut_cpu.empty()) return false;
++    std::vector<std::uint32_t> rgba(static_cast<std::size_t>(width) * height);
++    for (std::uint32_t y = 0; y < height; ++y)
++        for (std::uint32_t x = 0; x < width; ++x)
++            rgba[static_cast<std::size_t>(y) * width + x] = hd_convert(w, flags, ps2::gs::read_pixel(psm, w[12], w[13], x, y));
++    hash = hd_tex::content_hash(width, height, rgba.data());
++    TexHashEntry entry;
++    entry.key = key;
++    entry.hash = hash;
++    entry.range = pages(w[12], w[13], w[14], 0, 0, static_cast<int>(width) - 1, static_cast<int>(height) - 1);
++    entry.clut_slot = w[22] & 2047u;
++    entry.clut_gen = hd_is_indexed(psm) ? g_clut_gen[entry.clut_slot] : 0u;
++    g_tex_hashes[entry.key] = entry;
++    ++g_tex_hash_epoch;
++    if (!g_dump_dir.empty() && g_dumped_hashes.insert(hash).second) {
++        char name[96];
++        std::snprintf(name, sizeof name, "/%016llx_%ux%u.png", static_cast<unsigned long long>(hash), width, height);
++        const std::string path = g_dump_dir + name;
++        std::vector<std::uint8_t> png;
++        std::string error;
++        if (hd_tex::encode_png(rgba.data(), width, height, png, &error)) {
++            if (std::FILE *f = os::open(path.c_str(), "wb")) {
++                std::fwrite(png.data(), 1, png.size(), f);
++                std::fclose(f);
++                std::fprintf(stderr, "[hd-tex] dumped %s (%ux%u hash %016llx)\n", path.c_str(), width, height,
++                             static_cast<unsigned long long>(hash));
++            }
++        } else {
++            std::fprintf(stderr, "[hd-tex] PNG encode failed for %s: %s\n", path.c_str(), error.c_str());
++        }
++    }
++    return true;
++}
++
++bool hd_apply(const std::uint32_t *w, std::uint32_t flags, std::uint32_t &offset, std::uint32_t &hd_w, std::uint32_t &hd_h) {
++    if (!g_hd_mirror) return false;
++    const std::uint32_t tw = w[15] & 0xFFu, th = w[15] >> 8u;
++    if (tw > 10u || th > 10u) return false;
++    const std::uint32_t width = 1u << tw, height = 1u << th;
++    if (width < 64u || height < 64u) return false;
++    // Only asset textures: a buffer drawn to in this or another frame is a render target / frame copy.
++    if (rendered(pages(w[12], w[13], w[14], 0, 0, static_cast<int>(width) - 1, static_cast<int>(height) - 1))) return false;
++    const std::uint64_t key = hd_desc_key(w, flags);
++    const std::uint32_t psm = w[14];
++    const std::uint32_t clut_slot = w[22] & 2047u;
++    std::uint64_t hash = 0;
++    const auto it = g_tex_hashes.find(key);
++    bool valid = it != g_tex_hashes.end();
++    if (valid && hd_is_indexed(psm) && it->second.clut_gen != g_clut_gen[clut_slot]) valid = false;
++    if (!valid) {
++        if (it != g_tex_hashes.end()) {
++            g_tex_hashes.erase(it);
++            ++g_tex_hash_epoch;
++        }
++        if (!hd_decode_hash(w, flags, key, hash)) return false;
++    } else {
++        hash = it->second.hash;
++    }
++    if (static const bool trace_hd = std::getenv("PS2_TRACE_HDTEX") != nullptr; trace_hd)
++        std::fprintf(stderr, "[hd-hash] tbp %u psm %02X %ux%u -> hash %016llx%s\n", w[12], psm & 0xFFu,
++                     1u << (w[15] & 0xFFu), 1u << (w[15] >> 8u), static_cast<unsigned long long>(hash),
++                     g_hd_active ? "" : " (dumping only)");
++    if (!g_hd_active) return false;
++    const std::string *png = g_hd_index.find(hash);
++    if (!png) return false;
++    hd_tex::LruCache::Slot slot;
++    if (!g_hd_lru.lookup(hash, slot)) {
++        std::vector<std::uint8_t> file;
++        std::string error;
++        std::ifstream in(std::filesystem::u8path(*png), std::ios::binary);
++        if (in) {
++            in.seekg(0, std::ios::end);
++            const std::streamoff size = in.tellg();
++            in.seekg(0, std::ios::beg);
++            if (size > 0 && size < (128ll << 20)) {
++                file.resize(static_cast<std::size_t>(size));
++                in.read(reinterpret_cast<char *>(file.data()), size);
++            }
++        }
++        hd_tex::Image img;
++        if (file.empty() || !hd_tex::decode_png(file.data(), file.size(), img, &error)) {
++            std::fprintf(stderr, "[hd-tex] cannot load %s: %s\n", png->c_str(), error.empty() ? "read failed" : error.c_str());
++            return false;
++        }
++        const std::uint32_t words = img.width * img.height;
++        std::vector<hd_tex::LruCache::Slot> evicted;
++        if (!g_hd_lru.acquire(hash, words, slot, evicted)) {
++            std::fprintf(stderr, "[hd-tex] %s (%ux%u) does not fit the %u MiB budget\n", png->c_str(), img.width, img.height,
++                         static_cast<unsigned>(kHdTextureWordsBudget * 4u / (1u << 20)));
++            return false;
++        }
++        if (!evicted.empty()) {
++            // Anything already batched may still sample an evicted slot: submit it before overwriting.
++            flush_all();
++            submit(nullptr);
++        }
++        wgpuQueueWriteBuffer(g_queue, g_decoded, static_cast<std::uint64_t>(kDecodedWords + slot.offset) * 4u,
++                             img.rgba.data(), static_cast<std::size_t>(words) * 4u);
++        g_hd_dims[hash] = {img.width, img.height};
++        ++g_hd_lru_serial;
++        std::fprintf(stderr, "[hd-tex] loaded %s -> decoded[%u] (%ux%u, hash %016llx)%s\n", png->c_str(),
++                     kDecodedWords + slot.offset, img.width, img.height, static_cast<unsigned long long>(hash),
++                     evicted.empty() ? "" : " [evicted older slot]");
++    }
++    const auto dims = g_hd_dims.find(hash);
++    if (dims == g_hd_dims.end()) return false;
++    offset = kDecodedWords + slot.offset;
++    hd_w = dims->second.first;
++    hd_h = dims->second.second;
++    if (static const bool trace_hd = std::getenv("PS2_TRACE_HDTEX") != nullptr; trace_hd)
++        std::fprintf(stderr, "[hd-setup] tbp %u psm %02X %ux%u -> hash %016llx %ux%u off %u\n", w[12], w[14] & 0xFFu,
++                     1u << (w[15] & 0xFFu), 1u << (w[15] >> 8u), static_cast<unsigned long long>(hash), hd_w, hd_h, offset);
++    return true;
++}
++
++void draw(const State &st, const Vertex *v, int count, bool upscale2d, bool hd_candidate) {
      if (g_image.active && !g_image.pending.empty()) flush_image();
      std::uint64_t attr = st.prim;
      if (!(st.prmodecont & 1u)) attr = (st.prim & 7u) | (st.prmode & ~7ull);
@@ -1759,19 +2271,36 @@ index c99d52d..7575f2a 100644
 +    const bool upscale = g_upscale2d && upscale2d;
      SetupCache &cache = g_setup_cache;
 -    if (cache.generation != g_setup_generation || cache.attr != attr || cache.clut != g_clut_slot) {
-+    if (cache.generation != g_setup_generation || cache.attr != attr || cache.clut != g_clut_slot || cache.upscale != upscale) {
++    const std::uint32_t clut_gen = g_clut_gen[g_clut_slot & 2047u];
++    if (cache.generation != g_setup_generation || cache.attr != attr || cache.clut != g_clut_slot ||
++        cache.clut_gen != clut_gen || cache.upscale != upscale || cache.hd_candidate != hd_candidate ||
++        (hd_candidate && g_hd_mirror && (cache.hd_serial != g_hd_lru_serial || cache.hd_epoch != g_tex_hash_epoch))) {
          cache.generation = g_setup_generation;
          cache.attr = attr;
          cache.clut = g_clut_slot;
++        cache.clut_gen = clut_gen;
 +        cache.upscale = upscale;
++        cache.hd_candidate = hd_candidate;
          cache.serial = ++g_setup_serials;
          const std::uint32_t *w = cache.setup;
 -        cache.flags = make_setup(st, attr, cache.setup);
 +        cache.flags = make_setup(st, attr, cache.setup, upscale);
++        if (hd_candidate) {
++            std::uint32_t hd_offset = 0, hd_w = 0, hd_h = 0;
++            if (hd_apply(cache.setup, cache.flags, hd_offset, hd_w, hd_h)) {
++                cache.flags |= kFlagHdTex;
++                cache.setup[0] = cache.flags;
++                cache.setup[40] = hd_offset;
++                cache.setup[41] = hd_w;
++                cache.setup[42] = hd_h;
++            }
++            cache.hd_serial = g_hd_lru_serial;
++            cache.hd_epoch = g_tex_hash_epoch;
++        }
          cache.key = static_cast<std::uint64_t>(w[1]) | (static_cast<std::uint64_t>(w[2]) << 14) | (static_cast<std::uint64_t>(w[3]) << 20) |
                      (static_cast<std::uint64_t>(w[5]) << 26) | (static_cast<std::uint64_t>(w[6]) << 40);
          if (cache.flags & 2u) {
-@@ -2062,6 +2217,16 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2062,6 +2621,16 @@ void draw(const State &st, const Vertex *v, int count) {
          g_why = kWhyKey;
          emit_all();
      }
@@ -1788,7 +2317,7 @@ index c99d52d..7575f2a 100644
      const Range &tex = cache.tex;
      if (flags & 2u) {
          if (!b.prims.empty()) {
-@@ -2086,7 +2251,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2086,7 +2655,7 @@ void draw(const State &st, const Vertex *v, int count) {
                      const bool small = rect[2] - rect[0] < 64 && rect[3] - rect[1] < 64;
                      const bool cached = b.texflushes == g_texflushes && small && shares_frame(setup, b);
                      const bool same = shares_frame(setup, b);
@@ -1797,7 +2326,7 @@ index c99d52d..7575f2a 100644
                      if (frame || (b.zwrite && !z_untouched && used.overlaps(b.z_range.lo, b.z_range.hi))) {
                          if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) {
                              int hit = -1;
-@@ -2116,6 +2281,7 @@ void draw(const State &st, const Vertex *v, int count) {
+@@ -2116,6 +2685,7 @@ void draw(const State &st, const Vertex *v, int count) {
          b.zpsm = setup[6];
          b.zte = false;
          b.zwrite = false;
@@ -1805,7 +2334,32 @@ index c99d52d..7575f2a 100644
          b.rx1 = -2;
      }
      b.zte = b.zte || zte;
-@@ -2368,6 +2534,10 @@ void stats() {
+@@ -2196,6 +2766,12 @@ void local_copy(const State &s) {
+     mark_rendered(pages(static_cast<std::uint32_t>(buf >> 32) & 0x3FFFu, static_cast<std::uint32_t>(buf >> 48) & 0x3Fu, static_cast<std::uint32_t>(buf >> 56) & 0x3Fu,
+                         static_cast<int>(pos >> 32) & 0x7FF, static_cast<int>(pos >> 48) & 0x7FF, (static_cast<int>(pos >> 32) & 0x7FF) + static_cast<int>(w) - 1,
+                         (static_cast<int>(pos >> 48) & 0x7FF) + static_cast<int>(h) - 1));
++    if (g_hd_mirror) {
++        mirror_local_copy(s);
++        bump_page_range(region(static_cast<std::uint32_t>(buf >> 32) & 0x3FFFu, static_cast<std::uint32_t>(buf >> 48) & 0x3Fu, static_cast<std::uint32_t>(buf >> 56) & 0x3Fu,
++                               static_cast<int>(pos >> 32) & 0x7FF, static_cast<int>(pos >> 48) & 0x7FF, (static_cast<int>(pos >> 32) & 0x7FF) + static_cast<int>(w) - 1,
++                               (static_cast<int>(pos >> 48) & 0x7FF) + static_cast<int>(h) - 1));
++    }
+     const std::uint32_t read = push_params({static_cast<std::uint32_t>(buf) & 0x3FFFu, static_cast<std::uint32_t>(buf >> 16) & 0x3Fu, static_cast<std::uint32_t>(buf >> 24) & 0x3Fu,
+                                             static_cast<std::uint32_t>(pos) & 0x7FFu, static_cast<std::uint32_t>(pos >> 16) & 0x7FFu, w, h});
+     const std::uint32_t write = push_params({static_cast<std::uint32_t>(buf >> 32) & 0x3FFFu, static_cast<std::uint32_t>(buf >> 48) & 0x3Fu, static_cast<std::uint32_t>(buf >> 56) & 0x3Fu,
+@@ -2223,6 +2799,11 @@ void load_clut(std::uint64_t tex0, std::uint64_t texclut) {
+     std::memcpy(op.rec, rec, sizeof rec);
+     op.range = csm ? region(cbp, cbw, cpsm, static_cast<int>(cou * 16), static_cast<int>(cov), static_cast<int>(cou * 16 + 255), static_cast<int>(cov))
+                    : region(cbp, 1, cpsm, 0, 0, 15, 15);
++    if (g_hd_mirror) {
++        const bool eight = psm == PSMT8 || psm == PSMT8H;
++        mirror_load_clut(next, g_clut_slot, cbp, cpsm, csm, static_cast<std::uint32_t>(tex0 >> 56) & 0x1Fu, tc, eight);
++        ++g_clut_gen[next];
++    }
+     queue_pre(op);
+     g_clut_slot = next;
+     ++g_clut_loads;
+@@ -2368,6 +2949,10 @@ void stats() {
      std::fprintf(stderr, "[gpu] %llu submits, dispatches:", static_cast<unsigned long long>(g_submits));
      for (int i = 0; i < kPipelines; ++i) std::fprintf(stderr, " %s %llu", kEntryPoints[i], static_cast<unsigned long long>(g_dispatches[i]));
      std::fprintf(stderr, "\n");
@@ -1816,7 +2370,7 @@ index c99d52d..7575f2a 100644
  }
  
  void configure_surface() {
-@@ -2462,6 +2632,10 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2462,6 +3047,10 @@ bool attach_surface(const SurfaceTarget &target) {
          else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
      }
      if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
@@ -1827,7 +2381,7 @@ index c99d52d..7575f2a 100644
      {
          std::string offers;
          for (std::size_t i = 0; i < caps.presentModeCount; ++i) offers += std::string(i ? ", " : "") + present_mode_name(caps.presentModes[i]);
-@@ -2478,20 +2652,24 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2478,20 +3067,24 @@ bool attach_surface(const SurfaceTarget &target) {
      WGPUShaderModuleDescriptor md = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
      md.nextInChain = &source.chain;
      WGPUShaderModule module = wgpuDeviceCreateShaderModule(g_device, &md);
@@ -1856,7 +2410,7 @@ index c99d52d..7575f2a 100644
      WGPUPipelineLayout pipeline_layout = wgpuDeviceCreatePipelineLayout(g_device, &pld);
      WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
      color.format = g_surface_format;
-@@ -2508,20 +2686,24 @@ bool attach_surface(const SurfaceTarget &target) {
+@@ -2508,20 +3101,24 @@ bool attach_surface(const SurfaceTarget &target) {
      g_blit = wgpuDeviceCreateRenderPipeline(g_device, &rd);
      wgpuShaderModuleRelease(module);
      wgpuPipelineLayoutRelease(pipeline_layout);
@@ -1887,12 +2441,123 @@ index c99d52d..7575f2a 100644
      return g_blit != nullptr;
  }
  
-@@ -2646,7 +2828,46 @@ bool present(const DisplaySource &src) {
+@@ -2631,6 +3228,111 @@ std::uint32_t display_params(const DisplaySource &src, std::uint32_t scratch_at)
+                         o.active ? 1u : 0u, o.fbp, o.fbw, o.psm, o.dbx, o.dby, static_cast<std::uint32_t>(o.x), static_cast<std::uint32_t>(o.y), o.width, o.height});
+ }
+ 
++// PS2_PRESENT_DUMP=<dir>: with --frame-at N, write the picture the blit shader composed for the screen
++// (16:9 pillarbox, HD video, look filters) as PPM, reusing the offscreen texture path of the present pass.
++void dump_present_frame() {
++    static const std::string dir = [] {
++        std::string d = os::env("PS2_PRESENT_DUMP");
++        if (!d.empty()) {
++            std::error_code ec;
++            std::filesystem::create_directories(std::filesystem::u8path(d), ec);
++        }
++        return d;
++    }();
++    if (dir.empty() || !g_blit || !g_blit_group || !g_surface_width || !g_surface_height) return;
++    if (!ps2::frame_capture_requested(ps2::picture_frame())) return;
++    const std::uint32_t w = g_surface_width, h = g_surface_height;
++    WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
++    td.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
++    td.dimension = WGPUTextureDimension_2D;
++    td.size.width = w;
++    td.size.height = h;
++    td.size.depthOrArrayLayers = 1;
++    td.format = g_surface_format;
++    td.mipLevelCount = 1;
++    td.sampleCount = 1;
++    WGPUTexture tex = wgpuDeviceCreateTexture(g_device, &td);
++    if (!tex) return;
++    WGPUTextureView view = wgpuTextureCreateView(tex, nullptr);
++    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
++    WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
++    color.view = view;
++    color.loadOp = WGPULoadOp_Clear;
++    color.storeOp = WGPUStoreOp_Store;
++    color.clearValue = WGPUColor{0.0, 0.0, 0.0, 1.0};
++    WGPURenderPassDescriptor rd = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
++    rd.colorAttachmentCount = 1;
++    rd.colorAttachments = &color;
++    WGPURenderPassEncoder rp = wgpuCommandEncoderBeginRenderPass(enc, &rd);
++    const float fw = static_cast<float>(w), fh = static_cast<float>(h);
++    const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
++    const float vw = std::min(fw, fh * aspect), vh = vw / aspect;
++    wgpuRenderPassEncoderSetViewport(rp, (fw - vw) * 0.5f, (fh - vh) * 0.5f, vw, vh, 0.0f, 1.0f);
++    wgpuRenderPassEncoderSetPipeline(rp, g_blit);
++    wgpuRenderPassEncoderSetBindGroup(rp, 0, g_blit_group, 0, nullptr);
++    wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
++    wgpuRenderPassEncoderEnd(rp);
++    wgpuRenderPassEncoderRelease(rp);
++    const std::uint32_t row = w * 4, aligned = (row + 255u) & ~255u;
++    const std::uint64_t bytes = static_cast<std::uint64_t>(aligned) * h;
++    WGPUBuffer buf = make_buffer(bytes, WGPUBufferUsage_CopyDst | WGPUBufferUsage_MapRead);
++    WGPUTexelCopyTextureInfo src = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
++    src.texture = tex;
++    src.aspect = WGPUTextureAspect_All;
++    WGPUTexelCopyBufferInfo dst = WGPU_TEXEL_COPY_BUFFER_INFO_INIT;
++    dst.buffer = buf;
++    dst.layout.bytesPerRow = aligned;
++    dst.layout.rowsPerImage = h;
++    WGPUExtent3D ext = WGPU_EXTENT_3D_INIT;
++    ext.width = w;
++    ext.height = h;
++    ext.depthOrArrayLayers = 1;
++    wgpuCommandEncoderCopyTextureToBuffer(enc, &src, &dst, &ext);
++    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
++    wgpuQueueSubmit(g_queue, 1, &cmd);
++    wgpuCommandBufferRelease(cmd);
++    wgpuCommandEncoderRelease(enc);
++    bool done = false;
++    WGPUBufferMapCallbackInfo cb = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
++    cb.mode = WGPUCallbackMode_AllowProcessEvents;
++    cb.callback = [](WGPUMapAsyncStatus status, WGPUStringView, void *flag, void *) {
++        *static_cast<bool *>(flag) = true;
++        if (status != WGPUMapAsyncStatus_Success) std::fprintf(stderr, "[present-dump] map failed %d\n", static_cast<int>(status));
++    };
++    cb.userdata1 = &done;
++    wgpuBufferMapAsync(buf, WGPUMapMode_Read, 0, bytes, cb);
++    wait_until(done);
++    const void *mapped = wgpuBufferGetConstMappedRange(buf, 0, bytes);
++    char name[64];
++    std::snprintf(name, sizeof name, "/frame_%05llu.ppm", static_cast<unsigned long long>(ps2::picture_frame()));
++    if (mapped) {
++        char header[48];
++        const int header_len = std::snprintf(header, sizeof header, "P6\n%u %u\n255\n", w, h);
++        if (std::FILE *f = os::open(dir + name, "wb")) {
++            std::fwrite(header, 1, static_cast<std::size_t>(header_len), f);
++            const auto *base = static_cast<const std::uint8_t *>(mapped);
++            const bool bgra = g_surface_format == WGPUTextureFormat_BGRA8Unorm || g_surface_format == WGPUTextureFormat_BGRA8UnormSrgb;
++            for (std::uint32_t y = 0; y < h; ++y) {
++                const std::uint8_t *line = base + static_cast<std::size_t>(y) * aligned;
++                for (std::uint32_t x = 0; x < w; ++x) {
++                    const std::uint8_t *px = line + x * 4;
++                    const std::uint8_t rgb[3] = {px[bgra ? 2 : 0], px[1], px[bgra ? 0 : 2]};
++                    std::fwrite(rgb, 1, 3, f);
++                }
++            }
++            std::fclose(f);
++            std::fprintf(stderr, "[present-dump] frame %llu -> %s (%ux%u)\n", static_cast<unsigned long long>(ps2::picture_frame()),
++                         (dir + name).c_str(), w, h);
++        } else {
++            std::fprintf(stderr, "[present-dump] cannot write %s\n", (dir + name).c_str());
++        }
++    }
++    wgpuBufferUnmap(buf);
++    wgpuBufferRelease(buf);
++    wgpuTextureViewRelease(view);
++    wgpuTextureRelease(tex);
++}
++
+ bool present(const DisplaySource &src) {
+     if (!g_surface) return false;
+     static PresentLog log;
+@@ -2646,7 +3348,61 @@ bool present(const DisplaySource &src) {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
 -    const std::uint32_t blit[8] = {src.width * g_scale, src.height * g_scale, current, previous, blend ? 1u : 0u, static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), ps2::video_options()};
-+    const std::uint32_t opts = ps2::video_options() | (ps2::gs::hud_pillarbox() ? 8u : 0u) | fmv_blit_options();
 +    std::uint32_t hd_w = 0, hd_h = 0, hd_active = 0;
 +    if (g_fmv_mode == FmvMode::hd) {
 +        const hd_fmv::FrameView fv = g_hd_player.tick(ps2::frame_count(), g_options.pal ? 50.0 : 60.0);
@@ -1929,23 +2594,56 @@ index c99d52d..7575f2a 100644
 +            hd_active = 1u;
 +        }
 +    }
++    // A 512x320 movie (e.g. M02_E1.PSS) is measured on the GS as a 512x384 (4:3) picture placed in rows
++    // 64..447 of the 448-line frame (top bar 64 lines, content to the bottom edge). hd_reserved carries
++    // [y0, y1] as two normalised u16 fractions; 0 keeps the whole height for 512x448 movies.
++    std::uint32_t hd_reserved = 0;
++    if (hd_active && hd_w && hd_h) {
++        const double logical_short = static_cast<double>(hd_h) * 512.0 / static_cast<double>(hd_w);
++        if (logical_short < 448.0) {
++            const std::uint32_t y0 = static_cast<std::uint32_t>(64.0 / 448.0 * 65535.0 + 0.5) & 0xFFFFu;
++            hd_reserved = y0 | (0xFFFFu << 16u);
++        }
++    }
++    const std::uint32_t opts = present_blit_options(hd_active);
++    g_hd_active_last = hd_active;
++    if (static const bool trace_blit = std::getenv("PS2_TRACE_BLIT") != nullptr; trace_blit)
++        std::fprintf(stderr, "[blit] f%llu opts %X hd %u %ux%u reserved %X\n", static_cast<unsigned long long>(ps2::picture_frame()),
++                     opts, hd_active, hd_w, hd_h, hd_reserved);
 +    const std::uint32_t blit[12] = {src.width * g_scale, src.height * g_scale, current, previous, blend ? 1u : 0u,
 +                                    static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), opts,
-+                                    hd_w, hd_h, hd_active, 0u};
++                                    hd_w, hd_h, hd_active, hd_reserved};
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, blit, sizeof blit);
      ++g_field;
      g_have_previous = true;
-@@ -2826,7 +3047,8 @@ bool present_again() {
+@@ -2682,6 +3438,7 @@ bool present(const DisplaySource &src) {
+ #endif
+     ps2::hitch::enter_present_stage(nullptr);
+     if (log.on) log.lap(log.present);
++    dump_present_frame();
+     if (const double ms = std::chrono::duration<double, std::milli>(PresentLog::Clock::now() - submit_from).count(); ms > kSlowMs) {
+         static unsigned slow = 0;
+         if (slow < 20 || slow % 100 == 0) std::fprintf(stderr, "[present] submitting and presenting a picture took %.0f ms (slow %u)\n", ms, slow + 1);
+@@ -2784,6 +3541,8 @@ bool make_overlay_pipeline() {
+ 
+ }  // namespace
+ 
++bool hd_textures_configured() { return g_hd_mirror; }
++
+ void set_overlay(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t height, std::uint32_t x, std::uint32_t y) {
+     if (!rgba || !width || !height || !g_surface) {
+         g_overlay.on = false;
+@@ -2826,7 +3585,8 @@ bool present_again() {
      const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
      const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
      const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
 -    const std::uint32_t tail[3] = {static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh), ps2::video_options()};
 +    const std::uint32_t tail[3] = {static_cast<std::uint32_t>(vw), static_cast<std::uint32_t>(vh),
-+                                   ps2::video_options() | (ps2::gs::hud_pillarbox() ? 8u : 0u) | fmv_blit_options()};
++                                   present_blit_options(g_hd_active_last)};
      wgpuQueueWriteBuffer(g_queue, g_blit_params, 20, tail, sizeof tail);
      WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g_surface, &st);
-@@ -2876,6 +3098,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
+@@ -2876,6 +3636,14 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
              std::memcpy(rgba.data(), mapped, bytes);
              width = newest->width;
              height = newest->height;
@@ -1960,7 +2658,7 @@ index c99d52d..7575f2a 100644
          }
          for (Copy &c : g_copies)
              if (c.ready && c.order <= newest->order) {
-@@ -2930,6 +3160,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
+@@ -2930,6 +3698,14 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
      height = src.height * g_scale;
      rgba.resize(static_cast<std::size_t>(width) * height);
      read_back(g_scratch, rgba.size() * 4, rgba.data());
@@ -1976,34 +2674,56 @@ index c99d52d..7575f2a 100644
  }
  
 diff --git a/runtime/src/gs/gpu/gpu.hpp b/runtime/src/gs/gpu/gpu.hpp
-index a7a62ad..1d46c8e 100644
+index a7a62ad..ec5fad8 100644
 --- a/runtime/src/gs/gpu/gpu.hpp
 +++ b/runtime/src/gs/gpu/gpu.hpp
-@@ -26,8 +26,10 @@ struct SurfaceTarget {
+@@ -26,8 +26,11 @@ struct SurfaceTarget {
  
  extern Mode g_current_mode;  // set by init(); read through mode() on every shape, so it is not a call
  inline Mode mode() { return g_current_mode; }
 +extern bool g_upscale2d;  // set by init() when PS2_UPSCALE2D=1 and PS2_SCALE>1; avoids per-primitive RT checks when off
 +inline bool upscale2d_active() { return g_upscale2d; }
++bool hd_textures_configured();  // PS2_HD_TEXTURES=1 with a PNG index or PS2_DUMP_TEXTURES_DIR set
  bool init(Mode m);
 -void draw(const State &s, const Vertex *v, int count);
-+void draw(const State &s, const Vertex *v, int count, bool upscale2d);
++void draw(const State &s, const Vertex *v, int count, bool upscale2d, bool hd_candidate);
  void image_begin(const State &s);
  void image_data(const std::uint8_t *data, std::size_t bytes);
  void local_copy(const State &s);
 diff --git a/runtime/src/gs/gpu/gs.wgsl b/runtime/src/gs/gpu/gs.wgsl
-index ce35d44..8137c6f 100644
+index ce35d44..79f80b4 100644
 --- a/runtime/src/gs/gpu/gs.wgsl
 +++ b/runtime/src/gs/gpu/gs.wgsl
-@@ -481,6 +481,7 @@ const F_FBA: u32 = 4096u;
+@@ -463,6 +463,9 @@ struct Setup {
+     tf: Fmt,
+     ff: Fmt,
+     zf: Fmt,
++    hd_off: u32,
++    hd_w: u32,
++    hd_h: u32,
+ }
+ 
+ const F_IIP: u32 = 1u;
+@@ -481,6 +484,8 @@ const F_FBA: u32 = 4096u;
  const F_TCC: u32 = 8192u;
  const F_BILINEAR: u32 = 16384u;
  const F_AEM: u32 = 32768u;
 +const F_UPSCALE2D: u32 = 131072u;  // Setup.flags bit 17: 2D layer (FMV, HUD, dialogues, menus) sampled with the high-quality filter
++const F_HD_TEX: u32 = 262144u;     // Setup.flags bit 18: sample the HD PNG replacement stored in decoded[hd_off...]
  
  fn load_setup(at: u32) -> Setup {
      var s: Setup;
-@@ -646,9 +647,86 @@ fn tap32(s: Setup, page: u32, n: u32, k: u32) -> u32 {
+@@ -518,6 +523,9 @@ fn load_setup(at: u32) -> Setup {
+     s.tf = fmt_at(at + 25u);
+     s.ff = fmt_at(at + 30u);
+     s.zf = fmt_at(at + 35u);
++    s.hd_off = data[at + 40u];
++    s.hd_w = data[at + 41u];
++    s.hd_h = data[at + 42u];
+     return s;
+ }
+ 
+@@ -646,9 +654,133 @@ fn tap32(s: Setup, page: u32, n: u32, k: u32) -> u32 {
      return convert(s, raw & s.tf.mask);
  }
  
@@ -2082,7 +2802,54 @@ index ce35d44..8137c6f 100644
 +// SCALE > 1 keeps one value per sub-pixel layer: reading layer k of the destination sub-pixel added a sub-pixel of the source to
 +// the sample position that the texture coordinate already gives, which at SCALE 6 drew a red dot grid over glow buffers and
 +// other render-to-texture effects. Destination reads (blend, depth) still index layer k.
++// HD texture replacement (PS2_HD_TEXTURES=1, Setup.flags bit 18): samples the PNG stored in the
++// extended decoded[] region with normalized texel coordinates and bilinear filtering.
++fn sample_hd(s: Setup, uin: f32, vin: f32) -> u32 {
++    let sw = f32(1u << s.tw);
++    let sh = f32(1u << s.th);
++    var u = uin / sw;
++    var v = vin / sh;
++    let mx = mode(s, 24u, 2u);
++    let my = mode(s, 26u, 2u);
++    if (mx == 0u) {
++        u = fract(u);
++    } else if (mx == 1u) {
++        u = clamp(u, 0.0, 0.999999);
++    } else {
++        u = clamp(u, f32(s.minu) / sw, (f32(s.maxu) + 1.0) / sw);
++    }
++    if (my == 0u) {
++        v = fract(v);
++    } else if (my == 1u) {
++        v = clamp(v, 0.0, 0.999999);
++    } else {
++        v = clamp(v, f32(s.minv) / sh, (f32(s.maxv) + 1.0) / sh);
++    }
++    let hw = f32(s.hd_w);
++    let hh = f32(s.hd_h);
++    let p = vec2<f32>(u * hw - 0.5, v * hh - 0.5);
++    let origin = floor(p);
++    let f = p - origin;
++    let x0 = clamp(i32(origin.x), 0, i32(s.hd_w) - 1);
++    let x1 = clamp(i32(origin.x) + 1, 0, i32(s.hd_w) - 1);
++    let y0 = clamp(i32(origin.y), 0, i32(s.hd_h) - 1);
++    let y1 = clamp(i32(origin.y) + 1, 0, i32(s.hd_h) - 1);
++    let r0 = s.hd_off + u32(y0) * s.hd_w;
++    let r1 = s.hd_off + u32(y1) * s.hd_w;
++    let a = unpack_rgba(decoded[r0 + u32(x0)]);
++    let b = unpack_rgba(decoded[r0 + u32(x1)]);
++    let c = unpack_rgba(decoded[r1 + u32(x0)]);
++    let d = unpack_rgba(decoded[r1 + u32(x1)]);
++    let top = mix(a, b, f.x);
++    let bottom = mix(c, d, f.x);
++    let o = vec4<u32>(clamp(mix(top, bottom, f.y) + vec4<f32>(0.5), vec4<f32>(0.0), vec4<f32>(255.0)));
++    return o.x | (o.y << 8u) | (o.z << 16u) | (o.w << 24u);
++}
++
 +fn sample(s: Setup, uin: f32, vin: f32) -> u32 {
++    if (has(s, F_HD_TEX)) {
++        return sample_hd(s, uin, vin);
++    }
 +    if (SCALE > 1u && has(s, F_UPSCALE2D)) {
 +        return sample_upscale(s, uin, vin);
 +    }
@@ -2092,7 +2859,7 @@ index ce35d44..8137c6f 100644
      }
      let u = uin - 0.5;
      let v = vin - 0.5;
-@@ -668,9 +746,9 @@ fn sample(s: Setup, uin: f32, vin: f32, k: u32) -> u32 {
+@@ -668,9 +800,9 @@ fn sample(s: Setup, uin: f32, vin: f32, k: u32) -> u32 {
          let nxb = spread_x(xb);
          let nya = spread_y(ya);
          let nyb = spread_y(yb);
@@ -2104,7 +2871,7 @@ index ce35d44..8137c6f 100644
  }
  
  fn blend4(c00: u32, c10: u32, c01: u32, c11: u32, fx: f32, fy: f32) -> u32 {
-@@ -815,7 +893,7 @@ fn plot(s: Setup, x: i32, y: i32, k: u32, at: Attr) {
+@@ -815,7 +947,7 @@ fn plot(s: Setup, x: i32, y: i32, k: u32, at: Attr) {
              u = at.s / q * f32(1u << s.tw);
              v = at.t / q * f32(1u << s.th);
          }
@@ -2113,7 +2880,16 @@ index ce35d44..8137c6f 100644
          let tr = i32(t & 0xFFu);
          let tg = i32((t >> 8u) & 0xFFu);
          let tb = i32((t >> 16u) & 0xFFu);
-@@ -1008,8 +1086,18 @@ fn z_at(p: u32, d: f32) -> u32 {
+@@ -984,7 +1116,7 @@ fn plot(s: Setup, x: i32, y: i32, k: u32, at: Attr) {
+ }
+ 
+ const PRIM_WORDS: u32 = 28u;
+-const SETUP_WORDS: u32 = 40u;
++const SETUP_WORDS: u32 = 43u;
+ 
+ fn fat(i: u32) -> f32 {
+     return bitcast<f32>(data[i]);
+@@ -1008,8 +1140,18 @@ fn z_at(p: u32, d: f32) -> u32 {
      return z0 - u32(min(-step, f32(z0)));
  }
  
@@ -2573,8 +3349,666 @@ index 0000000..ba785a5
 +};
 +
 +}  // namespace ps2::gs::gpu::hd_fmv
+diff --git a/runtime/src/gs/gpu/hd_tex.hpp b/runtime/src/gs/gpu/hd_tex.hpp
+new file mode 100644
+index 0000000..754ddb5
+--- /dev/null
++++ b/runtime/src/gs/gpu/hd_tex.hpp
+@@ -0,0 +1,652 @@
++#pragma once
++
++// HD texture replacement for 2D asset textures (title-card illustrations, menus): content hash,
++// folder index of <hash16>*.png files, lightweight PNG codec (no zlib dependency) and a bounded
++// LRU cache of GPU slots. The GPU upload side lives in gpu.cpp.
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstring>
++#include <filesystem>
++#include <list>
++#include <string>
++#include <unordered_map>
++#include <utility>
++#include <vector>
++
++namespace ps2::gs::gpu::hd_tex {
++
++inline std::uint64_t fnv1a64(const std::uint8_t *data, std::size_t size, std::uint64_t seed = 0xCBF29CE484222325ull) {
++    std::uint64_t h = seed;
++    for (std::size_t i = 0; i < size; ++i) {
++        h ^= data[i];
++        h *= 0x100000001B3ull;
++    }
++    return h;
++}
++
++// Canonical content hash: little-endian width, height, then R,G,B,A bytes of every texel.
++// Stable across PS2_SCALE and VRAM layouts; the RGBA words use the shader's packing (R in the low byte).
++inline std::uint64_t content_hash(std::uint32_t width, std::uint32_t height, const std::uint32_t *rgba) {
++    const std::uint8_t header[8] = {static_cast<std::uint8_t>(width), static_cast<std::uint8_t>(width >> 8),
++                                    static_cast<std::uint8_t>(width >> 16), static_cast<std::uint8_t>(width >> 24),
++                                    static_cast<std::uint8_t>(height), static_cast<std::uint8_t>(height >> 8),
++                                    static_cast<std::uint8_t>(height >> 16), static_cast<std::uint8_t>(height >> 24)};
++    std::uint64_t h = fnv1a64(header, sizeof header);
++    for (std::size_t i = 0, n = static_cast<std::size_t>(width) * height; i < n; ++i) {
++        const std::uint32_t c = rgba[i];
++        const std::uint8_t bytes[4] = {static_cast<std::uint8_t>(c), static_cast<std::uint8_t>(c >> 8),
++                                       static_cast<std::uint8_t>(c >> 16), static_cast<std::uint8_t>(c >> 24)};
++        h = fnv1a64(bytes, sizeof bytes, h);
++    }
++    return h;
++}
++
++struct Image {
++    std::uint32_t width = 0, height = 0;
++    std::vector<std::uint32_t> rgba;  // packed like decoded[] (R low byte, then G, B, A)
++};
++
++// ---- CRC32 ----
++inline std::uint32_t crc32(const std::uint8_t *data, std::size_t size, std::uint32_t seed = 0) {
++    static const std::array<std::uint32_t, 256> table = [] {
++        std::array<std::uint32_t, 256> t{};
++        for (std::uint32_t i = 0; i < 256; ++i) {
++            std::uint32_t c = i;
++            for (int k = 0; k < 8; ++k) c = (c & 1u) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
++            t[i] = c;
++        }
++        return t;
++    }();
++    std::uint32_t c = seed ^ 0xFFFFFFFFu;
++    for (std::size_t i = 0; i < size; ++i) c = table[(c ^ data[i]) & 0xFFu] ^ (c >> 8);
++    return c ^ 0xFFFFFFFFu;
++}
++
++// ---- DEFLATE/ZLIB inflate (RFC 1951/1950) ----
++namespace detail {
++
++struct BitReader {
++    const std::uint8_t *data = nullptr;
++    std::size_t size = 0, pos = 0;
++    std::uint64_t buf = 0;
++    int bits = 0;
++
++    bool ensure(int count) {
++        while (bits < count) {
++            if (pos >= size) return false;
++            buf |= static_cast<std::uint64_t>(data[pos++]) << bits;
++            bits += 8;
++        }
++        return true;
++    }
++    bool get(int count, std::uint32_t &value) {
++        if (!ensure(count)) return false;
++        value = static_cast<std::uint32_t>(buf & ((1ull << count) - 1u));
++        buf >>= count;
++        bits -= count;
++        return true;
++    }
++    void align() {
++        const int drop = bits & 7;
++        buf >>= drop;
++        bits -= drop;
++    }
++    bool read_byte(std::uint8_t &b) {
++        if (bits >= 8) {
++            b = static_cast<std::uint8_t>(buf & 0xFFu);
++            buf >>= 8;
++            bits -= 8;
++            return true;
++        }
++        if (pos >= size) return false;
++        b = data[pos++];
++        return true;
++    }
++};
++
++struct Huffman {
++    std::vector<int> count;    // number of codes per length (index 1..15)
++    std::vector<int> symbols;  // symbols sorted by code length
++
++    bool build(const std::vector<int> &lengths, int max_bits = 15) {
++        count.assign(static_cast<std::size_t>(max_bits) + 1, 0);
++        for (int len : lengths) {
++            if (len < 0 || len > max_bits) return false;
++            if (len) ++count[static_cast<std::size_t>(len)];
++        }
++        int left = 1;
++        for (int len = 1; len <= max_bits; ++len) {
++            left <<= 1;
++            left -= count[static_cast<std::size_t>(len)];
++            if (left < 0) return false;  // over-subscribed
++        }
++        std::vector<int> offs(static_cast<std::size_t>(max_bits) + 1, 0);
++        for (int len = 1; len < max_bits; ++len)
++            offs[static_cast<std::size_t>(len + 1)] = offs[static_cast<std::size_t>(len)] + count[static_cast<std::size_t>(len)];
++        symbols.assign(static_cast<std::size_t>(offs[static_cast<std::size_t>(max_bits)] + count[static_cast<std::size_t>(max_bits)]), 0);
++        for (std::size_t sym = 0; sym < lengths.size(); ++sym) {
++            const int len = lengths[sym];
++            if (len) symbols[static_cast<std::size_t>(offs[static_cast<std::size_t>(len)]++)] = static_cast<int>(sym);
++        }
++        return true;
++    }
++
++    bool decode(BitReader &r, int &symbol, int max_bits = 15) const {
++        int code = 0, first = 0, index = 0;
++        for (int len = 1; len <= max_bits; ++len) {
++            std::uint32_t bit = 0;
++            if (!r.get(1, bit)) return false;
++            code |= static_cast<int>(bit);
++            const int count_len = count[static_cast<std::size_t>(len)];
++            if (code - first < count_len) {
++                symbol = symbols[static_cast<std::size_t>(index + (code - first))];
++                return true;
++            }
++            index += count_len;
++            first += count_len;
++            first <<= 1;
++            code <<= 1;
++        }
++        return false;
++    }
++};
++
++inline bool inflate(const std::uint8_t *data, std::size_t size, std::size_t limit, std::vector<std::uint8_t> &out) {
++    out.clear();
++    if (size < 6) return false;
++    const std::uint8_t cmf = data[0], flg = data[1];
++    if ((cmf & 0x0Fu) != 8u || (cmf >> 4) > 7u || ((static_cast<unsigned>(cmf) << 8) | flg) % 31 != 0) return false;
++    if ((flg & 0x20u) != 0u) return false;  // preset dictionaries are not supported
++    BitReader r{data + 2, size - 6, 0, 0, 0};
++    static const int kLenBase[29] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59,
++                                     67, 83, 99, 115, 131, 163, 195, 227, 258};
++    static const int kLenExtra[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
++    static const int kDistBase[30] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769,
++                                      1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
++    static const int kDistExtra[30] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
++    bool last = false;
++    while (!last) {
++        std::uint32_t final_bit = 0, type = 0;
++        if (!r.get(1, final_bit) || !r.get(2, type)) return false;
++        last = final_bit != 0u;
++        if (type == 0u) {
++            r.align();
++            std::uint8_t a = 0, b = 0, c = 0, d = 0;
++            if (!r.read_byte(a) || !r.read_byte(b) || !r.read_byte(c) || !r.read_byte(d)) return false;
++            const std::uint32_t len = static_cast<std::uint32_t>(a) | (static_cast<std::uint32_t>(b) << 8);
++            const std::uint32_t nlen = static_cast<std::uint32_t>(c) | (static_cast<std::uint32_t>(d) << 8);
++            if ((len ^ 0xFFFFu) != nlen) return false;
++            if (out.size() + len > limit) return false;
++            for (std::uint32_t i = 0; i < len; ++i) {
++                std::uint8_t byte = 0;
++                if (!r.read_byte(byte)) return false;
++                out.push_back(byte);
++            }
++            continue;
++        }
++        if (type != 1u && type != 2u) return false;
++        Huffman lit, dist;
++        if (type == 1u) {
++            std::vector<int> lit_len(288, 0), dist_len(32, 0);
++            for (int i = 0; i < 144; ++i) lit_len[i] = 8;
++            for (int i = 144; i < 256; ++i) lit_len[i] = 9;
++            for (int i = 256; i < 280; ++i) lit_len[i] = 7;
++            for (int i = 280; i < 288; ++i) lit_len[i] = 8;
++            for (int i = 0; i < 32; ++i) dist_len[i] = 5;
++            if (!lit.build(lit_len) || !dist.build(dist_len)) return false;
++        } else {
++            std::uint32_t hlit = 0, hdist = 0, hclen = 0;
++            if (!r.get(5, hlit) || !r.get(5, hdist) || !r.get(4, hclen)) return false;
++            const int nlit = static_cast<int>(hlit) + 257, ndist = static_cast<int>(hdist) + 1, nclen = static_cast<int>(hclen) + 4;
++            if (nlit > 286 || ndist > 30) return false;
++            static const int kOrder[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
++            std::vector<int> clen(19, 0);
++            for (int i = 0; i < nclen; ++i) {
++                std::uint32_t v = 0;
++                if (!r.get(3, v)) return false;
++                clen[static_cast<std::size_t>(kOrder[i])] = static_cast<int>(v);
++            }
++            Huffman code_len;
++            if (!code_len.build(clen, 7)) return false;
++            std::vector<int> lengths;
++            lengths.reserve(static_cast<std::size_t>(nlit + ndist));
++            while (static_cast<int>(lengths.size()) < nlit + ndist) {
++                int sym = 0;
++                if (!code_len.decode(r, sym, 7)) return false;
++                if (sym < 16) {
++                    lengths.push_back(sym);
++                } else if (sym == 16) {
++                    std::uint32_t rep = 0;
++                    if (lengths.empty() || !r.get(2, rep)) return false;
++                    const int prev = lengths.back();
++                    for (int i = 0; i < static_cast<int>(rep) + 3; ++i) lengths.push_back(prev);
++                } else if (sym == 17) {
++                    std::uint32_t rep = 0;
++                    if (!r.get(3, rep)) return false;
++                    for (int i = 0; i < static_cast<int>(rep) + 3; ++i) lengths.push_back(0);
++                } else {
++                    std::uint32_t rep = 0;
++                    if (!r.get(7, rep)) return false;
++                    for (int i = 0; i < static_cast<int>(rep) + 11; ++i) lengths.push_back(0);
++                }
++                if (static_cast<int>(lengths.size()) > nlit + ndist) return false;
++            }
++            std::vector<int> lit_len(lengths.begin(), lengths.begin() + nlit);
++            std::vector<int> dist_len(lengths.begin() + nlit, lengths.end());
++            if (!lit.build(lit_len) || !dist.build(dist_len)) return false;
++        }
++        for (;;) {
++            int sym = 0;
++            if (!lit.decode(r, sym)) return false;
++            if (sym < 256) {
++                if (out.size() + 1 > limit) return false;
++                out.push_back(static_cast<std::uint8_t>(sym));
++            } else if (sym == 256) {
++                break;
++            } else {
++                const int li = sym - 257;
++                if (li < 0 || li >= 29) return false;
++                std::uint32_t extra = 0;
++                if (!r.get(kLenExtra[li], extra)) return false;
++                const int length = kLenBase[li] + static_cast<int>(extra);
++                int dsym = 0;
++                if (!dist.decode(r, dsym)) return false;
++                if (dsym < 0 || dsym >= 30) return false;
++                if (!r.get(kDistExtra[dsym], extra)) return false;
++                const int distance = kDistBase[dsym] + static_cast<int>(extra);
++                if (distance <= 0 || static_cast<std::size_t>(distance) > out.size()) return false;
++                if (out.size() + static_cast<std::size_t>(length) > limit) return false;
++                for (int i = 0; i < length; ++i)
++                    out.push_back(out[out.size() - static_cast<std::size_t>(distance)]);
++            }
++        }
++    }
++    // Adler-32 stored big-endian in the last 4 bytes of the zlib stream.
++    const std::uint32_t stored = (static_cast<std::uint32_t>(data[size - 4]) << 24) |
++                                 (static_cast<std::uint32_t>(data[size - 3]) << 16) |
++                                 (static_cast<std::uint32_t>(data[size - 2]) << 8) | data[size - 1];
++    std::uint32_t a = 1, b = 0;
++    for (std::uint8_t byte : out) {
++        a = (a + byte) % 65521u;
++        b = (b + a) % 65521u;
++    }
++    return stored == ((b << 16) | a);
++}
++
++inline void append_chunk(std::vector<std::uint8_t> &out, const char type[4], const std::uint8_t *data, std::size_t size) {
++    auto put32 = [&](std::uint32_t v) {
++        out.push_back(static_cast<std::uint8_t>(v >> 24));
++        out.push_back(static_cast<std::uint8_t>(v >> 16));
++        out.push_back(static_cast<std::uint8_t>(v >> 8));
++        out.push_back(static_cast<std::uint8_t>(v));
++    };
++    put32(static_cast<std::uint32_t>(size));
++    std::vector<std::uint8_t> body(4 + size);
++    std::memcpy(body.data(), type, 4);
++    if (size) std::memcpy(body.data() + 4, data, size);
++    out.insert(out.end(), body.begin(), body.end());
++    put32(crc32(body.data(), body.size()));
++}
++
++}  // namespace detail
++
++// Decodes 8-bit non-interlaced RGB/RGBA/gray PNG (common HD texture exports; palette PNGs rejected).
++inline bool decode_png(const std::uint8_t *data, std::size_t size, Image &out, std::string *error = nullptr) {
++    auto fail = [&](const char *why) {
++        if (error) *error = why;
++        return false;
++    };
++    static const std::uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
++    if (size < 8 || std::memcmp(data, sig, 8) != 0) return fail("not a PNG");
++    std::size_t pos = 8;
++    std::uint32_t width = 0, height = 0;
++    int bit_depth = 0, color_type = -1, compression = 0, filter = 0, interlace = 0;
++    bool have_ihdr = false, have_iend = false;
++    std::vector<std::uint8_t> idat;
++    std::size_t idat_limit = 64u << 20;
++    while (pos + 12 <= size) {
++        auto be32 = [&](std::size_t at) {
++            return (static_cast<std::uint32_t>(data[at]) << 24) | (static_cast<std::uint32_t>(data[at + 1]) << 16) |
++                   (static_cast<std::uint32_t>(data[at + 2]) << 8) | data[at + 3];
++        };
++        const std::uint32_t len = be32(pos);
++        const char *type = reinterpret_cast<const char *>(data + pos + 4);
++        if (len > size - pos - 12) return fail("truncated chunk");
++        const std::uint8_t *payload = data + pos + 8;
++        const std::uint32_t stored_crc = be32(pos + 8 + len);
++        if (crc32(data + pos + 4, static_cast<std::size_t>(len) + 4) != stored_crc) return fail("bad chunk CRC");
++        if (std::memcmp(type, "IHDR", 4) == 0) {
++            if (len != 13) return fail("bad IHDR");
++            width = be32(pos + 8);
++            height = be32(pos + 12);
++            bit_depth = payload[8];
++            color_type = payload[9];
++            compression = payload[10];
++            filter = payload[11];
++            interlace = payload[12];
++            have_ihdr = true;
++        } else if (std::memcmp(type, "IDAT", 4) == 0) {
++            if (idat.size() + len > idat_limit) return fail("IDAT too large");
++            idat.insert(idat.end(), payload, payload + len);
++        } else if (std::memcmp(type, "IEND", 4) == 0) {
++            have_iend = true;
++            break;
++        }
++        pos += 12 + len;
++    }
++    if (!have_ihdr || !have_iend || idat.empty()) return fail("missing PNG chunks");
++    if (width == 0 || height == 0 || width > 8192 || height > 8192) return fail("bad PNG size");
++    if (bit_depth != 8 || compression != 0 || filter != 0 || interlace != 0) return fail("unsupported PNG mode (8-bit non-interlaced required)");
++    int bytes_per_pixel = 0;
++    switch (color_type) {
++    case 0: bytes_per_pixel = 1; break;  // gray
++    case 2: bytes_per_pixel = 3; break;  // RGB
++    case 4: bytes_per_pixel = 2; break;  // gray + alpha
++    case 6: bytes_per_pixel = 4; break;  // RGBA
++    default: return fail("unsupported PNG color type (palette or depth not supported)");
++    }
++    const std::size_t stride = static_cast<std::size_t>(width) * static_cast<std::size_t>(bytes_per_pixel);
++    const std::size_t raw_size = (stride + 1) * height;
++    if (raw_size > (128u << 20)) return fail("PNG too large");
++    std::vector<std::uint8_t> raw;
++    if (!detail::inflate(idat.data(), idat.size(), raw_size, raw)) return fail("bad PNG deflate stream");
++    if (raw.size() != raw_size) return fail("truncated PNG image data");
++    std::vector<std::uint8_t> lines(stride * height);
++    std::vector<std::uint8_t> prev(stride, 0), cur(stride, 0);
++    for (std::uint32_t y = 0; y < height; ++y) {
++        const std::uint8_t *src = raw.data() + static_cast<std::size_t>(y) * (stride + 1);
++        const int kind = src[0];
++        for (std::size_t i = 0; i < stride; ++i) {
++            const int a = i >= static_cast<std::size_t>(bytes_per_pixel) ? cur[i - static_cast<std::size_t>(bytes_per_pixel)] : 0;
++            const int b = prev[i];
++            const int c = i >= static_cast<std::size_t>(bytes_per_pixel) ? prev[i - static_cast<std::size_t>(bytes_per_pixel)] : 0;
++            const int x = src[1 + i];
++            int v = x;
++            switch (kind) {
++            case 0: break;
++            case 1: v = (x + a) & 0xFF; break;
++            case 2: v = (x + b) & 0xFF; break;
++            case 3: v = (x + ((a + b) >> 1)) & 0xFF; break;
++            case 4: {
++                const int p = a + b - c;
++                const int pa = p > a ? p - a : a - p;
++                const int pb = p > b ? p - b : b - p;
++                const int pc = p > c ? p - c : c - p;
++                const int pred = (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
++                v = (x + pred) & 0xFF;
++                break;
++            }
++            default: return fail("unknown PNG filter");
++            }
++            cur[i] = static_cast<std::uint8_t>(v);
++        }
++        std::memcpy(lines.data() + static_cast<std::size_t>(y) * stride, cur.data(), stride);
++        prev.swap(cur);
++    }
++    out.width = width;
++    out.height = height;
++    out.rgba.assign(static_cast<std::size_t>(width) * height, 0);
++    for (std::uint32_t y = 0; y < height; ++y) {
++        const std::uint8_t *line = lines.data() + static_cast<std::size_t>(y) * stride;
++        for (std::uint32_t x = 0; x < width; ++x) {
++            std::uint32_t r = 0, g = 0, b = 0, a = 255;
++            const std::uint8_t *px = line + static_cast<std::size_t>(x) * static_cast<std::size_t>(bytes_per_pixel);
++            if (color_type == 0) {
++                r = g = b = px[0];
++            } else if (color_type == 2) {
++                r = px[0]; g = px[1]; b = px[2];
++            } else if (color_type == 4) {
++                r = g = b = px[0]; a = px[1];
++            } else {
++                r = px[0]; g = px[1]; b = px[2]; a = px[3];
++            }
++            out.rgba[static_cast<std::size_t>(y) * width + x] = r | (g << 8) | (b << 16) | (a << 24);
++        }
++    }
++    return true;
++}
++
++// Writes an RGBA PNG with uncompressed stored deflate blocks (enough for the local texture dump).
++inline bool encode_png(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t height, std::vector<std::uint8_t> &out, std::string *error = nullptr) {
++    auto fail = [&](const char *why) {
++        if (error) *error = why;
++        return false;
++    };
++    if (!rgba || !width || !height) return fail("bad image");
++    const std::size_t row_bytes = static_cast<std::size_t>(width) * 4;
++    std::vector<std::uint8_t> raw;
++    raw.reserve((row_bytes + 1) * height);
++    for (std::uint32_t y = 0; y < height; ++y) {
++        raw.push_back(0);  // filter: none
++        for (std::uint32_t x = 0; x < width; ++x) {
++            const std::uint32_t c = rgba[static_cast<std::size_t>(y) * width + x];
++            raw.push_back(static_cast<std::uint8_t>(c));
++            raw.push_back(static_cast<std::uint8_t>(c >> 8));
++            raw.push_back(static_cast<std::uint8_t>(c >> 16));
++            raw.push_back(static_cast<std::uint8_t>(c >> 24));
++        }
++    }
++    // zlib stream with stored blocks.
++    std::vector<std::uint8_t> z;
++    z.reserve(raw.size() + static_cast<std::size_t>(raw.size() / 65535 + 1) * 5 + 8);
++    z.push_back(0x78);
++    z.push_back(0x01);
++    std::size_t at = 0;
++    do {
++        const std::size_t len = std::min<std::size_t>(65535, raw.size() - at);
++        const bool final = at + len >= raw.size();
++        z.push_back(final ? 0x01 : 0x00);
++        z.push_back(static_cast<std::uint8_t>(len));
++        z.push_back(static_cast<std::uint8_t>(len >> 8));
++        z.push_back(static_cast<std::uint8_t>(~len));
++        z.push_back(static_cast<std::uint8_t>((~len) >> 8));
++        z.insert(z.end(), raw.begin() + static_cast<std::ptrdiff_t>(at), raw.begin() + static_cast<std::ptrdiff_t>(at + len));
++        at += len;
++    } while (at < raw.size());
++    std::uint32_t a = 1, b = 0;
++    for (std::uint8_t byte : raw) {
++        a = (a + byte) % 65521u;
++        b = (b + a) % 65521u;
++    }
++    const std::uint32_t adler = (b << 16) | a;
++    z.push_back(static_cast<std::uint8_t>(adler >> 24));
++    z.push_back(static_cast<std::uint8_t>(adler >> 16));
++    z.push_back(static_cast<std::uint8_t>(adler >> 8));
++    z.push_back(static_cast<std::uint8_t>(adler));
++    out.clear();
++    static const std::uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
++    out.insert(out.end(), sig, sig + 8);
++    std::vector<std::uint8_t> ihdr(13);
++    ihdr[0] = static_cast<std::uint8_t>(width >> 24);
++    ihdr[1] = static_cast<std::uint8_t>(width >> 16);
++    ihdr[2] = static_cast<std::uint8_t>(width >> 8);
++    ihdr[3] = static_cast<std::uint8_t>(width);
++    ihdr[4] = static_cast<std::uint8_t>(height >> 24);
++    ihdr[5] = static_cast<std::uint8_t>(height >> 16);
++    ihdr[6] = static_cast<std::uint8_t>(height >> 8);
++    ihdr[7] = static_cast<std::uint8_t>(height);
++    ihdr[8] = 8;  // bit depth
++    ihdr[9] = 6;  // RGBA
++    ihdr[10] = 0;
++    ihdr[11] = 0;
++    ihdr[12] = 0;
++    detail::append_chunk(out, "IHDR", ihdr.data(), ihdr.size());
++    detail::append_chunk(out, "IDAT", z.data(), z.size());
++    detail::append_chunk(out, "IEND", nullptr, 0);
++    return true;
++}
++
++// Index of <hash16>*.png files in the user's texture folder (hash parsed from the name prefix).
++struct FolderIndex {
++    std::unordered_map<std::uint64_t, std::string> files;
++
++    static bool hex_hash(const std::string &stem, std::uint64_t &hash) {
++        if (stem.size() < 16) return false;
++        std::uint64_t value = 0;
++        for (int i = 0; i < 16; ++i) {
++            const char ch = stem[static_cast<std::size_t>(i)];
++            int digit = -1;
++            if (ch >= '0' && ch <= '9') digit = ch - '0';
++            else if (ch >= 'a' && ch <= 'f') digit = ch - 'a' + 10;
++            else if (ch >= 'A' && ch <= 'F') digit = ch - 'A' + 10;
++            else return false;
++            value = (value << 4) | static_cast<std::uint64_t>(digit);
++        }
++        hash = value;
++        return true;
++    }
++
++    std::size_t scan(const std::string &dir) {
++        files.clear();
++        if (dir.empty()) return 0;
++        std::error_code ec;
++        std::filesystem::directory_iterator it(std::filesystem::u8path(dir), ec), end;
++        if (ec) return 0;
++        for (; it != end && !ec; it.increment(ec)) {
++            std::error_code file_ec;
++            if (!it->is_regular_file(file_ec) || file_ec) continue;
++            std::string ext = it->path().extension().string();
++            for (char &ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++            if (ext != ".png") continue;
++            std::uint64_t hash = 0;
++            if (!hex_hash(it->path().stem().string(), hash)) continue;
++            files.emplace(hash, it->path().string());
++        }
++        return files.size();
++    }
++
++    const std::string *find(std::uint64_t hash) const {
++        const auto it = files.find(hash);
++        return it == files.end() ? nullptr : &it->second;
++    }
++};
++
++// Bounded LRU cache of variable-size slots (word units) with first-fit reuse and coalescing.
++class LruCache {
++public:
++    struct Slot {
++        std::uint64_t id = 0;
++        std::uint32_t offset = 0;
++        std::uint32_t words = 0;
++    };
++
++    explicit LruCache(std::uint32_t capacity_words = 0) : capacity_(capacity_words) {
++        if (capacity_words) free_.emplace_back(0, capacity_words);
++    }
++
++    void reset(std::uint32_t capacity_words) {
++        capacity_ = capacity_words;
++        order_.clear();
++        index_.clear();
++        free_.clear();
++        if (capacity_words) free_.emplace_back(0, capacity_words);
++    }
++
++    std::uint32_t capacity() const { return capacity_; }
++    std::uint32_t used() const { return capacity_ - free_words(); }
++    std::size_t size() const { return index_.size(); }
++
++    bool lookup(std::uint64_t id, Slot &out) {
++        const auto it = index_.find(id);
++        if (it == index_.end()) return false;
++        order_.splice(order_.begin(), order_, it->second);
++        out = {order_.front().id, order_.front().offset, order_.front().words};
++        return true;
++    }
++
++    bool acquire(std::uint64_t id, std::uint32_t words, Slot &out, std::vector<Slot> &evicted) {
++        evicted.clear();
++        if (words == 0 || words > capacity_) return false;
++        const auto existing = index_.find(id);
++        if (existing != index_.end()) {
++            Slot s = {existing->second->id, existing->second->offset, existing->second->words};
++            if (s.words == words) {
++                lookup(id, out);
++                return true;
++            }
++            // Same id with a different size: retire the old slot.
++            const auto it = existing->second;
++            Slot old = {it->id, it->offset, it->words};
++            add_free(old.offset, old.words);
++            order_.erase(it);
++            index_.erase(existing);
++            evicted.push_back(old);
++        }
++        std::uint32_t offset = 0;
++        while (!take_free(words, offset)) {
++            if (order_.empty()) return false;
++            const Entry &victim = order_.back();
++            Slot old = {victim.id, victim.offset, victim.words};
++            add_free(old.offset, old.words);
++            index_.erase(victim.id);
++            order_.pop_back();
++            evicted.push_back(old);
++        }
++        order_.push_front({id, offset, words});
++        index_[id] = order_.begin();
++        out = {id, offset, words};
++        return true;
++    }
++
++    bool erase(std::uint64_t id, Slot *removed = nullptr) {
++        const auto it = index_.find(id);
++        if (it == index_.end()) return false;
++        if (removed) *removed = {it->second->id, it->second->offset, it->second->words};
++        add_free(it->second->offset, it->second->words);
++        order_.erase(it->second);
++        index_.erase(it);
++        return true;
++    }
++
++private:
++    struct Entry {
++        std::uint64_t id;
++        std::uint32_t offset;
++        std::uint32_t words;
++    };
++    std::uint32_t capacity_ = 0;
++    std::list<Entry> order_;  // newest at front, eviction takes the back
++    std::unordered_map<std::uint64_t, std::list<Entry>::iterator> index_;
++    std::vector<std::pair<std::uint32_t, std::uint32_t>> free_;  // (offset, length), sorted, coalesced
++
++    std::uint32_t free_words() const {
++        std::uint32_t sum = 0;
++        for (const auto &f : free_) sum += f.second;
++        return sum;
++    }
++
++    void add_free(std::uint32_t offset, std::uint32_t words) {
++        if (!words) return;
++        auto it = free_.begin();
++        while (it != free_.end() && it->first < offset) ++it;
++        free_.insert(it, {offset, words});
++        // Coalesce with neighbours.
++        for (std::size_t i = 0; i + 1 < free_.size();) {
++            if (free_[i].first + free_[i].second == free_[i + 1].first) {
++                free_[i].second += free_[i + 1].second;
++                free_.erase(free_.begin() + static_cast<std::ptrdiff_t>(i + 1));
++            } else {
++                ++i;
++            }
++        }
++    }
++
++    bool take_free(std::uint32_t words, std::uint32_t &offset) {
++        for (std::size_t i = 0; i < free_.size(); ++i) {
++            if (free_[i].second < words) continue;
++            offset = free_[i].first;
++            if (free_[i].second == words) {
++                free_.erase(free_.begin() + static_cast<std::ptrdiff_t>(i));
++            } else {
++                free_[i].first += words;
++                free_[i].second -= words;
++            }
++            return true;
++        }
++        return false;
++    }
++};
++
++}  // namespace ps2::gs::gpu::hd_tex
 diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
-index fca1849..472ffee 100644
+index fca1849..df01158 100644
 --- a/runtime/src/gs/gs.cpp
 +++ b/runtime/src/gs/gs.cpp
 @@ -16,6 +16,7 @@
@@ -2594,7 +4028,7 @@ index fca1849..472ffee 100644
  namespace trace {  // defined further down (PS2_TRACE_DRAWS)
  extern std::uint64_t g_frame, g_number;
  bool traced(std::uint64_t frame);
-@@ -37,6 +40,32 @@ extern const bool g_any;  // PS2_TRACE_DRAWS is set: kick() looks at this flag i
+@@ -37,6 +40,52 @@ extern const bool g_any;  // PS2_TRACE_DRAWS is set: kick() looks at this flag i
  
  State g_state;
  std::uint32_t g_setup_generation = 0;
@@ -2605,7 +4039,12 @@ index fca1849..472ffee 100644
 +std::uint8_t g_2d_cover[kCoverCols * kCoverRows];
 +int g_2d_cover_cells = 0;
 +bool g_hud_bars = false;
++bool g_frame_full_2d = false;
++bool g_frame_3d = false;
++bool g_frame_titlecard = false;
 +bool g_3d_in_frame = false;
++uint32_t g_2d_layer_prims = 0;
++uint32_t g_last_2d_prims = 0;
 +// Frame buffer bases (in the 14-bit block units of TEX0.TBP) that have been drawn to in this frame: a 2D
 +// primitive that samples one of them reads an off-screen render target (a glow/blur buffer, a self-feedback
 +// pass, a screen copy) instead of a 2D asset texture.
@@ -2614,11 +4053,26 @@ index fca1849..472ffee 100644
 +}
 +
 +bool hud_pillarbox() { return g_hud_bars; }
++bool frame_fullscreen_2d() { return g_frame_full_2d; }
++bool frame_has_3d() { return g_frame_3d; }
++bool frame_titlecard() { return g_frame_titlecard; }
 +
 +void hud_frame_advance() {
-+    // A frame whose squeezed 2D layer covers nearly all of the 4:3 area and has no 3D scene is a full-screen 2D
-+    // picture (FMV, menus): mask the side bars black. Ordinary gameplay HUD covers far fewer cells.
-+    g_hud_bars = g_2d_cover_cells >= 140 && !g_3d_in_frame;
++    // A frame whose 2D layer covers nearly all of the 4:3 area and has no 3D scene is a full-screen 2D
++    // picture (FMV, menus, title cards): mask the side bars black when the 2D layer was squeezed, and
++    // expose the full-screen state to the present pass (hud-wide remaps it to 4:3 there instead).
++    g_frame_full_2d = g_2d_cover_cells >= 140 && !g_3d_in_frame;
++    g_frame_3d = g_3d_in_frame;
++    g_last_2d_prims = g_2d_layer_prims;
++    // A title card is a 2D-heavy overlay (the tiled card artwork and title text) drawn over the
++    // mission's 3D scene: hundreds/thousands of 2D-layer triangles cover the frame while 3D is present.
++    // Gameplay HUD and dialogue frames stay well below this (measured in docs/analysis/13-*.md).
++    g_frame_titlecard = g_2d_cover_cells >= 140 && g_3d_in_frame && g_2d_layer_prims >= 1200;
++    g_hud_bars = (g_frame_full_2d || g_frame_titlecard) && ps2::hud_safe_area();
++    if (static const bool trace_2d = std::getenv("PS2_TRACE_2D") != nullptr; trace_2d)
++        std::fprintf(stderr, "[gs-2d] f%llu cover %d 3d %d bars %d full %d prims2d %u\n", static_cast<unsigned long long>(trace::g_frame),
++                     g_2d_cover_cells, g_3d_in_frame ? 1 : 0, g_hud_bars ? 1 : 0, g_frame_full_2d ? 1 : 0, g_last_2d_prims);
++    g_2d_layer_prims = 0;
 +    std::memset(g_2d_cover, 0, sizeof g_2d_cover);
 +    g_2d_cover_cells = 0;
 +    g_3d_in_frame = false;
@@ -2627,7 +4081,7 @@ index fca1849..472ffee 100644
  
  void serve_state(const void *payload);
  
-@@ -580,6 +609,7 @@ void flush() {
+@@ -580,6 +629,7 @@ void flush() {
  
  void frame_start(std::uint64_t frame) {
      if (spec()) flush();
@@ -2635,7 +4089,7 @@ index fca1849..472ffee 100644
      g_frame = frame;
      g_number = 0;
      raster::g_probe.on = false;
-@@ -670,6 +700,7 @@ bool draw(const State &s, int needed) {
+@@ -670,6 +720,7 @@ bool draw(const State &s, int needed) {
      }
      std::string state = registers(s, attr);
      { char tail[32]; std::snprintf(tail, sizeof tail, "| vu1pc %X ", ps2::vu::g_trace_vu1_pc); state += tail; }
@@ -2643,7 +4097,7 @@ index fca1849..472ffee 100644
      if (g_count && state == g_state && n == g_first + g_count) {
          ++g_count;
          g_x0 = std::min(g_x0, x0), g_y0 = std::min(g_y0, y0), g_x1 = std::max(g_x1, x1), g_y1 = std::max(g_y1, y1);
-@@ -703,6 +734,150 @@ void transfer(const State &s, std::uint64_t dir) {
+@@ -703,6 +754,150 @@ void transfer(const State &s, std::uint64_t dir) {
  
  }
  
@@ -2794,21 +4248,31 @@ index fca1849..472ffee 100644
  static void kick(bool draw) {
      State &s = g_state;
      const std::uint32_t prim = static_cast<std::uint32_t>(s.prim) & 7u;
-@@ -710,9 +885,41 @@ static void kick(bool draw) {
+@@ -710,9 +905,54 @@ static void kick(bool draw) {
      if (s.count < needed) return;
      if (draw) {
          if (!trace::g_any || trace::draw(s, needed)) {
 -            if (cpu_raster()) raster::draw(s, s.queue, needed);
 +            Vertex q[3];
 +            const Vertex *v = s.queue;
-+#ifdef PS2_GPU
+ #ifdef PS2_GPU
+-            if (gpu_on()) gpu::draw(s, s.queue, needed);
 +            const bool want_upscale = gpu_on() && gpu::upscale2d_active();
 +            if (want_upscale) note_frame_target(s);
++            const bool hd_tex_early = gpu_on() && gpu::hd_textures_configured();
++            if (hd_tex_early) note_frame_target(s);
 +#else
 +            const bool want_upscale = false;
 +#endif
 +            const bool safe_area = ps2::hud_safe_area();
-+            const bool layer_2d = (safe_area || want_upscale) ? is_2d_layer(s.queue, needed) : false;
++            const bool wide_area = ps2::g_options.widescreen && ps2::g_options.hud_wide;
++            bool hd_tex = false;
++#ifdef PS2_GPU
++            hd_tex = gpu_on() && gpu::hd_textures_configured();
++#endif
++            const bool layer_2d = (safe_area || wide_area || want_upscale || hd_tex) ? is_2d_layer(s.queue, needed) : false;
++            if (layer_2d) ++g_2d_layer_prims;
++            if (!layer_2d && (safe_area || wide_area) && is_scene_3d(s.queue, needed)) g_3d_in_frame = true;
 +            if (safe_area) {
 +                if (layer_2d) {
 +                    // Full-screen 2D passes over a 3D scene (darkness/fade/glow layers) belong to the whole picture:
@@ -2821,24 +4285,27 @@ index fca1849..472ffee 100644
 +                        mark_2d_coverage(q, needed, s);
 +                        v = q;
 +                    }
-+                } else {
-+                    if (is_scene_3d(s.queue, needed)) g_3d_in_frame = true;
 +                }
++            } else if (wide_area) {
++                // --hud-wide does not squeeze the 2D layer: count its coverage at full width so a pure 2D frame
++                // (menu, title card, FMV) can be remapped to 4:3 by the present pass (kOptGsPillarbox).
++                if (layer_2d && !reads_framebuffer(s) && !(g_3d_in_frame && is_fullscreen_2d(s.queue, needed, s)))
++                    mark_2d_coverage(s.queue, needed, s);
 +            }
 +            if (cpu_raster()) raster::draw(s, v, needed);
- #ifdef PS2_GPU
--            if (gpu_on()) gpu::draw(s, s.queue, needed);
++#ifdef PS2_GPU
 +            // Opt-in high-quality sampling (PS2_UPSCALE2D, PS2_SCALE > 1) applies to textured 2D-layer primitives
 +            // (FMV, HUD, dialogues, menus; uniform q >= 0.9) whose texture is an asset, never to copies of the
 +            // display frame buffer or to off-screen render targets sampled in the same frame (the glow/blur
 +            // buffers and their self-feedback passes). The squeeze, the 2D coverage and the pillarbox above are
 +            // untouched by this decision.
 +            const bool upscale2d = want_upscale && layer_2d && textured(s) && !reads_framebuffer(s) && !samples_frame_target(s);
-+            if (gpu_on()) gpu::draw(s, v, needed, upscale2d);
++            const bool hd_candidate = hd_tex && layer_2d && textured(s) && !reads_framebuffer(s) && !samples_frame_target(s);
++            if (gpu_on()) gpu::draw(s, v, needed, upscale2d, hd_candidate);
  #endif
          }
          ++g_primitives;
-@@ -1231,6 +1438,14 @@ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32
+@@ -1231,6 +1471,14 @@ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32
          if (std::strcmp(std::getenv("PS2_GS_COMPARE"), "show") == 0) rgba.swap(g_gpu_frame);
      }
  #endif
@@ -2854,15 +4321,18 @@ index fca1849..472ffee 100644
  }
  
 diff --git a/runtime/src/gs/gs.hpp b/runtime/src/gs/gs.hpp
-index a1ad294..27bf394 100644
+index a1ad294..20d1de7 100644
 --- a/runtime/src/gs/gs.hpp
 +++ b/runtime/src/gs/gs.hpp
-@@ -45,6 +45,8 @@ struct State {
+@@ -45,6 +45,11 @@ struct State {
  
  extern State g_state;
  extern std::uint32_t g_setup_generation;
 +extern int g_gif_path;  // GIF path of the packet being rendered (3 = EE direct 2D: HUD, menus, video)
 +bool hud_pillarbox();   // the current picture is a full-screen 2D layer kept in the centred 4:3 area: black side bars
++bool frame_fullscreen_2d();  // the last completed frame covered the picture with a 2D layer and had no 3D scene
++bool frame_has_3d();         // the last completed frame had a 3D scene
++bool frame_titlecard();      // the last completed frame is a title-card overlay (2D-heavy over the 3D scene)
  std::uint8_t *memory();
  
  void init();
@@ -3419,6 +4889,214 @@ index 0000000..b8a5110
 +    std::printf("disc folder: %d failed\n", failures);
 +    return failures ? 1 : 0;
 +}
+diff --git a/tests/hd_tex.cpp b/tests/hd_tex.cpp
+new file mode 100644
+index 0000000..db83ade
+--- /dev/null
++++ b/tests/hd_tex.cpp
+@@ -0,0 +1,127 @@
++// HD texture replacement helpers (hash, PNG codec, folder index, LRU), no game needed:
++// ninja -C build/native-<game> ps2hdtextest
++#include "gs/gpu/hd_tex.hpp"
++#include "hd_tex_fixture.hpp"
++
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <vector>
++
++namespace {
++
++int failures = 0;
++
++void check(bool ok, const char *what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++std::uint32_t pixel(std::uint32_t x, std::uint32_t y) {
++    const std::uint32_t r = (x * 50 + y * 20) & 255;
++    const std::uint32_t g = (y * 70 + x * 10) & 255;
++    const std::uint32_t b = (x * 30 + y * 40) & 255;
++    const std::uint32_t a = (x * 40 + y * 90) & 255;
++    return r | (g << 8) | (b << 16) | (a << 24);
++}
++
++}  // namespace
++
++int main() {
++    namespace ht = ps2::gs::gpu::hd_tex;
++
++    // --- canonical content hash ---
++    std::vector<std::uint32_t> a(4 * 3), b(4 * 3), c(4 * 3);
++    for (std::uint32_t y = 0; y < 3; ++y)
++        for (std::uint32_t x = 0; x < 4; ++x) {
++            a[y * 4 + x] = pixel(x, y);
++            b[y * 4 + x] = pixel(x, y);
++            c[y * 4 + x] = pixel(x, y);
++        }
++    const std::uint64_t ha = ht::content_hash(4, 3, a.data());
++    check(ht::content_hash(4, 3, b.data()) == ha, "hash is deterministic");
++    c[0] = a[0] ^ 0x00000001u;
++    check(ht::content_hash(4, 3, c.data()) != ha, "hash changes with a texel");
++    check(ht::content_hash(4, 3, a.data()) != ht::content_hash(3, 4, a.data()), "hash covers dimensions");
++
++    // --- PNG decode of a zlib-compressed 16x16 fixture (dynamic Huffman) ---
++    std::string error;
++    ht::Image img;
++    check(ht::decode_png(kPng16, sizeof(kPng16), img, &error), "decode compressed 16x16 PNG");
++    check(img.width == 16 && img.height == 16, "decoded PNG dimensions");
++    bool pixels_ok = img.rgba.size() == 16 * 16;
++    for (std::uint32_t y = 0; y < 16 && pixels_ok; ++y)
++        for (std::uint32_t x = 0; x < 16; ++x)
++            if (img.rgba[y * 16 + x] != pixel(x, y)) {
++                pixels_ok = false;
++                break;
++            }
++    check(pixels_ok, "decoded PNG texels match");
++
++    // corrupted CRC must be refused
++    std::vector<std::uint8_t> bad(kPng16, kPng16 + sizeof(kPng16));
++    bad[30] ^= 0xFF;
++    ht::Image rejected;
++    check(!ht::decode_png(bad.data(), bad.size(), rejected), "decode rejects bad chunk CRC");
++    check(!ht::decode_png(kPng16, 12, rejected), "decode rejects truncated PNG");
++
++    // --- encode/decode roundtrip with stored deflate blocks ---
++    std::vector<std::uint8_t> png;
++    check(ht::encode_png(a.data(), 4, 3, png, &error), "encode 4x3 PNG");
++    ht::Image round;
++    check(ht::decode_png(png.data(), png.size(), round, &error), "decode own PNG");
++    check(round.width == 4 && round.height == 3 && round.rgba == a, "own PNG roundtrip is exact");
++
++    // --- folder index ---
++    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "ps2-hd-tex-test";
++    std::error_code ec;
++    std::filesystem::remove_all(dir, ec);
++    std::filesystem::create_directories(dir, ec);
++    auto touch = [&](const char *name) {
++        std::ofstream f(dir / name, std::ios::binary);
++        f << "x";
++    };
++    touch("0123456789abcdef_512x448.png");
++    touch("deadbeef00000000_1024x896.png");
++    touch("notahash_512x448.png");
++    touch("0123456789abcde0_512x448.jpg");
++    ht::FolderIndex index;
++    check(index.scan(dir.string()) == 2, "folder index scans <hash16>*.png only");
++    check(index.find(0x0123456789abcdefull) != nullptr, "folder index finds first hash");
++    check(index.find(0xdeadbeef00000000ull) != nullptr, "folder index finds second hash");
++    check(index.find(0xffffffffffffffffull) == nullptr, "folder index misses unknown hash");
++    std::filesystem::remove_all(dir, ec);
++
++    // --- LRU policy ---
++    ht::LruCache lru(100);
++    ht::LruCache::Slot s1{}, s2{}, s3{};
++    std::vector<ht::LruCache::Slot> evicted;
++    check(lru.acquire(1, 40, s1, evicted), "LRU acquires first slot");
++    check(s1.offset == 0, "first slot starts at 0");
++    check(lru.acquire(2, 30, s2, evicted), "LRU acquires second slot");
++    check(s2.offset == 40, "second slot follows first");
++    check(lru.lookup(1, s1), "LRU lookup touches first slot");
++    check(lru.acquire(3, 40, s3, evicted), "LRU acquires third slot after touching first");
++    check(evicted.size() == 1 && evicted[0].id == 2, "oldest (unused) slot is evicted");
++    check(s3.offset == 40, "evicted space is reused first-fit");
++    check(lru.used() == 80 && lru.size() == 2, "used words and size after eviction");
++    check(!lru.acquire(4, 101, s3, evicted), "oversized slot is rejected");
++    check(lru.erase(1, &s1) && lru.used() == 40, "erase frees a slot");
++    check(lru.acquire(5, 60, s3, evicted), "fragmented space coalesces for a larger slot");
++    check(evicted.size() == 1 && evicted[0].id == 3, "only the busy slot had to be evicted");
++    ht::LruCache tiny(8);
++    check(!tiny.acquire(9, 9, s1, evicted), "capacity smaller than request is rejected");
++    ht::LruCache::Slot again{};
++    check(tiny.acquire(9, 8, again, evicted) && !lru.lookup(99, s2), "tiny cache holds one slot");
++
++    if (failures) {
++        std::printf("%d HD texture test(s) failed\n", failures);
++        return 1;
++    }
++    std::printf("HD texture tests: all passed\n");
++    return 0;
++}
+diff --git a/tests/hd_tex_fixture.hpp b/tests/hd_tex_fixture.hpp
+new file mode 100644
+index 0000000..b64064e
+--- /dev/null
++++ b/tests/hd_tex_fixture.hpp
+@@ -0,0 +1,69 @@
++// Synthetic 16x16 RGBA PNG compressed with zlib (dynamic Huffman) for the HD texture tests.
++#pragma once
++static const unsigned char kPng16[] = {
++    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
++    0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0xf3, 0xff,
++    0x61, 0x00, 0x00, 0x03, 0xce, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x0d, 0xc1, 0x01, 0x64, 0x2a,
++    0x0d, 0x00, 0x00, 0xe0, 0x93, 0x4c, 0x26, 0x99, 0x4c, 0x92, 0x33, 0xc9, 0x9c, 0x24, 0x73, 0x26,
++    0x99, 0x33, 0xc9, 0x9c, 0x24, 0x93, 0x24, 0x73, 0x92, 0x33, 0x49, 0xce, 0x24, 0xc9, 0x9c, 0x24,
++    0x93, 0x24, 0x73, 0x92, 0x33, 0x49, 0xf2, 0x24, 0x39, 0x93, 0xe4, 0x4c, 0x92, 0x3c, 0x27, 0x39,
++    0xbf, 0x24, 0x79, 0x92, 0xe4, 0x49, 0x92, 0x27, 0x99, 0xf3, 0x24, 0x73, 0x7e, 0xc9, 0xe4, 0xff,
++    0xbf, 0x0f, 0x00, 0xfe, 0x77, 0x7d, 0x7a, 0xa1, 0x0f, 0x9c, 0xdf, 0xba, 0x0a, 0x17, 0xde, 0xd8,
++    0x40, 0x1f, 0xab, 0x1c, 0xae, 0x0b, 0x03, 0xe3, 0x6d, 0x6b, 0x87, 0xdb, 0x26, 0x6a, 0xda, 0xb5,
++    0xb3, 0xf2, 0x5e, 0x05, 0x21, 0x06, 0x8c, 0x34, 0x14, 0x76, 0x74, 0xb0, 0x18, 0xb1, 0xa2, 0x52,
++    0x19, 0x19, 0x97, 0x65, 0xe0, 0x6d, 0x81, 0xc7, 0x80, 0x73, 0x9b, 0xde, 0x6b, 0x73, 0xd9, 0x52,
++    0x31, 0x6f, 0xa0, 0x5e, 0x0f, 0xa4, 0x26, 0x8b, 0x70, 0xe5, 0xa0, 0x88, 0x75, 0x75, 0xd6, 0xd4,
++    0xc2, 0x11, 0xcd, 0x1e, 0xa2, 0x4c, 0x41, 0x5d, 0x9a, 0x55, 0xcc, 0xbc, 0xac, 0xee, 0x11, 0x90,
++    0x56, 0x54, 0x19, 0xea, 0xd2, 0x48, 0x79, 0xc0, 0xfa, 0xc7, 0x93, 0x11, 0x25, 0x59, 0x08, 0x4d,
++    0x40, 0x9f, 0x75, 0xb5, 0xbc, 0x85, 0xf0, 0x22, 0x5b, 0xc9, 0x4a, 0xbb, 0xf5, 0xba, 0x71, 0xd7,
++    0x1a, 0x78, 0x74, 0xdd, 0x4d, 0xc2, 0x33, 0x90, 0x32, 0x99, 0x89, 0x6e, 0xd4, 0x59, 0x58, 0x45,
++    0x61, 0x83, 0x83, 0xe0, 0x2e, 0x81, 0x3a, 0x0f, 0xa5, 0x50, 0x52, 0xda, 0xc9, 0x37, 0x15, 0x33,
++    0x6e, 0xad, 0x16, 0xd7, 0x2a, 0x9d, 0x52, 0x0e, 0xdc, 0x4e, 0x62, 0x8a, 0xf0, 0xa2, 0x60, 0xae,
++    0x6c, 0x5a, 0xf8, 0x64, 0x37, 0xc9, 0x48, 0x0f, 0x3b, 0xd6, 0x2c, 0x55, 0xcc, 0x08, 0x85, 0xf1,
++    0x58, 0x52, 0x3b, 0xa0, 0x91, 0x8e, 0x70, 0x1e, 0x8d, 0x19, 0x12, 0x36, 0x33, 0x65, 0xbf, 0x95,
++    0xef, 0xe7, 0x1d, 0xab, 0x6d, 0xdf, 0x73, 0x54, 0xed, 0x71, 0xd0, 0x62, 0x20, 0x90, 0x20, 0xe0,
++    0x52, 0x57, 0x88, 0x94, 0xae, 0x4b, 0xb7, 0x8c, 0x8b, 0xce, 0xc6, 0x7c, 0x58, 0xa9, 0xad, 0x6a,
++    0x99, 0xc3, 0x61, 0x86, 0x13, 0x1e, 0x0f, 0xc6, 0xe2, 0xd1, 0xe4, 0x8a, 0xa0, 0x6b, 0xca, 0x28,
++    0x3b, 0x46, 0x13, 0xa3, 0x3d, 0x99, 0x11, 0xb4, 0x35, 0x5a, 0x66, 0x9f, 0x97, 0xa0, 0x88, 0x9c,
++    0x41, 0x8b, 0x16, 0xd6, 0xdf, 0x03, 0x02, 0xf8, 0x80, 0x2f, 0x10, 0x1b, 0x61, 0x10, 0x95, 0x2a,
++    0x0f, 0x09, 0x1d, 0x62, 0xcc, 0x58, 0xfd, 0x38, 0x8d, 0x53, 0x74, 0x29, 0xd1, 0xe4, 0x99, 0xd2,
++    0x5c, 0x64, 0x3b, 0x12, 0xa8, 0x33, 0x33, 0x60, 0xbc, 0xe8, 0xa6, 0x46, 0xca, 0x38, 0x37, 0x83,
++    0xab, 0xdb, 0x95, 0x73, 0xa8, 0x15, 0x42, 0x5f, 0x6e, 0x91, 0xd2, 0x00, 0x31, 0x66, 0x07, 0xd6,
++    0x59, 0x05, 0xba, 0xe8, 0x18, 0x43, 0x0a, 0xde, 0x91, 0xb7, 0x8e, 0x08, 0x2e, 0x3a, 0xcb, 0xac,
++    0x99, 0x15, 0x23, 0x9f, 0x09, 0xbc, 0x49, 0x26, 0xae, 0x7c, 0xc8, 0xf1, 0x98, 0x0e, 0xc9, 0xc0,
++    0x46, 0x59, 0x89, 0x4c, 0xc7, 0x20, 0xf6, 0x2d, 0x81, 0xc8, 0x4b, 0x13, 0x9c, 0xbf, 0x0f, 0x22,
++    0xcd, 0x67, 0x20, 0x2b, 0xa8, 0xc9, 0xae, 0x68, 0x2e, 0xef, 0x8e, 0x9e, 0xbe, 0x4e, 0x16, 0xdd,
++    0x7a, 0x94, 0xb4, 0x2a, 0x03, 0xb2, 0x96, 0x0e, 0x34, 0x0a, 0x0a, 0xb0, 0x90, 0x03, 0x11, 0x59,
++    0xdb, 0x89, 0x42, 0xcb, 0xa4, 0x13, 0x3d, 0x69, 0x62, 0xfe, 0xab, 0xb5, 0x3f, 0xf9, 0xa0, 0x0a,
++    0x95, 0x5f, 0xec, 0x24, 0xf7, 0x1e, 0x4f, 0xce, 0x7f, 0x01, 0x15, 0xd8, 0x3a, 0x9e, 0x20, 0xf8,
++    0x5e, 0x8a, 0x26, 0xb4, 0x66, 0x67, 0xc9, 0x4e, 0x60, 0x9d, 0x48, 0xc9, 0x3f, 0x2b, 0x8e, 0x42,
++    0x62, 0xef, 0x48, 0x2a, 0x3f, 0xe1, 0x24, 0x7c, 0xe6, 0xa7, 0x9c, 0x37, 0xf9, 0x7c, 0xe8, 0xb1,
++    0x5f, 0xa6, 0x5e, 0xf7, 0xb5, 0xda, 0x87, 0xa1, 0xd9, 0xff, 0xed, 0xe3, 0xd6, 0x40, 0xae, 0x2f,
++    0xd1, 0x03, 0x2d, 0x92, 0x30, 0x6c, 0x92, 0x19, 0xb7, 0x9a, 0x62, 0xe2, 0x8e, 0x3c, 0x5f, 0x4d,
++    0x94, 0x57, 0x43, 0xb6, 0x76, 0xfc, 0x5a, 0x35, 0x41, 0x8d, 0x92, 0x43, 0xee, 0xd0, 0x3e, 0xf6,
++    0x44, 0x8e, 0xc9, 0xb7, 0xda, 0x3c, 0xff, 0x73, 0xbe, 0x6e, 0xfe, 0x91, 0x6f, 0xc7, 0xa7, 0x96,
++    0xfd, 0xf6, 0x3a, 0x22, 0x91, 0x7b, 0xab, 0x72, 0x43, 0x0a, 0x18, 0x70, 0x74, 0xfa, 0xd0, 0x67,
++    0x1b, 0xc6, 0xf1, 0x68, 0x8a, 0xcf, 0x85, 0x6f, 0x7a, 0x2d, 0xbb, 0xe4, 0xb7, 0xd0, 0xbd, 0xb8,
++    0x47, 0x9f, 0x21, 0x89, 0xff, 0x07, 0x26, 0x4f, 0xfe, 0x43, 0xa9, 0xca, 0x7f, 0x39, 0x2d, 0x77,
++    0xbe, 0x35, 0xcc, 0x6f, 0xb5, 0xa6, 0x7d, 0xc0, 0x6d, 0x51, 0x65, 0xd3, 0x76, 0x53, 0xab, 0xed,
++    0x76, 0x2f, 0x80, 0x85, 0xa4, 0xb3, 0x54, 0xc8, 0x67, 0x27, 0x56, 0x95, 0x78, 0x15, 0xd5, 0x2a,
++    0x1f, 0x18, 0x03, 0xfc, 0x32, 0x33, 0x39, 0xdf, 0x65, 0x96, 0xd0, 0x2f, 0xc4, 0x4e, 0xfd, 0x1b,
++    0x72, 0xd7, 0x2e, 0xca, 0xbe, 0xbe, 0x6d, 0x1c, 0x5c, 0x87, 0x25, 0x11, 0x49, 0xc1, 0x14, 0xd7,
++    0x76, 0x83, 0x69, 0xcb, 0xa6, 0x98, 0xf3, 0x29, 0x86, 0xc5, 0xb8, 0x19, 0xd8, 0xd9, 0x57, 0x37,
++    0x3a, 0xf7, 0xf1, 0xd1, 0xe3, 0x03, 0x5f, 0x33, 0x41, 0xe4, 0xa3, 0x13, 0xc1, 0x7e, 0x0b, 0x71,
++    0x12, 0x00, 0xd3, 0x79, 0xbd, 0x33, 0xd7, 0x74, 0x25, 0x8b, 0xe3, 0x58, 0xb3, 0xba, 0xad, 0xac,
++    0x1b, 0xf2, 0x81, 0xaa, 0x6d, 0xd8, 0xd9, 0x7b, 0x76, 0x75, 0x7c, 0x18, 0xb4, 0x36, 0xa6, 0x69,
++    0x62, 0xb9, 0xac, 0xd2, 0x80, 0x34, 0x27, 0x7b, 0x33, 0x17, 0xa1, 0x9f, 0x44, 0x15, 0xfd, 0x53,
++    0x6a, 0xf8, 0x4f, 0x47, 0xed, 0xe4, 0xf5, 0xb1, 0x57, 0xf6, 0xc2, 0x43, 0x2e, 0xe5, 0x9f, 0xce,
++    0xeb, 0xf9, 0xe5, 0x7e, 0xd2, 0xff, 0x54, 0x1d, 0xf6, 0x5f, 0x26, 0x9d, 0xe1, 0xdb, 0xed, 0xf0,
++    0x9d, 0x44, 0xa2, 0xb9, 0xb3, 0x5c, 0xa9, 0xa7, 0x69, 0xf0, 0x5f, 0x97, 0x43, 0x01, 0x50, 0x4f,
++    0xe1, 0xbf, 0x8e, 0xa5, 0xf3, 0x3c, 0xf1, 0x19, 0xba, 0x65, 0xbf, 0xa8, 0xc0, 0xea, 0xbb, 0x96,
++    0x55, 0x9e, 0xf4, 0x5b, 0xe8, 0xd9, 0x7a, 0x41, 0x6a, 0x24, 0xd2, 0xda, 0xa5, 0xd6, 0x38, 0xbf,
++    0xb2, 0x78, 0xe4, 0x37, 0xbe, 0x84, 0xe5, 0x2e, 0xce, 0x44, 0xee, 0x8b, 0xa3, 0xea, 0x43, 0x5b,
++    0x9c, 0x3e, 0x4e, 0xc1, 0x93, 0xa7, 0x2f, 0x14, 0x30, 0x6a, 0x30, 0x1b, 0x7e, 0x49, 0x86, 0xe9,
++    0xab, 0x7c, 0x81, 0xbf, 0x69, 0x76, 0xc5, 0xbb, 0xf1, 0x06, 0xba, 0xdf, 0x2a, 0xb0, 0x07, 0xb9,
++    0x99, 0x7a, 0x34, 0xe0, 0xdc, 0x93, 0x3d, 0xb3, 0x7d, 0x0e, 0xb2, 0xda, 0x97, 0xf4, 0xcc, 0xfd,
++    0x5a, 0x3d, 0xa6, 0xdf, 0x7a, 0x50, 0xfb, 0xc7, 0xd2, 0xf9, 0xf9, 0xfe, 0x4d, 0x6a, 0x3e, 0x34,
++    0xe5, 0xff, 0x00, 0xf8, 0x54, 0xf9, 0x10, 0xe1, 0xff, 0x53, 0x16, 0x00, 0x00, 0x00, 0x00, 0x49,
++    0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
++};
 diff --git a/tests/spu2_envelope.cpp b/tests/spu2_envelope.cpp
 new file mode 100644
 index 0000000..e5e73d8

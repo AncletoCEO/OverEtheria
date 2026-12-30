@@ -35,12 +35,12 @@ jobs:
             -DCMAKE_MAKE_PROGRAM="$(command -v ninja)"
 
       - name: Build unit tests
-        run: ninja -C build/runtime-tests ps2spu2test ps2disctest ps2vuregtest ps2savetest ps2thbasetest ps2sifcmdtest ps2iopboundstest ps2discinputtest
+        run: ninja -C build/runtime-tests ps2spu2test ps2disctest ps2hdtextest ps2vuregtest ps2savetest ps2thbasetest ps2sifcmdtest ps2iopboundstest ps2discinputtest
 
       - name: Run runtime unit tests
         run: |
           set -e
-          for t in ps2spu2test ps2disctest ps2vuregtest ps2savetest ps2thbasetest ps2sifcmdtest ps2iopboundstest ps2discinputtest; do
+          for t in ps2spu2test ps2disctest ps2hdtextest ps2vuregtest ps2savetest ps2thbasetest ps2sifcmdtest ps2iopboundstest ps2discinputtest; do
             echo "== $t"
             "build/runtime-tests/$t"
           done

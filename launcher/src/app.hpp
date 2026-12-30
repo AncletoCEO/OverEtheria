@@ -35,6 +35,7 @@ struct Config {
     std::string hud = "safe";  // 2D layer with widescreen: safe (centred 4:3) or wide (full width)
     bool upscale2d = false;    // opt-in runtime upscale of FMV and HUD 2D sampling (PS2_UPSCALE2D=1)
     std::string fmv_mode = "none";  // none, realtime (deblock + EASU/RCAS), hd (opt-in pack with fallback)
+    bool hd_textures = false;       // opt-in 2D HD texture replacement (title-card artwork PNGs)
     bool ntsc = false;      // false: PAL (50 Hz), true: NTSC (60 Hz)
     Bindings bindings = default_bindings();
 };
@@ -51,7 +52,9 @@ std::string config_path();              // <data>/launcher.ini
 std::string default_memcard();          // <data>/memcard.ps2
 std::string default_assets();           // <data>/game/disc (the ISO extracted)
 std::string default_hd_movies_dir();    // <data>/hd-movies (opt-in pre-upscaled FMV pack)
+std::string default_hd_textures_dir();  // <data>/hd-textures (opt-in 2D HD texture PNGs)
 int count_hd_movies();                  // number of .mp4/.mkv/.webm files under <data>/hd-movies/MOVIE
+int count_hd_textures();                // number of .png files under <data>/hd-textures
 bool assets_ready(const Config &c);     // the extraction finished
 std::string quick_dir();                // <data>/quick (keys.ini, quick saves)
 std::string game_exe(const Config &c);  // build/native-sword/ps2run(.exe)

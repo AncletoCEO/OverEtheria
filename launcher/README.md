@@ -21,6 +21,10 @@ juego. Pide tu ISO en el primer arranque y construye el juego **en tu equipo**.
   - El botón del launcher genera siempre a **`--scale 2`** (`1024×896` / `1024×640`),
     **independiente** de la resolución interna 3D (`1×–6×`); para `3×`/`4×` usá
     `scripts/upscale-fmv.py --scale 3|4`.
+  - **Texturas HD 2D (tarjetas de capítulo)**: opción `hd_textures = 0|1` (apagada por
+    defecto; `PS2_HD_TEXTURES=1` + `PS2_HD_TEXTURES_DIR` al runtime). Muestra cuántos
+    `.png` detecta en `hd-textures` y tiene botón **Abrir carpeta de texturas HD** (crea
+    la carpeta si falta). El texto animado del título y el resto de escenas no se tocan.
   - Todos los textos de ayuda hacen *wrap* automático y la pestaña Video tiene scroll vertical.
 - **Controles**: tabla de las 26 acciones; «Cambiar» captura la próxima tecla o botón
   del mouse y escribe `keys.ini` del runtime.
@@ -88,6 +92,7 @@ data/memcard.ps2      memory card (partidas del juego)
 data/quick/           keys.ini y savestates del runtime
 data/prepare.log      salida de la preparación
 data/hd-movies/       pack HD opt-in (MOVIE/xx/*.mp4 + manifiesto JSON)
+data/hd-textures/     texturas HD 2D opt-in (<hash16>_<W>x<H>.png + manifiesto JSON)
 data/hd-pack.log      salida de la generación del pack HD
 ```
 
@@ -100,8 +105,8 @@ y HUD 2D (`upscale2d`, «Upscale FMV y HUD»), 3 modos de calidad de FMV (`fmv_m
 16:9 con Hor+ y HUD `safe`/`wide`, y PAL/NTSC; el selector de ISO en Linux es
 propio (ImGui, sin `zenity`). El progreso de preparación se refresca por frame y los
 errores muestran la última línea útil del registro. `launcher.ini` persiste rutas,
-escala, filtro, upscale, `fmv_mode`, video, `hud` y controles (`config_test`,
-`i18n_test` 143 claves, `update_test`; ctest 3/3 en Windows y WSL). El guardado real y la recarga desde el save 100 % están
+escala, filtro, upscale, `fmv_mode`, `hd_textures`, video, `hud` y controles (`config_test`,
+`i18n_test` 148 claves, `update_test`; ctest 3/3 en Windows y WSL). El guardado real y la recarga desde el save 100 % están
 verificados en el runtime; faltan el guardado desde partida nueva/tutorial y el de `Oz`,
 y las pruebas visuales manuales del modal/fallo. El flujo de instalación limpia
 (validar ISO + MD5 → preparar → lanzar) está verificado por CLI con el paquete limpio, el

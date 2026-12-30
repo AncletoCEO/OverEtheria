@@ -197,6 +197,34 @@ std::string game_log(const Config &c) {
 }
 
 std::string default_hd_movies_dir() { return (fs::path(data_dir()) / "hd-movies").string(); }
+std::string default_hd_textures_dir() { return (fs::path(data_dir()) / "hd-textures").string(); }
+
+int count_hd_textures() {
+    std::error_code ec;
+    const fs::path dir = default_hd_textures_dir();
+    if (!fs::is_directory(dir, ec) || ec) return 0;
+    int count = 0;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code file_ec;
+        if (!it->is_regular_file(file_ec) || file_ec) continue;
+        std::string ext = it->path().extension().string();
+        for (char &ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (ext != ".png") continue;
+        const std::string stem = it->path().stem().string();
+        if (stem.size() < 16) continue;
+        bool hex = true;
+        for (int i = 0; i < 16; ++i) {
+            const char ch = stem[static_cast<std::size_t>(i)];
+            const bool ok = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+            if (!ok) {
+                hex = false;
+                break;
+            }
+        }
+        if (hex) ++count;
+    }
+    return count;
+}
 
 int count_hd_movies() {
     std::error_code ec;
@@ -218,6 +246,8 @@ void apply_environment(const Config &c) {
     const char *upscale2d = c.upscale2d ? "1" : "0";
     const char *fmv_mode = (c.fmv_mode == "realtime" || c.fmv_mode == "hd") ? c.fmv_mode.c_str() : "none";
     const std::string hd_dir = c.fmv_mode == "hd" ? default_hd_movies_dir() : std::string();
+    const char *hd_textures = c.hd_textures ? "1" : "0";
+    const std::string hd_textures_dir = c.hd_textures ? default_hd_textures_dir() : std::string();
 #ifdef _WIN32
     SetEnvironmentVariableW(L"PS2_SCALE", wide(std::to_string(c.scale)).c_str());
     SetEnvironmentVariableW(L"PS2_LOOK", wide(look).c_str());
@@ -225,6 +255,9 @@ void apply_environment(const Config &c) {
     SetEnvironmentVariableW(L"PS2_FMV_MODE", wide(fmv_mode).c_str());
     if (!hd_dir.empty()) SetEnvironmentVariableW(L"PS2_HD_MOVIES_DIR", wide(hd_dir).c_str());
     else SetEnvironmentVariableW(L"PS2_HD_MOVIES_DIR", nullptr);
+    SetEnvironmentVariableW(L"PS2_HD_TEXTURES", wide(hd_textures).c_str());
+    if (!hd_textures_dir.empty()) SetEnvironmentVariableW(L"PS2_HD_TEXTURES_DIR", wide(hd_textures_dir).c_str());
+    else SetEnvironmentVariableW(L"PS2_HD_TEXTURES_DIR", nullptr);
 #else
     setenv("PS2_SCALE", std::to_string(c.scale).c_str(), 1);
     setenv("PS2_LOOK", look, 1);
@@ -232,6 +265,9 @@ void apply_environment(const Config &c) {
     setenv("PS2_FMV_MODE", fmv_mode, 1);
     if (!hd_dir.empty()) setenv("PS2_HD_MOVIES_DIR", hd_dir.c_str(), 1);
     else unsetenv("PS2_HD_MOVIES_DIR");
+    setenv("PS2_HD_TEXTURES", hd_textures, 1);
+    if (!hd_textures_dir.empty()) setenv("PS2_HD_TEXTURES_DIR", hd_textures_dir.c_str(), 1);
+    else unsetenv("PS2_HD_TEXTURES_DIR");
 #endif
 }
 

@@ -33,6 +33,8 @@ Every document includes how to reproduce the measurement.
 | [`analysis/07-runtime-nativo.md`](analysis/07-runtime-nativo.md) | Native runtime: build, patches, measurement and reproduction |
 | [`analysis/09-audio-spu2.md`](analysis/09-audio-spu2.md) | SPU2 audio: missing effects (issue #16), capture and analysis |
 | [`analysis/10-validacion.md`](analysis/10-validacion.md) | Runtime/game validation: unit tests, `.psu` save import, Load Game flow and scenario runner |
+| [`analysis/12-fmv-modes.md`](analysis/12-fmv-modes.md) | FMV quality modes (`none`/`realtime`/`hd`), HD pack and performance measurements |
+| [`analysis/13-fmv-pillarbox-titlecards.md`](analysis/13-fmv-pillarbox-titlecards.md) | FMV 4:3 pillarbox, chapter title cards and HD 2D textures measurements |
 | [`portmaster.md`](portmaster.md) | Handheld ARM64 / BananaOS / PortMaster port (paused): build, AOT, device notes, measurements and previous launcher |
 | [`widescreen.md`](widescreen.md) ([Español](es/widescreen.md)) | 16:9 widescreen guide: Hor+ FOV, 4:3 HUD safe area, pillarbox and full-width HUD |
 

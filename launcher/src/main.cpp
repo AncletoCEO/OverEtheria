@@ -31,7 +31,7 @@ namespace {
 
 constexpr const char *kTitle = "OverEtheria";
 #ifndef OE_VERSION
-#define OE_VERSION "1.0.4"
+#define OE_VERSION "1.0.5"
 #endif
 
 void wrapped_disabled(const char *text) {
@@ -413,6 +413,8 @@ int main(int argc, char **argv) {
     bool hd_has_ffmpeg = oe::hd_ffmpeg_available();
     int hd_cached_count = oe::count_hd_movies();
     Uint32 hd_last_poll = 0;
+    int hd_textures_count = oe::count_hd_textures();
+    Uint32 hd_textures_poll = 0;
 #if !defined(_WIN32)
     bool picker_open = false;
     std::string picker_dir;
@@ -637,6 +639,31 @@ int main(int argc, char **argv) {
                     if (m < 2) ImGui::SameLine();
                 }
                 wrapped_disabled(i18n::tr(i18n::Key::FmvModeHint));
+                ImGui::Spacing();
+                if (ImGui::Checkbox(i18n::tr(i18n::Key::HdTextures), &config.hd_textures)) dirty = true;
+                wrapped_disabled(i18n::tr(i18n::Key::HdTexturesHint));
+                {
+                    const Uint32 now = SDL_GetTicks();
+                    if (now - hd_textures_poll > 1500) {
+                        hd_textures_poll = now;
+                        hd_textures_count = oe::count_hd_textures();
+                    }
+                    const std::string hd_textures_dir = oe::default_hd_textures_dir();
+                    if (hd_textures_count > 0) {
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.9f, 0.55f, 1.0f));
+                        ImGui::TextWrapped(i18n::tr(i18n::Key::HdTexturesStatusFmt), hd_textures_count, hd_textures_dir.c_str());
+                        ImGui::PopStyleColor();
+                    } else {
+                        wrapped_colored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), i18n::tr(i18n::Key::HdTexturesMissing));
+                    }
+                    if (ImGui::Button(i18n::tr(i18n::Key::HdTexturesOpenFolder))) {
+                        std::error_code ec;
+                        std::filesystem::create_directories(hd_textures_dir, ec);
+                        hd_textures_count = oe::count_hd_textures();
+                        oe::open_path(hd_textures_dir);
+                    }
+                }
+                ImGui::Spacing();
                 if (config.fmv_mode == "hd") {
                     const Uint32 now = SDL_GetTicks();
                     if (hd_generating && !oe::hd_pack_running()) {

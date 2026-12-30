@@ -11,6 +11,7 @@
       "downloads": ["descargas"],
       "status": ["estado"],
       "fmv-quality-modes": ["modos-de-calidad-de-fmv"],
+      "hd-2d-textures-title-cards": ["texturas-hd-2d-tarjetas-de-capítulo"],
       "how-it-is-built": ["cómo-se-construye"],
       "requirements": ["requisitos"],
       "steps": ["pasos"],

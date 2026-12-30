@@ -79,6 +79,11 @@ enum class Key {
     FmvHdFailedFmt,
     FmvHdOpenFolder,
     FmvHdOpenLog,
+    HdTextures,
+    HdTexturesHint,
+    HdTexturesStatusFmt,
+    HdTexturesMissing,
+    HdTexturesOpenFolder,
 
     // Controls tab
     ControlsIntro,

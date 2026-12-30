@@ -135,6 +135,10 @@ bool load_config_file(Config &c, const std::string &path) {
             else if (v == "hd" || v == "a" || v == "pack") c.fmv_mode = "hd";
             else c.fmv_mode = "none";
         }
+        else if (key == "hd_textures") {
+            const std::string v = lower(value);
+            c.hd_textures = v == "1" || v == "true" || v == "on" || v == "yes";
+        }
         else if (key == "video") c.ntsc = lower(value) == "ntsc";
         else if (key.rfind("bind.", 0) == 0) {
             const std::string name = key.substr(5);
@@ -169,6 +173,7 @@ bool save_config_file(const Config &c, const std::string &path) {
     out << "hud = " << c.hud << "\n";
     out << "upscale2d = " << (c.upscale2d ? 1 : 0) << "\n";
     out << "fmv_mode = " << c.fmv_mode << "\n";
+    out << "hd_textures = " << (c.hd_textures ? 1 : 0) << "\n";
     out << "video = " << (c.ntsc ? "ntsc" : "pal") << "\n";
     for (const auto &b : c.bindings) out << "bind." << b.name << " = " << join(b.keys) << "\n";
     return true;

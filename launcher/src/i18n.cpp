@@ -84,6 +84,11 @@ constexpr Catalog kEn = {
     /* FmvHdFailedFmt */ "HD pack failed (exit %d). Check the log for details.",
     /* FmvHdOpenFolder */ "Open HD folder",
     /* FmvHdOpenLog */ "Open HD log",
+    /* HdTextures */ "HD 2D textures (titlecards)",
+    /* HdTexturesHint */ "Opt-in replacement of clean 2D asset textures (title-card illustrations) with PNGs from your local hd-textures folder; the animated title letters stay untouched and it is off by default.",
+    /* HdTexturesStatusFmt */ "HD textures: %d PNG(s) in %s",
+    /* HdTexturesMissing */ "Optional HD textures not generated yet: dump them with PS2_DUMP_TEXTURES_DIR, run scripts/upscale-textures.py into this folder, then enable this option.",
+    /* HdTexturesOpenFolder */ "Open HD textures folder",
 
     /* ControlsIntro */ "Press «Change» and then the key or mouse button. It is saved for the "
                         "game; you can also rebind with F1 inside the game.",
@@ -259,6 +264,11 @@ constexpr Catalog kEs = {
     /* FmvHdFailedFmt */ "Falló el pack HD (código %d). Revisá el log para más detalle.",
     /* FmvHdOpenFolder */ "Abrir carpeta HD",
     /* FmvHdOpenLog */ "Abrir log HD",
+    /* HdTextures */ "Texturas 2D HD (tarjetas)",
+    /* HdTexturesHint */ "Reemplazo opcional de texturas 2D de assets (ilustraciones de tarjetas de capítulo) con PNG de tu carpeta local hd-textures; las letras animadas del título no se tocan y está desactivado por defecto.",
+    /* HdTexturesStatusFmt */ "Texturas HD: %d PNG en %s",
+    /* HdTexturesMissing */ "Texturas HD opcionales aún sin generar: vuelca las texturas con PS2_DUMP_TEXTURES_DIR, ejecuta scripts/upscale-textures.py en esta carpeta y activa esta opción.",
+    /* HdTexturesOpenFolder */ "Abrir carpeta de texturas HD",
 
     /* ControlsIntro */ "Pulsá «Cambiar» y después la tecla o el botón del mouse. Se guarda para el juego; "
                         "también podés reasignar con F1 dentro del juego.",

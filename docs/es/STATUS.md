@@ -14,10 +14,11 @@ memory card, menú principal, cutscene, entrada al gameplay, Capítulos 1–20 (
 con tres entradas) y las etapas extra (`Soldados de OZ!`, `Caín`) desde el save 100 %,
 japonés `Oz` (ventana y headless), música y efectos de sonido, más guardado/carga real en
 memory card. El 16:9 usa Hor+ real con el HUD/diálogo 2D en área segura 4:3 (o modo de HUD
-extendido) y FMV/menús con pillarbox negro; el launcher expone el modo de HUD y un upscale
-opt-in en ejecución del muestreo 2D de FMV/HUD (apagado por defecto). Todavía no
-es jugable de punta a punta: faltan el cierre de misión, las galerías restantes y los
-overlays de misión sin registrar.
+extendido), FMV/menús y tarjetas de capítulo con pillarbox negro limpio, y texturas HD 2D
+opt-in para las ilustraciones de las tarjetas; el launcher expone el modo de HUD, un
+upscale opt-in en ejecución del muestreo 2D de FMV/HUD y las texturas HD 2D (todo apagado
+por defecto). Todavía no es jugable de punta a punta: faltan el cierre de misión, las
+galerías restantes y los overlays de misión sin registrar.
 
 | Métrica | Valor | Evidencia |
 |---|---:|---|
@@ -25,15 +26,15 @@ overlays de misión sin registrar.
 | Overlays `MWo` | 25 (24 con código) | `decomp/modules.json` |
 | Cobertura de decomp en overlays | 98,81 % | `decomp/analysis/decompilation-summary.md` |
 | `.text` cubierto | 8.017.984 B | `main` 5.667.968 + `OL.BIN` 2.350.016 |
-| Plataformas publicadas | Windows x86-64, Linux x86-64 | release v1.0.4 |
+| Plataformas publicadas | Windows x86-64, Linux x86-64 | release v1.0.5 |
 | PS Vita | pendiente | `aspec/changes/archive/2026-12-26-vita-native-port/` |
 
 ## Por plataforma
 
 | Plataforma | Estado | Evidencia |
 |---|---|---|
-| Windows x86-64 | funciona | `OverEtheria-1.0.4-windows-x86_64.zip` (v1.0.4) |
-| Linux x86-64 | funciona | `OverEtheria-1.0.4-linux-x86_64.AppImage` (v1.0.4) |
+| Windows x86-64 | funciona | `OverEtheria-1.0.5-windows-x86_64.zip` (v1.0.5) |
+| Linux x86-64 | funciona | `OverEtheria-1.0.5-linux-x86_64.AppImage` (v1.0.5) |
 | PS Vita | pendiente | requiere build 100 % AOT y overlays registrados |
 
 CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x86-64.
@@ -50,7 +51,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x8
 | Rendimiento del runtime nativo | funciona | 1×: `chapter1` 27,54→55,80 fps (2,03×), `chapter2` 35,35→63,67 fps, `play` 30,70→57,28 fps, `modes` 108,28→116,84 fps; 3× `UPSCALE2D=1`: `movie` 11,28→19,88 fps (1,76×), `chapter1` 7,75→12,34 fps; `ram_spin_watch` genérico −14 a −53 % CPU (`unit_0089` 12,7→1,7 % `ch1`, 25,0→1,1 % `modes`); 8/8 tests CI, 33/33 Python (`30311ed`, `9e99179`, `98a29cf`, `11-rendimiento.md`) |
 | Boot y extracción del ISO | funciona | 87 archivos, 4,5 GB; el ISO se puede borrar (`c7e4f0c`) |
 | Modo carpeta (`--disc`) | funciona | `read(lba,count)` desde el archivo que lo contiene (`c7e4f0c`) |
-| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS; 16:9 Hor+ con HUD área segura 4:3 / `--hud-wide`; FMV/menús con pillarbox; upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`) y 3 modos de calidad de FMV (`PS2_FMV_MODE=none\|realtime\|hd`: deblock+EASU/RCAS desacoplando `2×–6×`, pipe HD `ffmpeg` con sync SCR + RCAS 4-tap y fallback) (`ce4c937`, `c8e70aa`, `f68b3cf`, `0bb09a4`, `fe09e7f`, `a168bc5`, `8aa858e`, `12-fmv-modes.md`) |
+| Vídeo y presentación | funciona | escena 3D, retratos/diálogo; resolución interna 1×–6×, filtros entero/bilineal/CAS; 16:9 Hor+ con HUD área segura 4:3 / `--hud-wide`; FMV/menús con pillarbox; pillarbox 4:3 de FMV en `none`/`realtime`/`hd` (banda 512×320 medida, `PS2_TRACE_MOVIE`/`PS2_TRACE_BLIT`) y tarjetas de capítulo en 16:9 safe y `--hud-wide` (tarjetas 5/6/7, detector de cobertura 2D + prims2d); texturas HD 2D opcionales (`PS2_HD_TEXTURES`, hash canónico + `decoded` extendido, script de volcado/escalado, toggle en launcher); upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`) y 3 modos de calidad de FMV (`PS2_FMV_MODE=none\|realtime\|hd`: deblock+EASU/RCAS desacoplando `2×–6×`, pipe HD `ffmpeg` con sync SCR + RCAS 4-tap y fallback) (`ce4c937`, `c8e70aa`, `f68b3cf`, `0bb09a4`, `fe09e7f`, `a168bc5`, `8aa858e`, `12-fmv-modes.md`, `13-fmv-pillarbox-titlecards.md`) |
 | Backend portable de render | pendiente | `docs/roadmap.md` fase 6 |
 | Audio (SPU2) | funciona | música ADMA/efectos; fuga del release corregida, 23 → 1 voces atascadas; `PS2_TRACE_SPU2` + control `REVERB=0` PASS 10000 frames (`09-audio-spu2.md`, `abc243a`) |
 | Input (pad / 26 acciones) | funciona | secuencia de botones medida; `keys.ini` (`5385d82`, `fa17b56`) |
@@ -60,7 +61,7 @@ CI: `.github/workflows/release.yml` construye y empaqueta las dos plataformas x8
 | Cinco idiomas (EN/FR/DE/IT/ES) | funciona | texto y acentos renderizados (`5385d82`) |
 | NTSC 60 Hz / PAL 50 Hz | funciona | `SetGsCrt mode 0x2` → 60 fps; `0x3` → ~50 fps |
 | Versión japonesa (`Oz`) | funciona | 291 unidades / 3 overlays; ventana y headless hasta menú/prólogo/gameplay con combos; diferencias PAL/JA documentadas (`fe73c76`, `4c19cc0`) |
-| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide + «Upscale FMV y HUD» + 3 modos FMV + generador del pack HD con `ffmpeg` en un clic (`--scale 2`, wrap de textos + scroll); validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `c5bbd85`, `2c04dcb`) |
+| Launcher | funciona | prepara/lanza desde ISO; selector ISO Linux; pestaña Video 1×–6× + filtro + HUD safe/wide + «Upscale FMV y HUD» + 3 modos FMV + generador del pack HD con `ffmpeg` en un clic (`--scale 2`) + texturas HD 2D opcionales (toggle, conteo de PNG, abrir/crear `hd-textures`, `PS2_HD_TEXTURES=1` + dir); wrap de textos + scroll; validación MD5 del ISO del usuario; progreso/error exacto; smoke tests CLI (`58834ce`, `c5bbd85`, `2c04dcb`, `13-fmv-pillarbox-titlecards.md`) |
 
 ## Módulos `MWo`
 

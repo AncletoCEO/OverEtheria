@@ -13,12 +13,12 @@ un runtime nativo portable, sin emulador, que después se pueda llevar a otras c
 
 ## Descargas
 
-Última release: **[v1.0.4](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
+Última release: **[v1.0.5](https://github.com/AncletoCEO/OverEtheria/releases/latest)**
 
 | Plataforma | Archivo |
 |---|---|
-| Windows (x86-64) | `OverEtheria-1.0.4-windows-x86_64.zip` |
-| Linux (x86-64) | `OverEtheria-1.0.4-linux-x86_64.AppImage` |
+| Windows (x86-64) | `OverEtheria-1.0.5-windows-x86_64.zip` |
+| Linux (x86-64) | `OverEtheria-1.0.5-linux-x86_64.AppImage` |
 
 El paquete trae el launcher, los scripts y los parches. **No incluye contenido del
 juego**: al abrirlo pedís tu ISO, el launcher clona el runtime, construye el juego en tu
@@ -58,13 +58,13 @@ restantes y los overlays de misión aún no preregistrados.
 | Cutscene inicial | ✅ escena 3D, retrato y diálogo, ~33 fps |
 | Gameplay (Prólogo, Capítulos 1–20, etapas extra, Aventura de secuaces) | ✅ HUD, combate, movimiento, cámara, tick 50/60 Hz y pausa/reanudación medidos |
 | Escala interna / filtros | ✅ 1×–6× (capturas 512×447→3072×2682, tabla de fps), filtros entero/bilineal/CAS, upscale opt-in de FMV/HUD 2D (`PS2_UPSCALE2D`) y 3 modos de calidad de FMV (`PS2_FMV_MODE=none\|realtime\|hd`: deblock+EASU/RCAS con desacople `2×–6×`, pack HD opt-in `ffmpeg`/QuickSync con sync SCR y fallback) |
-| Presentación 16:9 | ✅ FOV Hor+, HUD/diálogo en área segura 4:3 (o HUD a ancho completo), pillarbox de FMV/menús |
+| Presentación 16:9 | ✅ FOV Hor+, HUD/diálogo en área segura 4:3 (o HUD a ancho completo), pillarbox de FMV/menús; pillarbox 4:3 de FMV en `none`/`realtime`/`hd` (banda 512×320 medida) y tarjetas de capítulo en HUD 4:3 y `--hud-wide` |
 | Audio (SPU2) | ✅ música (ADMA) y efectos; fuga del release corregida (#16); `PS2_TRACE_SPU2` + control `REVERB=0` PASS 10000 frames |
 | 60 Hz (NTSC) | ✅ `SetGsCrt mode 0x2` y 60.0 fps |
 | Idiomas | ✅ los 5 (EN/FR/DE/IT/ES) con acentos |
 | Versión japonesa (`Oz`, `SLPM_660.33`) | ✅ 291 unidades/3 overlays; ventana + headless menú/prólogo/gameplay; diferencias PAL/JA documentadas |
 | Memory card | ✅ detectada; guardado/carga real sobre la card 100% (99 page writes, ECC fine, Load Game 36:03); faltan partida nueva/tutorial + JP |
-| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + «Upscale FMV y HUD» + selector de 3 modos FMV (`none`/`realtime`/`hd`, generador del pack HD con `ffmpeg` en un clic), textos con wrap + scroll en Video, validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
+| Launcher (ISO + video + controles + lanzar) | ✅ selector ISO Linux, Video 1×–6× + filtro + modo de HUD + «Upscale FMV y HUD» + selector de 3 modos FMV (`none`/`realtime`/`hd`, generador del pack HD con `ffmpeg` en un clic) + texturas HD 2D opcionales (tarjetas de capítulo, conteo/abrir carpeta), textos con wrap + scroll en Video, validación MD5 del ISO, progreso en vivo, error exacto, tests CLI/config/i18n |
 | Misión completa | ⏳ pendiente (fin de misión) |
 | Port a otras consolas | ⏳ pendiente (backends del runtime) |
 
@@ -77,6 +77,7 @@ Medición completa y parches: [`docs/analysis/07-runtime-nativo.md`](docs/analys
 Validación y harness de pruebas: [`docs/analysis/10-validacion.md`](docs/analysis/10-validacion.md).
 Guía de panorámico (16:9) y HUD: [English](docs/widescreen.md) · [Español](docs/es/widescreen.md).
 Modos de calidad de FMV y mediciones del pack HD: [`docs/analysis/12-fmv-modes.md`](docs/analysis/12-fmv-modes.md).
+Pillarbox de FMV, tarjetas de capítulo y texturas HD 2D: [`docs/analysis/13-fmv-pillarbox-titlecards.md`](docs/analysis/13-fmv-pillarbox-titlecards.md).
 
 ## Modos de calidad de FMV
 
@@ -97,6 +98,31 @@ python3 scripts/upscale-fmv.py \
 ```
 
 Los vídeos HD nunca se generan durante `prepare-game`, no son obligatorios y nunca se guardan dentro del repositorio.
+
+## Texturas HD 2D (tarjetas de capítulo)
+
+Reemplazo opcional de texturas 2D de assets (ilustraciones de tarjetas de capítulo) por
+PNG HD, dejando intactas las letras animadas del título y el resto del juego. Está
+desactivado por defecto y no cambia la salida 4:3 ni ninguna escena sin PNG coincidente.
+
+- En la pestaña **Video** del launcher, activá **Texturas HD 2D (tarjetas de capítulo)**
+  (`hd_textures = 0|1`, `PS2_HD_TEXTURES=1` + `PS2_HD_TEXTURES_DIR` en el runtime). La
+  pestaña muestra cuántos `.png` encontró y tiene un botón para abrir/crear
+  `<data_dir>/hd-textures`.
+- Volcá las texturas candidatas con `PS2_DUMP_TEXTURES_DIR=<dir>` mientras se muestra la
+  escena (archivos `<hash16>_<w>x<h>.png`) y luego escalalas offline con SPAN o ffmpeg:
+
+```bash
+python3 scripts/upscale-textures.py \
+  --input <dump-dir> --only <hash16> --factor 4 --resume \
+  --out ~/.local/share/OverEtheria/hd-textures
+```
+
+El script prefiere `span-ncnn-vulkan` (`2x_AniSD_G6i1_SPAN_215K`, un pase 2× o dos pases
+para 4×) y usa `ffmpeg` (`lanczos+accurate_rnd`) como fallback, limita la salida a
+1440×1080, guarda un `hd-textures-manifest.json` reanudable y rechaza salidas dentro del
+repositorio. Los PNG HD nunca se generan en `prepare-game`, no son obligatorios y nunca
+se guardan dentro del repositorio.
 
 ## Cómo se construye
 
