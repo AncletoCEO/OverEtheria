@@ -379,8 +379,10 @@ el HUD de combate ni los diálogos.
 El runtime SHALL soportar el reemplazo opt-in de texturas 2D de assets (incluidas las
 ilustraciones de tarjetas de capítulo) mediante archivos PNG locales indexados por hash de
 contenido (`PS2_HD_TEXTURES=1` y `PS2_HD_TEXTURES_DIR`), más un modo opt-in de volcado
-(`PS2_DUMP_TEXTURES_DIR`), sin modificar la capa separada de texto animado dibujada encima
-por la GS y manteniendo exactamente el límite de 8 storage buffers en `gs.wgsl`.
+(`PS2_DUMP_TEXTURES_DIR`) y extracción directa opt-in desde `INTER.BIN` del disco del
+usuario (`scripts/upscale-textures.py --disc`), sin modificar la capa separada de texto
+animado dibujada encima por la GS y manteniendo exactamente el límite de 8 storage buffers
+en `gs.wgsl`.
 
 #### Scenario: Apagado por defecto sin sobrecoste
 
@@ -391,15 +393,44 @@ por la GS y manteniendo exactamente el límite de 8 storage buffers en `gs.wgsl`
 #### Scenario: Reemplazo HD de una tarjeta de capítulo conservando el texto animado
 
 - **WHEN** `PS2_HD_TEXTURES=1` está activo, existe el PNG HD correspondiente al hash de la
-  ilustración de fondo en `PS2_HD_TEXTURES_DIR` (p. ej. 2× o 4× / `1440×1080`) y se ejecuta
+  ilustración de fondo en `PS2_HD_TEXTURES_DIR` (p. ej. 2× o 4× / `1234×1234`) y se ejecuta
   a `PS2_SCALE >= 2`
 - **THEN** `gs.wgsl` muestrea la textura HD con caché LRU acotada en memoria GPU y el texto
   animado del capítulo continúa moviéndose encima con normalidad sin artefactos ni distorsión
 
+#### Scenario: Extracción directa desde `INTER.BIN` con paridad exacta de hash
+
+- **WHEN** el usuario ejecuta `scripts/upscale-textures.py --disc <disc>` sobre su disco
+  extraído
+- **THEN** el script extrae todas las ilustraciones de tarjetas de capítulo (`*title_bg*`,
+  29 texturas únicas en el disco PAL) desde `INTER.BIN` sin requerir un volcado previo
+  jugando capítulo por capítulo, genera hashes idénticos a `hd_tex::content_hash()`
+  (incluyendo `cf21b416cb699b86` para `06title_bg_ufgis` y `427e4aa5a98b1a04` para
+  `07title_bg`) y dimensiona las texturas `512×512` a `1234×1234` para que las 448 líneas
+  visibles alcancen resolución 1080p completa preservando alfa `0x80`
+
 #### Scenario: Volcado y generación local fuera del repositorio
 
-- **WHEN** el usuario ejecuta el volcado con `PS2_DUMP_TEXTURES_DIR` y procesa las imágenes
-  con `scripts/upscale-textures.py`
+- **WHEN** el usuario ejecuta el volcado con `PS2_DUMP_TEXTURES_DIR` o `--disc` y procesa
+  las imágenes con `scripts/upscale-textures.py`
 - **THEN** el script rechaza rutas dentro del repositorio, escribe un manifiesto reanudable
   en la carpeta de datos del usuario y soporta `span-ncnn-vulkan` (`2x_AniSD_G6i1_SPAN_215K`,
-  1 o 2 pases hasta 1080p) con fallback `ffmpeg` (`-pix_fmt rgba`)
+  1 o 2 pases hasta 1080p) con fallback `ffmpeg` (`-pix_fmt rgba` y alfa `0x80` exacto)
+
+### Requirement: Rendimiento medido y optimizado en tarjetas de capítulo en Widescreen
+
+El sistema SHALL evitar degradaciones desproporcionadas de FPS durante la carga y animación
+de las tarjetas de capítulo (con texto animado en widescreen `16:9` safe y `--hud-wide`,
+a `PS2_SCALE` 3× y 6×, con y sin `PS2_HD_TEXTURES=1`), documentando la línea base medida en
+Windows (iGPU) y Linux (GPU dedicada Vulkan) y preservando la fidelidad visual bit a bit
+tanto en cuadros opacos como en los fades de entrada y salida.
+
+#### Scenario: Poda de pasadas ocluidas y paridad visual en fades
+
+- **WHEN** se ejecuta la batería de perfilado de tarjetas (`state-ch6-card.state` /
+  `state-ch7-card.state`) en `4:3`, `16:9 safe` y `16:9 --hud-wide` a `3×` y `6×`
+- **THEN** la poda de pasadas ocluidas detrás de la tarjeta opaca (`cull_occluded_frame_work`,
+  desactivable con `PS2_NO_OPAQUE_CULL=1`) y la omisión de lectura destino cuando `a == 128`
+  reducen el trabajo GPU real de forma medible (`7,7×`–`7,9×` en RX 6600 a `6×`) con paridad
+  bit a bit (`0` bytes de diferencia) y se desactivan automáticamente cuando el alfa de
+  vértice baja de `0x80` en fade-in/fade-out

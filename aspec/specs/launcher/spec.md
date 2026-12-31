@@ -151,8 +151,10 @@ La pestaña Video del launcher SHALL exponer un control opt-in (`HD 2D textures 
 en EN; `Texturas 2D HD (tarjetas)` en ES) desactivado por defecto, persistido en
 `launcher.ini` (`hd_textures = 0|1`) y exportado al runtime como `PS2_HD_TEXTURES=1` junto
 a `PS2_HD_TEXTURES_DIR=<data_dir>/hd-textures`, mostrando la cantidad de archivos
-`<hash16>*.png` detectados en el nivel raíz y un botón para abrir (creándola si no existe)
-la carpeta `hd-textures`.
+`<hash16>*.png` detectados en el nivel raíz, un botón para abrir (creándola si no existe)
+la carpeta `hd-textures` y un botón opt-in **Generate HD titlecards** / **Generar tarjetas HD**
+con progreso en vivo que ejecuta `scripts/upscale-textures.py --disc` fuera del `prepare`
+obligatorio.
 
 #### Scenario: Persistencia y exportación al runtime
 
@@ -161,10 +163,19 @@ la carpeta `hd-textures`.
 - **THEN** `launcher.ini` conserva `hd_textures = 1` y el runtime recibe `PS2_HD_TEXTURES=1`
   y `PS2_HD_TEXTURES_DIR` apuntando a la carpeta de datos local del usuario
 
-#### Scenario: Carpeta inexistente y textos bilingües
+#### Scenario: Generación en un clic de tarjetas HD desde el launcher
 
-- **WHEN** el usuario pulsa el botón para abrir la carpeta `hd-textures` o cambia el idioma
-  del launcher entre EN y ES
+- **WHEN** el usuario pulsa **Generate HD titlecards** / **Generar tarjetas HD** con el
+  disco ya preparado
+- **THEN** el launcher ejecuta `scripts/upscale-textures.py --disc` en segundo plano con
+  progreso visible y log en `<data_dir>/hd-textures.log`, sin bloquear la UI ni escribir
+  dentro del repositorio, y al completar actualiza el contador de PNGs detectados
+
+#### Scenario: Carpeta inexistente, preparación obligatoria intacta y textos bilingües
+
+- **WHEN** el usuario pulsa el botón para abrir la carpeta `hd-textures`, ejecuta `prepare`
+  inicial desde su ISO o cambia el idioma del launcher entre EN y ES
 - **THEN** la carpeta se crea automáticamente antes de abrir el explorador de archivos (sin
-  error de ruta inexistente) y todas las etiquetas y ayudas se muestran completas en ambos
-  idiomas, pasando las pruebas de catálogo i18n
+  error de ruta inexistente), `prepare` no genera tarjetas HD ni exige `span-ncnn-vulkan`/`ffmpeg`,
+  y todas las etiquetas, estados y mensajes existen en ambos idiomas pasando las pruebas de
+  catálogo i18n
