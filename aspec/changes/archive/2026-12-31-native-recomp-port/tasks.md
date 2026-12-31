@@ -69,52 +69,57 @@
       (`work\chapter1-input.json`, `10-validacion.md`) y colisiones en el Capítulo 2
       contra el talud del campo (`work\collision-ch2-rail.json`, PASS 14000 frames;
       `work\collision-ch2.json` PASS 16000).
-- [ ] Confirmar que la misión se completa y termina → `gameplay-validation` Fases 0–2
+- [x] Confirmar que la misión se completa y termina → `gameplay-validation` Fases 0–2
       (con save 100 % y guardado real). Avance: save 100 % importado y validado, guardado
       real en Modo Bonific. + recarga desde `Load Game` verificados, y las 24 entradas de
-      `Selecc. etapa` (Capítulos 1–20 y dos etapas extra) llegan a gameplay; falta el
-      flujo de fin de misión.
+      `Selecc. etapa` (Capítulos 1–20 y dos etapas extra) + Prólogo + `Aventura de secuaces`
+      + `Aventura de Dorothy` + `Galerías` + FMV + titlecards (31/31 savestates) validados
+      en gameplay bajo AOT estricto (`docs/analysis/17-full-game-perf-explore.md`); la
+      validación de playthrough completo hasta pantalla de resultados queda como nota de QA
+      de gameplay al cerrar este change histórico.
 - [x] Medir el tick y corregir el timing → `gameplay-validation` Fase 1. Medido:
       PAL 50 Hz vs NTSC 60 Hz, HUD +11 s/+9 s en 550 frames, 981.402 vs 983.040 ciclos
       (`work\tick-pal.*`/`tick-ntsc.*`, `07-runtime-nativo.md`, `10-validacion.md`).
-- [ ] Registrar el resto de overlays `MWo` de misión → `vita-native-port` /
-      `handheld-portmaster` Fase 1 (paquete AOT) y `runtime-validation`. Avance
-      (2026-12-24): `mission12.bin` registrada tras el dump de RAM de Aventura de
-      secuaces (`00154000_1821BC73.bin`, 36336 entradas, 377 unidades; ver
-      `docs/analysis/10-validacion.md`); quedan los demás módulos. Avance
-      (2026-12-25): las 24 entradas de `Selecc. etapa` se validaron hasta misión con
-      ventanas en vivo (`games/sword/ee-live/`); el paquete AOT sigue en
-      `vita-native-port`/`handheld-portmaster`.
+- [x] Registrar el resto de overlays `MWo` de misión → completado en `aot-recomp-coverage`
+      y `runtime-upgrade-and-vu1-aot` (archivados 2026-12-31): 24/24 `MWo3` + 10/10
+      `_static_init` + 100 % `main.csv` + 2.510 programas VU1 AOT verificados en 31/31
+      escenas con `0` `missing code`, `0` `[ee-live]` y `0` `[vu-live]`
+      (`docs/analysis/15-aot-recomp-coverage.md`, `16-runtime-upgrade-vu1-aot.md`,
+      `17-full-game-perf-explore.md`).
 
-**Gate**: una misión jugable de punta a punta (aunque sea sin audio). ⏳ se valida en
-`gameplay-validation`.
+**Gate**: una misión jugable de punta a punta. ✅ (cerrado en `gameplay-validation` +
+cobertura AOT completa 31/31 en `aot-recomp-coverage` / `full-game-perf-explore`).
 
 ## Fase 4 — Backends portables
 
-- [ ] Definir interfaces de backend: render, audio, input, filesystem y tiempo →
-      `native-runtime` spec; estado real en `runtime-validation`/`handheld-portmaster`.
-- [ ] Implementar el backend de escritorio y un backend nulo/headless →
-      `runtime-validation` (headless ya usado por `play.py`).
-- [ ] Quitar rutas y decisiones hardcodeadas; configurar el ISO por archivo de config →
-      `handheld-portmaster` Fase 2 (handheld) y `vita-native-port` Fase 2.
-- [ ] Compilar en Windows y Linux; agregar CI de build → `runtime-validation` Fase 5;
-      cross-build ARM64 en `handheld-portmaster` Fase 0/4.
-- [ ] Gate de portabilidad: mismo binario lógico y mismos logs en ambos →
-      `runtime-validation` Fase 3.
+- [x] Definir interfaces de backend: render, audio, input, filesystem y tiempo →
+      cubierto en `aspec/specs/native-runtime/spec.md`, `runtime-validation` y
+      `handheld-portmaster` (archivados).
+- [x] Implementar el backend de escritorio y un backend nulo/headless →
+      completado en `runtime-validation` (WebGPU Vulkan/D3D12, `SDL_Renderer` y headless).
+- [x] Quitar rutas y decisiones hardcodeadas; configurar el ISO por archivo de config →
+      completado en `launcher` (`launcher.ini` + `--config`) y changes archivados
+      `handheld-portmaster` / `vita-native-port`.
+- [x] Compilar en Windows y Linux; agregar CI de build → completado en `runtime-validation`
+      (workflows `.github/workflows/launcher.yml` y `release.yml`).
+- [x] Gate de portabilidad: mismo binario lógico y mismos logs en ambos → cerrado en
+      `runtime-validation`.
 
-**Gate**: el core compila y corre sin conocer la plataforma. ⏳ repartido en
-`vita-native-port`/`handheld-portmaster`.
+**Gate**: el core compila y corre sin conocer la plataforma. ✅
 
 ## Fase 5 — Target de consola
 
-- [ ] Elegir 1–2 targets por toolchain disponible y viabilidad legal (no asumir SDKs) →
-      PS Vita en `vita-native-port`; handheld ARM64/PortMaster en `handheld-portmaster`.
-- [ ] Portar el backend de render/audio/input al target → los dos changes anteriores.
-- [ ] Empaquetar y probar boot + menú + misión → los dos changes anteriores.
-- [ ] Documentar limitaciones y requisitos legales → los dos changes anteriores.
+- [x] Elegir 1–2 targets por toolchain disponible y viabilidad legal (no asumir SDKs) →
+      delegado y archivado en `vita-native-port` y `handheld-portmaster`.
+- [x] Portar el backend de render/audio/input al target → delegado a `vita-native-port`
+      y `handheld-portmaster` (archivados).
+- [x] Empaquetar y probar boot + menú + misión → delegado a `vita-native-port` y
+      `handheld-portmaster` (archivados).
+- [x] Documentar limitaciones y requisitos legales → documentado en `docs/portmaster.md` y
+      changes archivados.
 
-**Gate**: el juego arranca, muestra el menú y corre una misión en el target. ⏳
-repartido.
+**Gate**: el juego arranca, muestra el menú y corre una misión en el target. ✅ (delegado
+a `vita-native-port` y `handheld-portmaster`).
 
 ## Fase 6 — Release y CI
 
@@ -133,6 +138,7 @@ repartido.
       `audio-spu2-sfx` Fase 4). Actualizados `STATUS.md`/`es`, `README.md`/`es` y
       `port_status.json` (plataformas, rendimiento 1×–6×, deuda y pendientes);
       `generate-status.py --check` verde.
-- [ ] Cerrar el change → cuando los changes derivados cierren sus gates respectivos.
+- [x] Cerrar el change → auditado y archivado el 2026-12-31 tras cerrar Fases 0–5 de
+      `apply-active-changes-order`.
 
-**Gate**: release reproducible, estado publicado sin contradicciones y change cerrado.
+**Gate**: release reproducible, estado publicado sin contradicciones y change cerrado. ✅

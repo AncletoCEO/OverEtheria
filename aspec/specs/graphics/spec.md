@@ -384,12 +384,6 @@ usuario (`scripts/upscale-textures.py --disc`), sin modificar la capa separada d
 animado dibujada encima por la GS y manteniendo exactamente el límite de 8 storage buffers
 en `gs.wgsl`.
 
-#### Scenario: Apagado por defecto sin sobrecoste
-
-- **WHEN** `PS2_HD_TEXTURES` no está definido o vale `0`
-- **THEN** el runtime no escanea carpetas de texturas, no calcula hashes de contenido y
-  produce una salida byte-idéntica a la línea base
-
 #### Scenario: Reemplazo HD de una tarjeta de capítulo conservando el texto animado
 
 - **WHEN** `PS2_HD_TEXTURES=1` está activo, existe el PNG HD correspondiente al hash de la
@@ -434,3 +428,19 @@ tanto en cuadros opacos como en los fades de entrada y salida.
   reducen el trabajo GPU real de forma medible (`7,7×`–`7,9×` en RX 6600 a `6×`) con paridad
   bit a bit (`0` bytes de diferencia) y se desactivan automáticamente cuando el alfa de
   vértice baja de `0x80` en fade-in/fade-out
+
+### Requirement: Prevención de partición mid-frame y deduplicación de decodificación GPU en combate 3D
+
+El backend GPU (`gpu.cpp`) SHALL evitar particiones innecesarias de submits a mitad de
+cuadro por envolvimiento de `g_cache_ring` y SHALL reutilizar decodificaciones de texturas
+(`kDecode`) válidas entre batches consecutivos del mismo submit cuando ni las páginas de la
+textura ni su CLUT hayan sido modificadas, preservando paridad exacta de píxeles en 3D,
+glow, HUD, FMV y tarjetas de capítulo.
+
+#### Scenario: Ráfaga de texturas y efectos en combate 3D sin submits mid-frame innecesarios
+
+- **WHEN** el juego ejecuta combate 3D intenso con múltiples enemigos, partículas y pases
+  de glow a `PS2_SCALE` `1×`, `3×` o `6×`
+- **THEN** los submits GPU por cuadro se mantienen sin cortes innecesarios por
+  `g_cache_ring`, disminuyen los dispatches redundantes de `kDecode` y mejoran `p95` y el
+  conteo de hitches manteniendo salida visual idéntica bit a bit

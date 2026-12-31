@@ -156,13 +156,6 @@ la carpeta `hd-textures` y un botón opt-in **Generate HD titlecards** / **Gener
 con progreso en vivo que ejecuta `scripts/upscale-textures.py --disc` fuera del `prepare`
 obligatorio.
 
-#### Scenario: Persistencia y exportación al runtime
-
-- **WHEN** el usuario activa las texturas 2D HD en la pestaña Video, reinicia el launcher y
-  lanza el juego
-- **THEN** `launcher.ini` conserva `hd_textures = 1` y el runtime recibe `PS2_HD_TEXTURES=1`
-  y `PS2_HD_TEXTURES_DIR` apuntando a la carpeta de datos local del usuario
-
 #### Scenario: Generación en un clic de tarjetas HD desde el launcher
 
 - **WHEN** el usuario pulsa **Generate HD titlecards** / **Generar tarjetas HD** con el
@@ -179,3 +172,19 @@ obligatorio.
   error de ruta inexistente), `prepare` no genera tarjetas HD ni exige `span-ncnn-vulkan`/`ffmpeg`,
   y todas las etiquetas, estados y mensajes existen en ambos idiomas pasando las pruebas de
   catálogo i18n
+
+### Requirement: Detección de parche de runtime desactualizado en el launcher
+
+El launcher SHALL comparar el archivo `build/native-<id>/.patch-hash` del runtime instalado
+contra el SHA-256 actual de `patches/ps2-native-recomp-sword.patch` y, cuando difieran o
+falte `.patch-hash`, mostrar en la pestaña Juego un aviso bilingüe (EN/ES) con el botón
+**Update runtime** / **Actualizar runtime** para aplicar las mejoras del runtime sin
+bloquear el inicio del juego ni re-extraer el ISO.
+
+#### Scenario: Usuario actualiza el launcher a una versión con nuevo parche del runtime
+
+- **WHEN** el usuario abre una versión nueva del launcher sobre un `ps2run` compilado con un
+  parche anterior
+- **THEN** la pestaña Juego avisa que hay una actualización del runtime disponible y ofrece
+  **Update runtime** / **Actualizar runtime**, que al completarse actualiza `.patch-hash` y
+  limpia el aviso

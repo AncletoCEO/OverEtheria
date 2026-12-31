@@ -26,39 +26,32 @@ ocultos.
 
 El sistema SHALL registrar los módulos `MWo` de `OL.BIN` en su dirección de carga y
 servir su código traducido cuando el juego salta a él, incluidos sus inicializadores
-estáticos.
+estáticos y las funciones cortas (*frameless*) o no listadas en los CSV de símbolos
+dentro del rango `.text` del overlay. Tanto las herramientas offline (`windows.py`)
+como el runtime en vivo (`ee_live.cpp::trim_overlays`) SHALL preservar los archivos
+`.bin` con cabecera `MWo3` sin expulsarlos por límites de ventanas dinámicas.
 
-#### Scenario: Registro de una ventana de código
+#### Scenario: Preservación de overlays `MWo3` en `ee_live.cpp::trim_overlays()`
 
-- **WHEN** el ELF no declara una ventana en la dirección donde el juego carga
-  `menu.bin` (`0x100000`)
-- **THEN** el pipeline la crea como `PT_LOAD` sin contenido y registra una imagen del
-  overlay en esa base
+- **WHEN** `games/<id>/overlays/` contiene los 24 overlays `MWo3` (incluidos los 22 que
+  comparten base `0x154000`) y `[ee-live]` guarda una ventana dinámica nueva
+- **THEN** `trim_overlays()` sólo recorta ventanas dinámicas no-`MWo3` y ninguno de los
+  24 overlays `MWo3` registrados AOT es eliminado
 
-#### Scenario: Imagen que coincide con RAM
+#### Scenario: Cobertura de huecos en overlays de misión sin inflar con full-words
 
-- **WHEN** el juego carga un overlay *verbatim* en su base
-- **THEN** la imagen registrada incluye la cabecera `MWo3` y coincide palabra a palabra
-  con la RAM, de modo que las comprobaciones de contenido del runtime pasan
+- **WHEN** `register-overlay.py --all --symbols-dir decomp/symbols` registra los 24
+  overlays `MWo3` de `OL.BIN`
+- **THEN** además de las entradas de `decomp/symbols/*.csv`, siembra prólogos y
+  *return-starts* no-cero tras `jr ra` en los huecos no cubiertos de `.text`, cerrando
+  las palabras de código reales faltantes (incluidas funciones *frameless* como `0x15B090`
+  en `mission20.bin`) sin exigir sembrado palabra-a-palabra en los 24 módulos
 
-#### Scenario: Rango de texto desde la cabecera
+#### Scenario: Registro agnóstico de símbolos para la versión japonesa (`SLPM_660.33`)
 
-- **WHEN** la imagen de overlay trae texto y data
-- **THEN** el traductor analiza como código sólo el rango de texto que declara la
-  cabecera y usa la data como tabla de punteros
-
-#### Scenario: Función que sólo conoce una tabla de runtime
-
-- **WHEN** el juego llama a una función corta que no aparece en ninguna palabra ni en
-  ningún `jal`
-- **THEN** la entrada se siembra por su prólogo o por el rango de texto del overlay y
-  el juego no se detiene con `missing code`
-
-#### Scenario: Dos módulos con la misma base
-
-- **WHEN** se carga `menu.bin` después de `prg_player_0.bin` (ambos en `0x100000`)
-- **THEN** el runtime usa la imagen cuyo contenido coincide con RAM y descarta la
-  anterior
+- **WHEN** `prepare-game.{sh,ps1}` prepara un ISO japonés (`SLPM_660.33` / `--game-id oz`)
+- **THEN** no aplica `decomp/symbols/*.csv` (direcciones PAL) sobre el `OL.BIN` japonés y
+  siembra los overlays JP mediante descubrimiento directo sobre el binario extraído
 
 ### Requirement: Traducción en runtime
 
@@ -159,3 +152,80 @@ invalidación de overlays en RAM.
 - **WHEN** se habilita una optimización de compilación o codegen (p. ej. ThinLTO, `-march` o PGO)
 - **THEN** la configuración conserva `-ffp-contract=off` y los tests del runtime (`ps2vuregtest`
   y autotests aplicables) pasan sin nuevas divergencias
+
+### Requirement: Cobertura AOT completa de `main` sin contaminación de `rodata`
+
+El pipeline de preparación y `eerecomp` SHALL cubrir las funciones verificadas de
+`decomp/symbols/main.csv`, los huecos de código reales dentro del `.text` principal de
+`SLES_537.68` y las rutinas de inicialización post-rodata (`0x009F1880..0x009F2080`),
+sin ejecutar barrido heurístico sobre el bloque de datos `rodata` (`0x8752D8..0x9F1880`).
+
+#### Scenario: Sembrado de `main` con cota heurística sobre `rodata`
+
+- **WHEN** `eerecomp` traduce `SLES_537.68` con las entradas sembradas por
+  `seed-main-entries.py` y `--heuristic-end 0x8752D8`
+- **THEN** las `8.815` funciones de `decomp/symbols/main.csv`, el hueco
+  `0x006C1D5C..0x006C2528` y las rutinas en `0x009F1880..0x009F2080` quedan traducidas y
+  registradas como entradas, y el rango `0x8752D8..0x9F1880` produce `0` entradas falsas
+  y `0` `stop()` falsos
+
+### Requirement: Auditoría reproducible de cobertura recompilada y telemetría de `vu::interpret`
+
+El proyecto SHALL proveer un auditor reproducible (`scripts/audit-recomp-coverage.py`)
+que verifique la cobertura AOT estática (`main`, 24 overlays `MWo3`, ausencia de `stop()`
+en `rodata` y tabla VU1) y el runtime SHALL contabilizar las llamadas reales al
+intérprete VU1 (`vu::interpret`) sin penalizar el camino compilado.
+
+#### Scenario: Verificación AOT estricta sin compiladores en vivo
+
+- **WHEN** se ejecuta `audit-recomp-coverage.py --static --check` sobre un build
+  preparado y luego se corren las escenas validadas con `PS2_EE_LIVE=0` y `PS2_VU_LIVE=0`
+- **THEN** la auditoría estática pasa con 100 % de `main.csv` y 24/24 overlays `MWo3`,
+  las escenas terminan con `missing code = 0` y el log informa el conteo exacto de
+  `[vu1] interpret calls`
+
+### Requirement: Precompilación AOT de microprogramas VU1 desde el ELF del usuario
+
+El pipeline de preparación (`prepare-game.{ps1,sh}`) SHALL extraer y registrar AOT los
+microprogramas VU1 presentes en el ELF del juego (`SLES_537.68`) mediante
+`scripts/register-vu1.py` antes de compilar `ps2run`, usando un marcador versionado
+`vu1/.registered`, para eliminar las ráfagas de compilación en vivo (`vu-live`) y la
+ejecución interpretada de VU1 durante el primer gameplay en instalaciones limpias.
+
+#### Scenario: Instalación nueva sin compilaciones `vu-live` en combate
+
+- **WHEN** un usuario ejecuta `prepare-game` sobre su ISO por primera vez y luego entra en
+  combate en los capítulos validados
+- **THEN** `ps2run` registra estáticamente los microprogramas VU1 extraídos del ELF y el
+  combate corre sin disparar compilaciones en vivo de `vu-live` ni caídas súbitas por el
+  intérprete VU1
+
+### Requirement: Registro AOT de overlays `MWo` e idempotencia al actualizar
+
+`prepare-game.{ps1,sh}` SHALL versionar el marcador `overlays/.registered` (p. ej.
+`v2-all-mwo-24`) y grabar el hash SHA-256 de `patches/ps2-native-recomp-sword.patch` en
+`build/native-<id>/.patch-hash`, de modo que instalaciones creadas con versiones anteriores
+al registro completo de los 24 overlays `MWo` actualicen sus overlays automáticamente al
+re-preparar sin volver a extraer el ISO completo.
+
+#### Scenario: Actualización desde una instalación vieja con sólo `menu.bin`
+
+- **WHEN** un usuario que preparó el juego en `v0.1.10`–`v1.0.0` (con `overlays/.registered`
+  vacío y sólo los `.bin` del menú) re-ejecuta `prepare-game`
+- **THEN** el script detecta el marcador desactualizado, registra los 24/24 overlays `MWo`
+  con `register-overlay.py --all`, recompila `ps2run` sin re-extraer `data/game/disc` y
+  actualiza `.patch-hash`
+
+### Requirement: Resumen de rendimiento al cierre de sesión (`[perf-summary]`)
+
+El runtime SHALL emitir una línea de resumen `[perf-summary]` al finalizar la ejecución
+(visible en `game.log`) reportando cuadros totales, percentiles `p50`/`p95` de tiempo de
+cuadro, cantidad de hitches `>33,4 ms`, submits mid-frame, esperas bloqueantes de `ee-live`
+y compilaciones de `vu-live`, sin impacto medible en el rendimiento por cuadro.
+
+#### Scenario: Diagnóstico inmediato desde `game.log` tras una sesión de juego
+
+- **WHEN** un usuario juega una sesión en Windows o Linux y cierra el juego
+- **THEN** `game.log` contiene la línea `[perf-summary]` y el desglose de motivos de
+  `submit()`, permitiendo distinguir si eventuales caídas provinieron de GPU, `ee-live`,
+  `vu-live` o `g_cache_ring`
