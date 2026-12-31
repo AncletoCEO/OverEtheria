@@ -21,10 +21,13 @@ juego. Pide tu ISO en el primer arranque y construye el juego **en tu equipo**.
   - El botón del launcher genera siempre a **`--scale 2`** (`1024×896` / `1024×640`),
     **independiente** de la resolución interna 3D (`1×–6×`); para `3×`/`4×` usá
     `scripts/upscale-fmv.py --scale 3|4`.
-  - **Texturas HD 2D (tarjetas de capítulo)**: opción `hd_textures = 0|1` (apagada por
-    defecto; `PS2_HD_TEXTURES=1` + `PS2_HD_TEXTURES_DIR` al runtime). Muestra cuántos
-    `.png` detecta en `hd-textures` y tiene botón **Abrir carpeta de texturas HD** (crea
-    la carpeta si falta). El texto animado del título y el resto de escenas no se tocan.
+  - **Texturas 2D HD (tarjetas)**: opción `hd_textures = 0|1` (apagada por defecto;
+    `PS2_HD_TEXTURES=1` + `PS2_HD_TEXTURES_DIR` al runtime). Muestra cuántos `.png`
+    detecta en `hd-textures`, detecta `span-ncnn-vulkan`/`ffmpeg`, incluye el botón opt-in
+    **Generar tarjetas HD** / **Cancelar** (extrae y escala las 29 ilustraciones directo
+    desde `INTER.BIN` con progreso en vivo en `hd-textures.log`) y botones **Abrir carpeta
+    de texturas HD** y **Abrir log de texturas HD**. El texto animado del título y el resto
+    de escenas no se tocan.
   - Todos los textos de ayuda hacen *wrap* automático y la pestaña Video tiene scroll vertical.
 - **Controles**: tabla de las 26 acciones; «Cambiar» captura la próxima tecla o botón
   del mouse y escribe `keys.ini` del runtime.
@@ -93,6 +96,7 @@ data/quick/           keys.ini y savestates del runtime
 data/prepare.log      salida de la preparación
 data/hd-movies/       pack HD opt-in (MOVIE/xx/*.mp4 + manifiesto JSON)
 data/hd-textures/     texturas HD 2D opt-in (<hash16>_<W>x<H>.png + manifiesto JSON)
+data/hd-textures.log  salida de la generación de tarjetas HD
 data/hd-pack.log      salida de la generación del pack HD
 ```
 

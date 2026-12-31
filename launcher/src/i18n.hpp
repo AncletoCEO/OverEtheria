@@ -83,7 +83,16 @@ enum class Key {
     HdTexturesHint,
     HdTexturesStatusFmt,
     HdTexturesMissing,
+    HdTexturesToolsFmt,
+    HdTexturesNeedAssets,
+    HdTexturesNeedTools,
+    HdTexturesGenerate,
+    HdTexturesCancel,
+    HdTexturesGenerating,
+    HdTexturesDone,
+    HdTexturesFailedFmt,
     HdTexturesOpenFolder,
+    HdTexturesOpenLog,
 
     // Controls tab
     ControlsIntro,

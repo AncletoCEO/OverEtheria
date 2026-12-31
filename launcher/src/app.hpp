@@ -76,10 +76,15 @@ bool prepare_game(const Config &c, const std::string &log_path);  // starts the 
 bool prepare_running();
 int prepare_wait();
 bool hd_ffmpeg_available();                                       // checks PATH for ffmpeg
+bool hd_span_available();                                         // checks SPAN_NCNN_VULKAN / PATH for span-ncnn-vulkan
 bool start_hd_pack(const Config &c, const std::string &log_path); // runs scripts/upscale-fmv.py --resume
 bool hd_pack_running();
 int hd_pack_wait();
 void stop_hd_pack();
+bool start_hd_tex_pack(const Config &c, const std::string &log_path);  // runs scripts/upscale-textures.py --disc --resume
+bool hd_tex_pack_running();
+int hd_tex_pack_wait();
+void stop_hd_tex_pack();
 bool game_built(const Config &c);
 bool spawn_game(const Config &c, std::string &error);
 void wait_game();            // poll the game process

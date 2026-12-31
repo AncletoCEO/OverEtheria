@@ -78,6 +78,7 @@ Validación y harness de pruebas: [`docs/analysis/10-validacion.md`](docs/analys
 Guía de panorámico (16:9) y HUD: [English](docs/widescreen.md) · [Español](docs/es/widescreen.md).
 Modos de calidad de FMV y mediciones del pack HD: [`docs/analysis/12-fmv-modes.md`](docs/analysis/12-fmv-modes.md).
 Pillarbox de FMV, tarjetas de capítulo y texturas HD 2D: [`docs/analysis/13-fmv-pillarbox-titlecards.md`](docs/analysis/13-fmv-pillarbox-titlecards.md).
+Generador de tarjetas HD desde `INTER.BIN` y optimización de rendimiento en tarjetas: [`docs/analysis/14-titlecards-generator-and-perf.md`](docs/analysis/14-titlecards-generator-and-perf.md).
 
 ## Modos de calidad de FMV
 
@@ -105,24 +106,28 @@ Reemplazo opcional de texturas 2D de assets (ilustraciones de tarjetas de capít
 PNG HD, dejando intactas las letras animadas del título y el resto del juego. Está
 desactivado por defecto y no cambia la salida 4:3 ni ninguna escena sin PNG coincidente.
 
-- En la pestaña **Video** del launcher, activá **Texturas HD 2D (tarjetas de capítulo)**
-  (`hd_textures = 0|1`, `PS2_HD_TEXTURES=1` + `PS2_HD_TEXTURES_DIR` en el runtime). La
-  pestaña muestra cuántos `.png` encontró y tiene un botón para abrir/crear
-  `<data_dir>/hd-textures`.
-- Volcá las texturas candidatas con `PS2_DUMP_TEXTURES_DIR=<dir>` mientras se muestra la
-  escena (archivos `<hash16>_<w>x<h>.png`) y luego escalalas offline con SPAN o ffmpeg:
+- En la pestaña **Video** del launcher, pulsá **Generar tarjetas HD** para extraer y
+  escalar directamente las 29 ilustraciones de capítulo desde tu `INTER.BIN` extraído
+  (reanudable, progreso en vivo + `hd-textures.log`, activa **Texturas 2D HD** al
+  completar), o activá **Texturas 2D HD (tarjetas)** (`hd_textures = 0|1`,
+  `PS2_HD_TEXTURES=1` + `PS2_HD_TEXTURES_DIR` en el runtime). La pestaña muestra cuántos
+  `.png` encontró y tiene botones para abrir `<data_dir>/hd-textures` y `hd-textures.log`.
+- Desde consola, extraé directo desde `INTER.BIN` (sin volcar capítulo por capítulo;
+  sumá `--include-menus` para fondos de menú/galería) o escalá un volcado de
+  `PS2_DUMP_TEXTURES_DIR`:
 
 ```bash
 python3 scripts/upscale-textures.py \
-  --input <dump-dir> --only <hash16> --factor 4 --resume \
+  --disc ~/.local/share/OverEtheria/game/disc --resume \
   --out ~/.local/share/OverEtheria/hd-textures
 ```
 
 El script prefiere `span-ncnn-vulkan` (`2x_AniSD_G6i1_SPAN_215K`, un pase 2× o dos pases
-para 4×) y usa `ffmpeg` (`lanczos+accurate_rnd`) como fallback, limita la salida a
-1440×1080, guarda un `hd-textures-manifest.json` reanudable y rechaza salidas dentro del
-repositorio. Los PNG HD nunca se generan en `prepare-game`, no son obligatorios y nunca
-se guardan dentro del repositorio.
+para 4×) y usa `ffmpeg` (`lanczos+accurate_rnd` + CAS suave, preservando el alfa PS2
+`0x80`) como fallback, escala tarjetas `512×512` a `1234×1234` para que las 448 filas
+visibles alcancen 1080p completo, guarda un `hd-textures-manifest.json` reanudable y
+rechaza salidas dentro del repositorio. Los PNG HD nunca se generan en `prepare-game`, no
+son obligatorios y nunca se guardan dentro del repositorio.
 
 ## Cómo se construye
 

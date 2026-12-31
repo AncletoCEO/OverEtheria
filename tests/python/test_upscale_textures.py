@@ -1,8 +1,10 @@
 """Unit tests for scripts/upscale-textures.py with synthetic fixtures (no game content, no tools)."""
 import importlib.util
 import pathlib
+import struct
 import tempfile
 import unittest
+import zlib
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "upscale-textures.py"
 SPEC = importlib.util.spec_from_file_location("upscale_textures", SCRIPT)
@@ -185,6 +187,121 @@ class TestUpscaleTextures(unittest.TestCase):
             self.assertEqual(used, "span")
             self.assertEqual(len(calls), 1)
             self.assertTrue(dst.is_file())
+
+    def test_target_size_visible_height_1080p(self):
+        self.assertEqual(MOD.target_size(512, 512, 4, 1440, 1080, visible_height=448), (1234, 1234))
+        self.assertEqual(MOD.target_size(512, 512, 4, 1440, 1080, visible_height=0), (1080, 1080))
+        self.assertEqual(MOD.target_size(512, 448, 4, 1440, 1080, visible_height=448), (1234, 1080))
+        self.assertEqual(MOD.target_size(512, 512, 2, 1440, 1080, visible_height=448), (1024, 1024))
+
+    def test_encode_png_rgba_and_content_hash(self):
+        # 2x2 RGBA test pattern: verify FNV-1a content_hash matches C++ hd_tex::content_hash()
+        rgba = bytes([
+            0x10, 0x20, 0x30, 0x80,
+            0x40, 0x50, 0x60, 0x80,
+            0x70, 0x80, 0x90, 0x80,
+            0xA0, 0xB0, 0xC0, 0x80,
+        ])
+        h = MOD.content_hash(2, 2, rgba)
+        self.assertEqual(len(h), 16)
+        # Recompute independently
+        raw = struct.pack("<II", 2, 2) + rgba
+        exp = 0xCBF29CE484222325
+        for b in raw:
+            exp = ((exp ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+        self.assertEqual(h, f"{exp:016x}")
+        png = MOD.encode_png_rgba(2, 2, rgba)
+        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertIn(b"IHDR", png)
+        self.assertIn(b"IDAT", png)
+        self.assertIn(b"IEND", png)
+
+    @staticmethod
+    def _build_synthetic_inter_bin(textures):
+        """Build a synthetic SIMB + RenderWare PS2 TXD archive (linear PSMT8) for unit tests."""
+        def rw_chunk(cid, payload, ver=0x1C02002D):
+            return struct.pack("<III", cid, len(payload), ver) + payload
+
+        entries = []
+        for tex_name, w, h, indices, palette_logical in textures:
+            # CSM1-swizzle palette_logical (256 RGBA entries) into storage order
+            pal_stored = bytearray(1024)
+            for i in range(256):
+                j = MOD._CSM1_MAP[i]
+                pal_stored[j * 4 : j * 4 + 4] = palette_logical[i * 4 : i * 4 + 4]
+            # 80-byte GIF header for linear texels (TRXREG = w x h) + raw indices
+            tex_gif = bytearray(80)
+            struct.pack_into("<II", tex_gif, 32, w, h)
+            tex_pkt = bytes(tex_gif) + bytes(indices)
+            pal_gif = bytearray(80)
+            struct.pack_into("<II", pal_gif, 32, 16, 16)
+            pal_pkt = bytes(pal_gif) + bytes(pal_stored)
+            raw_data = tex_pkt + pal_pkt
+            hdr = struct.pack(
+                "<IIIIQQQQIIII",
+                w, h, 8, 0x00000504,  # unswizzled PSMT8
+                0, 0, 0, 0,
+                len(tex_pkt), len(pal_pkt), len(raw_data), 0,
+            )
+            native = rw_chunk(0x0001, hdr) + rw_chunk(0x0001, raw_data)
+            name_bytes = tex_name.encode("ascii") + b"\x00"
+            while len(name_bytes) % 4:
+                name_bytes += b"\x00"
+            tex_native = rw_chunk(
+                0x0015,
+                rw_chunk(0x0001, b"PS2\x00\x00\x00\x00\x00")
+                + rw_chunk(0x0002, name_bytes)
+                + rw_chunk(0x0002, b"\x00\x00\x00\x00")
+                + rw_chunk(0x0001, native),
+            )
+            txd = rw_chunk(0x0016, rw_chunk(0x0001, struct.pack("<HH", 1, 0)) + tex_native)
+            entries.append(b"\x00" * 8 + txd)
+
+        hdr_sectors = 1
+        table = bytearray(hdr_sectors * 2048)
+        body = bytearray()
+        cur_sec = 0
+        for idx, blob in enumerate(entries):
+            padded_len = ((len(blob) + 2047) // 2048) * 2048
+            nsec = padded_len // 2048
+            struct.pack_into("<IIII", table, 32 + idx * 16, cur_sec, nsec, len(blob), idx * 16)
+            body.extend(blob)
+            body.extend(b"\x00" * (padded_len - len(blob)))
+            cur_sec += nsec
+        struct.pack_into("<4sIII", table, 0, b"SIMB", len(entries), hdr_sectors, hdr_sectors + cur_sec)
+        return bytes(table) + bytes(body)
+
+    def test_disc_inter_bin_extract_dedup_and_menus(self):
+        pal = bytearray(1024)
+        for i in range(256):
+            pal[i * 4 : i * 4 + 4] = bytes([i, (255 - i) & 0xFF, (i * 3) & 0xFF, 0x80])
+        img_a = bytes([(x + y) & 0xFF for y in range(64) for x in range(64)])
+        img_b = bytes([(x * 2 + y) & 0xFF for y in range(64) for x in range(64)])
+        archive = self._build_synthetic_inter_bin([
+            ("06title_bg_ufgis", 64, 64, img_a, pal),
+            ("06title_bg_ufgis", 64, 64, img_a, pal),  # duplicate language copy
+            ("menu_bg00_01", 64, 64, img_b, pal),
+            ("unrelated_icon", 64, 64, img_b, pal),
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            disc = pathlib.Path(td) / "disc"
+            disc.mkdir()
+            (disc / "INTER.BIN").write_bytes(archive)
+            cards = MOD.discover_disc_textures(disc, include_menus=False)
+            self.assertEqual(len(cards), 1)
+            self.assertEqual(cards[0]["tex_name"], "06title_bg_ufgis")
+            # Verify decoded RGBA matches logical palette lookup (CSM1 unswizzled properly)
+            expected_rgba = b"".join(bytes(pal[idx * 4 : idx * 4 + 4]) for idx in img_a)
+            self.assertEqual(cards[0]["rgba"], expected_rgba)
+            self.assertEqual(cards[0]["hash"], MOD.content_hash(64, 64, expected_rgba))
+
+            with_menus = MOD.discover_disc_textures(disc, include_menus=True)
+            self.assertEqual(len(with_menus), 2)
+            self.assertEqual({it["tex_name"] for it in with_menus}, {"06title_bg_ufgis", "menu_bg00_01"})
+
+            out = pathlib.Path(td) / "hd-textures"
+            rc = MOD.main(["--disc", str(disc), "--out", str(out), "--dry-run"])
+            self.assertEqual(rc, 0)
 
 
 if __name__ == "__main__":

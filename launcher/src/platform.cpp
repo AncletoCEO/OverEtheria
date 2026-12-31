@@ -86,6 +86,7 @@ std::ifstream open_file(const std::string &path) { return std::ifstream(fs::path
 PROCESS_INFORMATION g_game{};
 PROCESS_INFORMATION g_prepare{};
 PROCESS_INFORMATION g_hd_pack{};
+PROCESS_INFORMATION g_hd_tex_pack{};
 #else
 std::ifstream open_file(const std::string &path) { return std::ifstream(path, std::ios::binary); }
 #endif
@@ -98,6 +99,9 @@ int g_prepare_status = 0;
 pid_t g_hd_pack_pid = -1;
 bool g_hd_pack_done = false;
 int g_hd_pack_status = 0;
+pid_t g_hd_tex_pack_pid = -1;
+bool g_hd_tex_pack_done = false;
+int g_hd_tex_pack_status = 0;
 #endif
 
 bool tool_in_path(const char *name) {
@@ -428,6 +432,14 @@ int prepare_wait() {
 
 bool hd_ffmpeg_available() { return tool_in_path("ffmpeg"); }
 
+bool hd_span_available() {
+    if (const char *env = std::getenv("SPAN_NCNN_VULKAN"); env && *env) {
+        std::error_code ec;
+        if (fs::is_regular_file(fs::path(env), ec)) return true;
+    }
+    return tool_in_path("span-ncnn-vulkan");
+}
+
 bool start_hd_pack(const Config &c, const std::string &log_path) {
     const fs::path script = fs::path(find_repo()) / "scripts" / "upscale-fmv.py";
     if (!fs::exists(script) || c.assets.empty()) return false;
@@ -543,6 +555,124 @@ void stop_hd_pack() {
         g_hd_pack_status = status;
         g_hd_pack_pid = -1;
         g_hd_pack_done = true;
+    }
+#endif
+}
+
+bool start_hd_tex_pack(const Config &c, const std::string &log_path) {
+    const fs::path script = fs::path(find_repo()) / "scripts" / "upscale-textures.py";
+    if (!fs::exists(script) || c.assets.empty()) return false;
+    const std::string out_dir = default_hd_textures_dir();
+    std::error_code ec;
+    fs::create_directories(out_dir, ec);
+    const fs::path log_parent = fs::path(log_path).parent_path();
+    if (!log_parent.empty()) fs::create_directories(log_parent, ec);
+#ifdef _WIN32
+    SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
+    HANDLE log = CreateFileW(wide(log_path).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit,
+                             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const std::string inner = "python \"" + script.string() + "\" --disc \"" + c.assets +
+                              "\" --resume --out \"" + out_dir + "\"";
+    std::wstring cmd = wide(inner);
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    if (log != INVALID_HANDLE_VALUE) {
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = log;
+        si.hStdError = log;
+        si.hStdInput = nullptr;
+    }
+    PROCESS_INFORMATION pi{};
+    const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, log != INVALID_HANDLE_VALUE,
+                                   CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
+    if (!ok) return false;
+    CloseHandle(pi.hThread);
+    if (g_hd_tex_pack.hProcess) CloseHandle(g_hd_tex_pack.hProcess);
+    g_hd_tex_pack = pi;
+    return true;
+#else
+    std::vector<std::string> args = {"python3", script.string(), "--disc", c.assets,
+                                     "--resume", "--out", out_dir};
+    std::vector<char *> argv;
+    for (auto &a : args) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    const pid_t pid = fork();
+    if (pid == 0) {
+        const int fd = open(log_path.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0644);
+        if (fd >= 0) {
+            dup2(fd, STDOUT_FILENO);
+            dup2(fd, STDERR_FILENO);
+            if (fd > STDERR_FILENO) close(fd);
+        }
+        execvp(argv[0], argv.data());
+        _exit(127);
+    }
+    if (pid < 0) return false;
+    g_hd_tex_pack_pid = pid;
+    g_hd_tex_pack_done = false;
+    return true;
+#endif
+}
+
+bool hd_tex_pack_running() {
+#ifdef _WIN32
+    return g_hd_tex_pack.hProcess && WaitForSingleObject(g_hd_tex_pack.hProcess, 0) == WAIT_TIMEOUT;
+#else
+    if (g_hd_tex_pack_done || g_hd_tex_pack_pid < 0) return false;
+    int status = 0;
+    const pid_t got = waitpid(g_hd_tex_pack_pid, &status, WNOHANG);
+    if (got == 0) return true;
+    if (got == g_hd_tex_pack_pid) {
+        g_hd_tex_pack_status = status;
+        g_hd_tex_pack_done = true;
+        g_hd_tex_pack_pid = -1;
+    }
+    return false;
+#endif
+}
+
+int hd_tex_pack_wait() {
+#ifdef _WIN32
+    if (!g_hd_tex_pack.hProcess) return -1;
+    WaitForSingleObject(g_hd_tex_pack.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(g_hd_tex_pack.hProcess, &code);
+    CloseHandle(g_hd_tex_pack.hProcess);
+    g_hd_tex_pack.hProcess = nullptr;
+    return static_cast<int>(code);
+#else
+    if (!g_hd_tex_pack_done && g_hd_tex_pack_pid > 0) {
+        int status = 0;
+        if (waitpid(g_hd_tex_pack_pid, &status, 0) == g_hd_tex_pack_pid) {
+            g_hd_tex_pack_status = status;
+            g_hd_tex_pack_done = true;
+        }
+        g_hd_tex_pack_pid = -1;
+    }
+    if (!g_hd_tex_pack_done) return -1;
+    if (WIFEXITED(g_hd_tex_pack_status)) return WEXITSTATUS(g_hd_tex_pack_status);
+    if (WIFSIGNALED(g_hd_tex_pack_status)) return 128 + WTERMSIG(g_hd_tex_pack_status);
+    return 1;
+#endif
+}
+
+void stop_hd_tex_pack() {
+#ifdef _WIN32
+    if (g_hd_tex_pack.hProcess) {
+        TerminateProcess(g_hd_tex_pack.hProcess, 1);
+        WaitForSingleObject(g_hd_tex_pack.hProcess, 500);
+        CloseHandle(g_hd_tex_pack.hProcess);
+        g_hd_tex_pack.hProcess = nullptr;
+    }
+#else
+    if (g_hd_tex_pack_pid > 0) {
+        kill(g_hd_tex_pack_pid, SIGTERM);
+        int status = 0;
+        waitpid(g_hd_tex_pack_pid, &status, 0);
+        g_hd_tex_pack_status = status;
+        g_hd_tex_pack_pid = -1;
+        g_hd_tex_pack_done = true;
     }
 #endif
 }

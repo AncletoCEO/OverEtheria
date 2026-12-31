@@ -170,6 +170,13 @@ int main() {
     check(env_value("PS2_HD_TEXTURES") == "0", "apply_environment exports PS2_HD_TEXTURES=0 when disabled");
     check(env_value("PS2_HD_TEXTURES_DIR").empty(), "apply_environment clears PS2_HD_TEXTURES_DIR when disabled");
 
+    std::printf("hd titlecards generator\n");
+    check(!oe::hd_tex_pack_running(), "hd_tex_pack_running is false before starting");
+    oe::Config empty_assets;
+    empty_assets.assets.clear();
+    check(!oe::start_hd_tex_pack(empty_assets, (dir / "hd-textures.log").string()),
+          "start_hd_tex_pack refuses to run with empty assets dir");
+
     fs::remove_all(dir, ec);
     if (failures) {
         std::printf("config_test: %d failed\n", failures);

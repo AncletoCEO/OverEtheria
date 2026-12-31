@@ -415,6 +415,10 @@ int main(int argc, char **argv) {
     Uint32 hd_last_poll = 0;
     int hd_textures_count = oe::count_hd_textures();
     Uint32 hd_textures_poll = 0;
+    std::string hd_tex_log = (fs::path(oe::data_dir()) / "hd-textures.log").string();
+    std::string hd_tex_message;
+    bool hd_tex_generating = false;
+    bool hd_tex_has_span = oe::hd_span_available();
 #if !defined(_WIN32)
     bool picker_open = false;
     std::string picker_dir;
@@ -643,12 +647,31 @@ int main(int argc, char **argv) {
                 if (ImGui::Checkbox(i18n::tr(i18n::Key::HdTextures), &config.hd_textures)) dirty = true;
                 wrapped_disabled(i18n::tr(i18n::Key::HdTexturesHint));
                 {
+                    ImGui::PushID("hd_textures");
                     const Uint32 now = SDL_GetTicks();
-                    if (now - hd_textures_poll > 1500) {
+                    if (hd_tex_generating && !oe::hd_tex_pack_running()) {
+                        hd_tex_generating = false;
+                        const int code = oe::hd_tex_pack_wait();
+                        hd_textures_count = oe::count_hd_textures();
+                        if (code == 0) {
+                            hd_tex_message = i18n::tr(i18n::Key::HdTexturesDone);
+                            if (hd_textures_count > 0 && !config.hd_textures) {
+                                config.hd_textures = true;
+                                dirty = true;
+                            }
+                        } else {
+                            hd_tex_message = format_message(i18n::Key::HdTexturesFailedFmt, code);
+                            const std::string detail = last_error_line(hd_tex_log);
+                            if (!detail.empty()) hd_tex_message += "\n" + detail;
+                        }
+                    } else if (now - hd_textures_poll > 1500) {
                         hd_textures_poll = now;
+                        hd_has_ffmpeg = oe::hd_ffmpeg_available();
+                        hd_tex_has_span = oe::hd_span_available();
                         hd_textures_count = oe::count_hd_textures();
                     }
                     const std::string hd_textures_dir = oe::default_hd_textures_dir();
+                    const bool assets_ok = oe::assets_ready(config);
                     if (hd_textures_count > 0) {
                         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.9f, 0.55f, 1.0f));
                         ImGui::TextWrapped(i18n::tr(i18n::Key::HdTexturesStatusFmt), hd_textures_count, hd_textures_dir.c_str());
@@ -656,12 +679,50 @@ int main(int argc, char **argv) {
                     } else {
                         wrapped_colored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), i18n::tr(i18n::Key::HdTexturesMissing));
                     }
+                    {
+                        char tools_buf[256];
+                        std::snprintf(tools_buf, sizeof tools_buf, i18n::tr(i18n::Key::HdTexturesToolsFmt),
+                                      hd_tex_has_span ? "OK" : "no", hd_has_ffmpeg ? "OK" : "MISSING");
+                        wrapped_disabled(tools_buf);
+                    }
+                    if (!assets_ok) {
+                        wrapped_colored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), i18n::tr(i18n::Key::HdTexturesNeedAssets));
+                    } else if (!hd_has_ffmpeg) {
+                        wrapped_colored(ImVec4(0.95f, 0.55f, 0.45f, 1.0f), i18n::tr(i18n::Key::HdTexturesNeedTools));
+                    }
+                    if (hd_tex_generating) {
+                        if (ImGui::Button(i18n::tr(i18n::Key::HdTexturesCancel))) {
+                            oe::stop_hd_tex_pack();
+                            hd_tex_generating = false;
+                            hd_textures_count = oe::count_hd_textures();
+                        }
+                        ImGui::SameLine();
+                        wrapped_disabled(i18n::tr(i18n::Key::HdTexturesGenerating));
+                        const std::string line = last_log_line(hd_tex_log);
+                        if (!line.empty()) wrapped_disabled(line.c_str());
+                    } else {
+                        ImGui::BeginDisabled(!assets_ok || !hd_has_ffmpeg);
+                        if (ImGui::Button(i18n::tr(i18n::Key::HdTexturesGenerate))) {
+                            hd_tex_message.clear();
+                            if (oe::start_hd_tex_pack(config, hd_tex_log)) hd_tex_generating = true;
+                        }
+                        ImGui::EndDisabled();
+                    }
+                    if (!hd_tex_generating && !hd_tex_message.empty()) {
+                        wrapped_disabled(hd_tex_message.c_str());
+                    }
                     if (ImGui::Button(i18n::tr(i18n::Key::HdTexturesOpenFolder))) {
                         std::error_code ec;
                         std::filesystem::create_directories(hd_textures_dir, ec);
                         hd_textures_count = oe::count_hd_textures();
                         oe::open_path(hd_textures_dir);
                     }
+                    ImGui::SameLine();
+                    if (ImGui::Button(i18n::tr(i18n::Key::HdTexturesOpenLog))) {
+                        std::error_code ec;
+                        if (std::filesystem::exists(hd_tex_log, ec)) oe::open_path(hd_tex_log);
+                    }
+                    ImGui::PopID();
                 }
                 ImGui::Spacing();
                 if (config.fmv_mode == "hd") {
@@ -960,6 +1021,8 @@ int main(int argc, char **argv) {
         if (oe::update_take_restart()) quit = true;
     }
 
+    if (hd_generating) oe::stop_hd_pack();
+    if (hd_tex_generating) oe::stop_hd_tex_pack();
     if (running) oe::stop_game();
     ImGui_ImplSDLRenderer2_Shutdown();
     ImGui_ImplSDL2_Shutdown();
