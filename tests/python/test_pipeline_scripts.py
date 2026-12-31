@@ -232,6 +232,24 @@ class OverlayScriptsTest(unittest.TestCase):
             self.assertIn(".patch-hash", text, label)
             self.assertIn("tools_hash_file", text, label)
 
+    def test_runtime_patch_includes_all_new_headers_and_tests(self):
+        patch = (SCRIPTS.parent / "patches" / "ps2-native-recomp-sword.patch").read_text(encoding="utf-8")
+        for rel in (
+            "host/settings_bridge.hpp",
+            "runtime/src/ee_live_trim.hpp",
+            "runtime/src/gs/gpu/hd_fmv.hpp",
+            "runtime/src/gs/gpu/hd_tex.hpp",
+            "runtime/src/iop/spu2_envelope.hpp",
+            "runtime/src/iop/spu2_mix.hpp",
+            "tests/analysis_heuristic_end.py",
+            "tests/disc_folder.cpp",
+            "tests/ee_live_trim.cpp",
+            "tests/hd_tex.cpp",
+            "tests/hd_tex_fixture.hpp",
+            "tests/spu2_envelope.cpp",
+        ):
+            self.assertIn(f"+++ b/{rel}\n", patch, f"missing new file in runtime patch: {rel}")
+
     def test_make_overlay_entries(self):
         blob = mwo3(0x100000, 0x20, 0x10)
         with tempfile.TemporaryDirectory(prefix="ovl-") as work:

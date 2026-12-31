@@ -113,7 +113,8 @@ fi
 progress 6 "engine ready"
 
 tools_hash_file="$game/build/tools/.patch-hash"
-tools_hash="$(tr -d '\r\n' < "$tools_hash_file" 2>/dev/null || true)"
+tools_hash=""
+[ -f "$tools_hash_file" ] && tools_hash="$(tr -d '\r\n' < "$tools_hash_file" 2>/dev/null || true)"
 if [ ! -x "$game/build/tools/eerecomp" ] || [ ! -x "$game/build/tools/vurecomp" ] || { [ -n "$patch_hash" ] && [ "$tools_hash" != "$patch_hash" ]; }; then
     progress 6 "building the tools"
     say "building eerecomp/vurecomp (setup.sh --native-only)"

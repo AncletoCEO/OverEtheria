@@ -2958,6 +2958,72 @@ index efb46ef..b318935 100644
      if (removed && !g->overlay_limit_said) {
          g->overlay_limit_said = true;
          say("the folder overlays\\ is at its limit (%zu images per window address, %zu in all, %u MiB): removed %zu of the images used least recently; this is said once", std::min(kOverlaysPerBase, total_limit), total_limit,
+diff --git a/runtime/src/ee_live_trim.hpp b/runtime/src/ee_live_trim.hpp
+new file mode 100644
+index 0000000..f6b13b0
+--- /dev/null
++++ b/runtime/src/ee_live_trim.hpp
+@@ -0,0 +1,60 @@
++#pragma once
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <map>
++#include <string>
++#include <vector>
++
++namespace ps2::ee::live {
++
++struct SavedOverlay {
++    std::filesystem::path file;
++    std::string name;
++    std::uint32_t base = 0;
++    std::uint64_t size = 0;
++    std::filesystem::file_time_type time{};
++};
++
++// Registered AOT MWo3 overlays (e.g. OL.BIN mission modules sharing base 0x154000)
++// are never evicted by the dynamic-window LRU limits (parity with scripts/windows.py).
++inline bool is_mwo3_overlay(const std::filesystem::path &file) {
++    std::ifstream in(file, std::ios::binary);
++    char magic[4] = {};
++    return static_cast<bool>(in.read(magic, 4)) && std::memcmp(magic, "MWo3", 4) == 0;
++}
++
++// Removes dynamic window images past the limits, least recently used first.
++// `keep` and files starting with "MWo3" are never removed and MWo3 files do not
++// consume the dynamic-window quotas.
++inline std::size_t trim_overlay_entries(std::vector<SavedOverlay> all, const std::string &keep,
++                                        std::size_t per_base_limit, std::size_t total_limit,
++                                        std::uint64_t bytes_limit) {
++    std::stable_sort(all.begin(), all.end(), [&](const SavedOverlay &a, const SavedOverlay &b) {
++        if ((a.name == keep) != (b.name == keep)) return a.name == keep;
++        return a.time > b.time;
++    });
++    const std::size_t cap_per_base = std::min(per_base_limit, total_limit);
++    std::map<std::uint32_t, std::size_t> per_base;
++    std::size_t kept = 0, removed = 0;
++    std::uint64_t bytes = 0;
++    for (const SavedOverlay &o : all) {
++        if (is_mwo3_overlay(o.file)) continue;
++        const bool fits = per_base[o.base] < cap_per_base && kept < total_limit && bytes + o.size <= bytes_limit;
++        if (fits || o.name == keep) {
++            ++per_base[o.base];
++            ++kept;
++            bytes += o.size;
++            continue;
++        }
++        std::error_code error;
++        if (std::filesystem::remove(o.file, error)) ++removed;
++    }
++    return removed;
++}
++
++}  // namespace ps2::ee::live
 diff --git a/runtime/src/gs/gif.cpp b/runtime/src/gs/gif.cpp
 index d7b8189..294f63f 100644
 --- a/runtime/src/gs/gif.cpp
@@ -5889,6 +5955,1104 @@ index ce35d44..7004f4f 100644
  }
  
  fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
+diff --git a/runtime/src/gs/gpu/hd_fmv.hpp b/runtime/src/gs/gpu/hd_fmv.hpp
+new file mode 100644
+index 0000000..ba785a5
+--- /dev/null
++++ b/runtime/src/gs/gpu/hd_fmv.hpp
+@@ -0,0 +1,434 @@
++#pragma once
++
++#include "ps2/disc.hpp"
++#include "ps2/os.hpp"
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#endif
++
++namespace ps2::gs::gpu::hd_fmv {
++
++struct FrameView {
++    const std::uint32_t *pixels = nullptr;
++    std::uint32_t width = 0;
++    std::uint32_t height = 0;
++    std::uint64_t seq = 0;
++    bool active = false;
++};
++
++namespace detail {
++
++inline std::string quote_arg(const std::string &s) {
++    std::string out = "\"";
++    for (char c : s) {
++        if (c == '"') out += "\\\"";
++        else out += c;
++    }
++    out += '"';
++    return out;
++}
++
++inline std::string find_tool(const char *env_override, const char *base_name) {
++    namespace fs = std::filesystem;
++#ifdef _WIN32
++    const char *exe = std::strcmp(base_name, "ffmpeg") == 0 ? "ffmpeg.exe" : "ffprobe.exe";
++#else
++    const char *exe = base_name;
++#endif
++    if (env_override) {
++        const std::string over = os::env(env_override);
++        if (!over.empty()) {
++            const fs::path p(over);
++            std::error_code ec;
++            if (fs::is_regular_file(p, ec) && !ec) return p.string();
++            const fs::path joined = p / exe;
++            if (fs::is_regular_file(joined, ec) && !ec) return joined.string();
++        }
++    }
++    // Check sibling of PS2_FFMPEG when locating ffprobe.
++    if (std::strcmp(base_name, "ffprobe") == 0) {
++        const std::string ff = os::env("PS2_FFMPEG");
++        if (!ff.empty()) {
++            const fs::path p(ff);
++            std::error_code ec;
++            const fs::path sib = fs::is_directory(p, ec) ? (p / exe) : (p.parent_path() / exe);
++            if (fs::is_regular_file(sib, ec) && !ec) return sib.string();
++        }
++    }
++    // Search PATH.
++    const std::string path_env = os::env("PATH");
++#ifdef _WIN32
++    constexpr char sep = ';';
++#else
++    constexpr char sep = ':';
++#endif
++    std::size_t start = 0;
++    while (start <= path_env.size()) {
++        const std::size_t end = path_env.find(sep, start);
++        const std::string dir = path_env.substr(start, end == std::string::npos ? std::string::npos : end - start);
++        if (!dir.empty()) {
++            const fs::path cand = fs::path(dir) / exe;
++            std::error_code ec;
++            if (fs::is_regular_file(cand, ec) && !ec) return cand.string();
++        }
++        if (end == std::string::npos) break;
++        start = end + 1;
++    }
++    return {};
++}
++
++struct Pipe {
++#ifdef _WIN32
++    HANDLE read_handle = nullptr;
++    HANDLE proc_handle = nullptr;
++    HANDLE job_handle = nullptr;
++#else
++    std::FILE *fp = nullptr;
++#endif
++    bool open_read(const std::string &cmd) {
++        close();
++#ifdef _WIN32
++        SECURITY_ATTRIBUTES sa{};
++        sa.nLength = sizeof(sa);
++        sa.bInheritHandle = TRUE;
++        HANDLE read_pipe = nullptr, write_pipe = nullptr;
++        if (!CreatePipe(&read_pipe, &write_pipe, &sa, 1u << 20)) return false;
++        SetHandleInformation(read_pipe, HANDLE_FLAG_INHERIT, 0);
++        // Never inherit parent's stderr/stdout pipes (prevents ffmpeg from keeping log readers/subprocess.run open on exit).
++        HANDLE nul_err = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
++        // Restrict inherited handles to ONLY write_pipe (and nul_err) so ffmpeg never pins the log tee pipe in on_exit().
++        STARTUPINFOEXA siex{};
++        siex.StartupInfo.cb = sizeof(siex);
++        siex.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
++        siex.StartupInfo.wShowWindow = SW_HIDE;
++        siex.StartupInfo.hStdOutput = write_pipe;
++        siex.StartupInfo.hStdError = (nul_err != INVALID_HANDLE_VALUE) ? nul_err : nullptr;
++        siex.StartupInfo.hStdInput = nullptr;
++        HANDLE inherit_list[2] = {write_pipe, nul_err};
++        DWORD inherit_count = (nul_err != INVALID_HANDLE_VALUE) ? 2u : 1u;
++        SIZE_T attr_size = 0;
++        InitializeProcThreadAttributeList(nullptr, 1, 0, &attr_size);
++        std::vector<std::uint8_t> attr_buf(attr_size);
++        LPPROC_THREAD_ATTRIBUTE_LIST attr_list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attr_buf.data());
++        DWORD flags = CREATE_NO_WINDOW;
++        if (InitializeProcThreadAttributeList(attr_list, 1, 0, &attr_size) &&
++            UpdateProcThreadAttribute(attr_list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
++                                      inherit_list, inherit_count * sizeof(HANDLE), nullptr, nullptr)) {
++            siex.lpAttributeList = attr_list;
++            flags |= EXTENDED_STARTUPINFO_PRESENT;
++        }
++        PROCESS_INFORMATION pi{};
++        std::string mutable_cmd = cmd;
++        const BOOL ok = CreateProcessA(nullptr, mutable_cmd.data(), nullptr, nullptr, TRUE,
++                                       flags, nullptr, nullptr, &siex.StartupInfo, &pi);
++        if (siex.lpAttributeList) DeleteProcThreadAttributeList(siex.lpAttributeList);
++        CloseHandle(write_pipe);
++        if (nul_err != INVALID_HANDLE_VALUE) CloseHandle(nul_err);
++        if (!ok) {
++            CloseHandle(read_pipe);
++            return false;
++        }
++        // Attach child to a kill-on-close Job Object so ffmpeg exits even under std::_Exit() or crash.
++        HANDLE job = CreateJobObjectA(nullptr, nullptr);
++        if (job) {
++            JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
++            jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
++            SetInformationJobObject(job, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
++            AssignProcessToJobObject(job, pi.hProcess);
++        }
++        CloseHandle(pi.hThread);
++        std::lock_guard<std::mutex> lock(pipe_mu_);
++        read_handle = read_pipe;
++        proc_handle = pi.hProcess;
++        job_handle = job;
++        return true;
++#else
++        fp = popen(cmd.c_str(), "r");
++        return fp != nullptr;
++#endif
++    }
++
++    bool read_exact(void *dst, std::size_t bytes) {
++        auto *out = static_cast<std::uint8_t *>(dst);
++        std::size_t got_total = 0;
++        while (got_total < bytes) {
++#ifdef _WIN32
++            HANDLE rh = nullptr;
++            {
++                std::lock_guard<std::mutex> lock(pipe_mu_);
++                rh = read_handle;
++            }
++            if (!rh) return false;
++            DWORD got = 0;
++            const DWORD want = static_cast<DWORD>(std::min<std::size_t>(bytes - got_total, 1u << 20));
++            if (!ReadFile(rh, out + got_total, want, &got, nullptr) || got == 0) return false;
++            got_total += got;
++#else
++            if (!fp) return false;
++            const std::size_t got = std::fread(out + got_total, 1, bytes - got_total, fp);
++            if (got == 0) return false;
++            got_total += got;
++#endif
++        }
++        return true;
++    }
++
++    void terminate_process() {
++#ifdef _WIN32
++        std::lock_guard<std::mutex> lock(pipe_mu_);
++        if (proc_handle) {
++            TerminateProcess(proc_handle, 0);
++            WaitForSingleObject(proc_handle, 500);
++            CloseHandle(proc_handle);
++            proc_handle = nullptr;
++        }
++        if (job_handle) {
++            CloseHandle(job_handle);
++            job_handle = nullptr;
++        }
++#else
++        (void)0;
++#endif
++    }
++
++    void close() {
++#ifdef _WIN32
++        terminate_process();
++        std::lock_guard<std::mutex> lock(pipe_mu_);
++        if (read_handle) {
++            CloseHandle(read_handle);
++            read_handle = nullptr;
++        }
++#else
++        if (fp) {
++            pclose(fp);
++            fp = nullptr;
++        }
++#endif
++    }
++
++    ~Pipe() { close(); }
++private:
++#ifdef _WIN32
++    std::mutex pipe_mu_;
++#endif
++};
++
++inline bool probe_video(const std::string &ffprobe, const std::string &video_path,
++                        std::uint32_t &w, std::uint32_t &h, double &fps) {
++    if (ffprobe.empty()) return false;
++    const std::string cmd = quote_arg(ffprobe) +
++                            " -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate"
++                            " -of csv=p=0:s=x " + quote_arg(video_path);
++    Pipe pipe;
++    if (!pipe.open_read(cmd)) return false;
++    char buf[128] = {};
++    std::size_t n = 0;
++    while (n + 1 < sizeof(buf)) {
++        char ch = 0;
++        if (!pipe.read_exact(&ch, 1)) break;
++        if (ch == '\n' || ch == '\r') break;
++        buf[n++] = ch;
++    }
++    pipe.close();
++    unsigned pw = 0, ph = 0, num = 0, den = 1;
++    if (std::sscanf(buf, "%ux%ux%u/%u", &pw, &ph, &num, &den) >= 2 && pw > 0 && ph > 0) {
++        w = pw;
++        h = ph;
++        fps = (num > 0 && den > 0) ? static_cast<double>(num) / static_cast<double>(den) : 29.97;
++        return true;
++    }
++    return false;
++}
++
++}  // namespace detail
++
++class Player {
++public:
++    ~Player() {
++        stopping_.store(true, std::memory_order_release);
++        pipe_.terminate_process();
++        // Avoid joining during static destruction on Windows (ExitProcess may already have stopped worker threads).
++        if (worker_.joinable()) worker_.detach();
++        pipe_.close();
++    }
++
++    void stop() {
++        stopping_.store(true, std::memory_order_release);
++        // Terminate child first so ReadFile receives EOF/ERROR_BROKEN_PIPE, then join, then close read_handle.
++        pipe_.terminate_process();
++        if (worker_.joinable()) worker_.join();
++        pipe_.close();
++        std::lock_guard<std::mutex> lock(mu_);
++        active_ = false;
++        current_path_.clear();
++        has_frame_ = false;
++        stopping_.store(false, std::memory_order_release);
++    }
++
++    // Updates playback state for the current emulation frame and returns the latest decoded HD RGBA frame (if active).
++    FrameView tick(std::uint64_t game_frame, double game_fps) {
++        const std::string forced = os::env("PS2_HD_FMV_FILE");
++        std::string want_path;
++        double want_scr = -1.0;
++        std::uint64_t want_seq = 0;
++        bool want_active = false;
++
++        if (!forced.empty()) {
++            want_path = forced;
++            want_seq = 1;
++            want_active = true;
++            if (const std::string st = os::env("PS2_HD_FMV_START"); !st.empty()) want_scr = std::atof(st.c_str());
++        } else {
++            const disc::ActiveMovie m = disc::active_movie();
++            if (m.active && !m.hd_path.empty() && game_frame >= m.read_frame && (game_frame - m.read_frame) <= 600) {
++                want_path = m.hd_path;
++                want_scr = m.scr_seconds;
++                want_seq = m.open_seq;
++                want_active = true;
++            }
++        }
++
++        if (!want_active) {
++            if (active_ || worker_.joinable()) stop();
++            return {};
++        }
++
++        target_frame_.store(game_frame, std::memory_order_relaxed);
++        const bool need_start = (!active_ || want_path != current_path_ || want_seq != current_seq_);
++        if (need_start) {
++            start_stream(want_path, want_seq, want_scr >= 0.0 ? want_scr : 0.0, game_frame, game_fps > 0.0 ? game_fps : 50.0);
++        }
++
++        std::lock_guard<std::mutex> lock(mu_);
++        if (!active_ || !has_frame_ || width_ == 0 || height_ == 0) return {};
++        return FrameView{front_.data(), width_, height_, frame_seq_, true};
++    }
++
++private:
++    void start_stream(const std::string &path, std::uint64_t seq, double start_sec,
++                      std::uint64_t base_frame, double game_fps) {
++        stop();
++        const std::string ffmpeg = detail::find_tool("PS2_FFMPEG", "ffmpeg");
++        const std::string ffprobe = detail::find_tool("PS2_FFPROBE", "ffprobe");
++        if (ffmpeg.empty()) {
++            if (!warned_no_ffmpeg_) {
++                warned_no_ffmpeg_ = true;
++                std::fprintf(stderr, "[hd-fmv] ffmpeg not found (set PS2_FFMPEG or add to PATH); falling back to realtime mode\n");
++            }
++            return;
++        }
++        std::uint32_t w = 0, h = 0;
++        double fps = 29.97;
++        if (!detail::probe_video(ffprobe, path, w, h, fps)) {
++            std::fprintf(stderr, "[hd-fmv] cannot probe %s (ffprobe=%s); falling back to realtime mode\n",
++                         path.c_str(), ffprobe.empty() ? "missing" : ffprobe.c_str());
++            current_path_ = path;
++            current_seq_ = seq;
++            active_ = false;
++            return;
++        }
++        char ss_buf[32];
++        std::snprintf(ss_buf, sizeof(ss_buf), "%.3f", std::max(0.0, start_sec));
++        const std::string cmd = detail::quote_arg(ffmpeg) +
++                                " -hide_banner -loglevel error -ss " + ss_buf +
++                                " -i " + detail::quote_arg(path) +
++                                " -f rawvideo -pix_fmt rgba -";
++        if (!pipe_.open_read(cmd)) {
++            std::fprintf(stderr, "[hd-fmv] failed to spawn ffmpeg for %s; falling back to realtime mode\n", path.c_str());
++            current_path_ = path;
++            current_seq_ = seq;
++            active_ = false;
++            return;
++        }
++        {
++            std::lock_guard<std::mutex> lock(mu_);
++            width_ = w;
++            height_ = h;
++            video_fps_ = fps;
++            game_fps_ = game_fps;
++            base_frame_ = base_frame;
++            start_sec_ = std::max(0.0, start_sec);
++            current_path_ = path;
++            current_seq_ = seq;
++            front_.assign(static_cast<std::size_t>(w) * h, 0);
++            back_.assign(static_cast<std::size_t>(w) * h, 0);
++            has_frame_ = false;
++            active_ = true;
++            ++frame_seq_;
++        }
++        std::fprintf(stderr, "[hd-fmv] playing %s (%ux%u @ %.2f fps, start %.2f s) via ffmpeg pipe\n",
++                     path.c_str(), w, h, fps, std::max(0.0, start_sec));
++        stopping_.store(false, std::memory_order_release);
++        worker_ = std::thread([this, w, h, fps, base_frame, game_fps] {
++            const std::size_t bytes = static_cast<std::size_t>(w) * h * 4;
++            std::uint64_t decoded = 0;
++            while (!stopping_.load(std::memory_order_acquire)) {
++                // Pace reader to game frame clock so pause freezes cleanly and fast-forward stays synced.
++                if (decoded > 0) {
++                    const std::uint64_t cur_gf = target_frame_.load(std::memory_order_relaxed);
++                    const double elapsed_game_s = cur_gf >= base_frame
++                                                      ? static_cast<double>(cur_gf - base_frame) / game_fps
++                                                      : 0.0;
++                    const double next_video_s = static_cast<double>(decoded) / fps;
++                    if (next_video_s > elapsed_game_s + (0.5 / fps)) {
++                        std::this_thread::sleep_for(std::chrono::milliseconds(4));
++                        continue;
++                    }
++                }
++                if (!pipe_.read_exact(back_.data(), bytes)) break;
++                {
++                    std::lock_guard<std::mutex> lock(mu_);
++                    front_.swap(back_);
++                    has_frame_ = true;
++                    ++frame_seq_;
++                }
++                ++decoded;
++            }
++            if (!stopping_.load(std::memory_order_acquire)) {
++                std::lock_guard<std::mutex> lock(mu_);
++                active_ = false;
++            }
++        });
++    }
++
++    detail::Pipe pipe_;
++    std::thread worker_;
++    std::mutex mu_;
++    std::atomic<bool> stopping_{false};
++    std::atomic<std::uint64_t> target_frame_{0};
++    std::vector<std::uint32_t> front_;
++    std::vector<std::uint32_t> back_;
++    std::uint32_t width_ = 0;
++    std::uint32_t height_ = 0;
++    double video_fps_ = 29.97;
++    double game_fps_ = 50.0;
++    double start_sec_ = 0.0;
++    std::uint64_t base_frame_ = 0;
++    std::uint64_t current_seq_ = 0;
++    std::uint64_t frame_seq_ = 0;
++    std::string current_path_;
++    bool has_frame_ = false;
++    bool active_ = false;
++    bool warned_no_ffmpeg_ = false;
++};
++
++}  // namespace ps2::gs::gpu::hd_fmv
+diff --git a/runtime/src/gs/gpu/hd_tex.hpp b/runtime/src/gs/gpu/hd_tex.hpp
+new file mode 100644
+index 0000000..754ddb5
+--- /dev/null
++++ b/runtime/src/gs/gpu/hd_tex.hpp
+@@ -0,0 +1,652 @@
++#pragma once
++
++// HD texture replacement for 2D asset textures (title-card illustrations, menus): content hash,
++// folder index of <hash16>*.png files, lightweight PNG codec (no zlib dependency) and a bounded
++// LRU cache of GPU slots. The GPU upload side lives in gpu.cpp.
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstring>
++#include <filesystem>
++#include <list>
++#include <string>
++#include <unordered_map>
++#include <utility>
++#include <vector>
++
++namespace ps2::gs::gpu::hd_tex {
++
++inline std::uint64_t fnv1a64(const std::uint8_t *data, std::size_t size, std::uint64_t seed = 0xCBF29CE484222325ull) {
++    std::uint64_t h = seed;
++    for (std::size_t i = 0; i < size; ++i) {
++        h ^= data[i];
++        h *= 0x100000001B3ull;
++    }
++    return h;
++}
++
++// Canonical content hash: little-endian width, height, then R,G,B,A bytes of every texel.
++// Stable across PS2_SCALE and VRAM layouts; the RGBA words use the shader's packing (R in the low byte).
++inline std::uint64_t content_hash(std::uint32_t width, std::uint32_t height, const std::uint32_t *rgba) {
++    const std::uint8_t header[8] = {static_cast<std::uint8_t>(width), static_cast<std::uint8_t>(width >> 8),
++                                    static_cast<std::uint8_t>(width >> 16), static_cast<std::uint8_t>(width >> 24),
++                                    static_cast<std::uint8_t>(height), static_cast<std::uint8_t>(height >> 8),
++                                    static_cast<std::uint8_t>(height >> 16), static_cast<std::uint8_t>(height >> 24)};
++    std::uint64_t h = fnv1a64(header, sizeof header);
++    for (std::size_t i = 0, n = static_cast<std::size_t>(width) * height; i < n; ++i) {
++        const std::uint32_t c = rgba[i];
++        const std::uint8_t bytes[4] = {static_cast<std::uint8_t>(c), static_cast<std::uint8_t>(c >> 8),
++                                       static_cast<std::uint8_t>(c >> 16), static_cast<std::uint8_t>(c >> 24)};
++        h = fnv1a64(bytes, sizeof bytes, h);
++    }
++    return h;
++}
++
++struct Image {
++    std::uint32_t width = 0, height = 0;
++    std::vector<std::uint32_t> rgba;  // packed like decoded[] (R low byte, then G, B, A)
++};
++
++// ---- CRC32 ----
++inline std::uint32_t crc32(const std::uint8_t *data, std::size_t size, std::uint32_t seed = 0) {
++    static const std::array<std::uint32_t, 256> table = [] {
++        std::array<std::uint32_t, 256> t{};
++        for (std::uint32_t i = 0; i < 256; ++i) {
++            std::uint32_t c = i;
++            for (int k = 0; k < 8; ++k) c = (c & 1u) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
++            t[i] = c;
++        }
++        return t;
++    }();
++    std::uint32_t c = seed ^ 0xFFFFFFFFu;
++    for (std::size_t i = 0; i < size; ++i) c = table[(c ^ data[i]) & 0xFFu] ^ (c >> 8);
++    return c ^ 0xFFFFFFFFu;
++}
++
++// ---- DEFLATE/ZLIB inflate (RFC 1951/1950) ----
++namespace detail {
++
++struct BitReader {
++    const std::uint8_t *data = nullptr;
++    std::size_t size = 0, pos = 0;
++    std::uint64_t buf = 0;
++    int bits = 0;
++
++    bool ensure(int count) {
++        while (bits < count) {
++            if (pos >= size) return false;
++            buf |= static_cast<std::uint64_t>(data[pos++]) << bits;
++            bits += 8;
++        }
++        return true;
++    }
++    bool get(int count, std::uint32_t &value) {
++        if (!ensure(count)) return false;
++        value = static_cast<std::uint32_t>(buf & ((1ull << count) - 1u));
++        buf >>= count;
++        bits -= count;
++        return true;
++    }
++    void align() {
++        const int drop = bits & 7;
++        buf >>= drop;
++        bits -= drop;
++    }
++    bool read_byte(std::uint8_t &b) {
++        if (bits >= 8) {
++            b = static_cast<std::uint8_t>(buf & 0xFFu);
++            buf >>= 8;
++            bits -= 8;
++            return true;
++        }
++        if (pos >= size) return false;
++        b = data[pos++];
++        return true;
++    }
++};
++
++struct Huffman {
++    std::vector<int> count;    // number of codes per length (index 1..15)
++    std::vector<int> symbols;  // symbols sorted by code length
++
++    bool build(const std::vector<int> &lengths, int max_bits = 15) {
++        count.assign(static_cast<std::size_t>(max_bits) + 1, 0);
++        for (int len : lengths) {
++            if (len < 0 || len > max_bits) return false;
++            if (len) ++count[static_cast<std::size_t>(len)];
++        }
++        int left = 1;
++        for (int len = 1; len <= max_bits; ++len) {
++            left <<= 1;
++            left -= count[static_cast<std::size_t>(len)];
++            if (left < 0) return false;  // over-subscribed
++        }
++        std::vector<int> offs(static_cast<std::size_t>(max_bits) + 1, 0);
++        for (int len = 1; len < max_bits; ++len)
++            offs[static_cast<std::size_t>(len + 1)] = offs[static_cast<std::size_t>(len)] + count[static_cast<std::size_t>(len)];
++        symbols.assign(static_cast<std::size_t>(offs[static_cast<std::size_t>(max_bits)] + count[static_cast<std::size_t>(max_bits)]), 0);
++        for (std::size_t sym = 0; sym < lengths.size(); ++sym) {
++            const int len = lengths[sym];
++            if (len) symbols[static_cast<std::size_t>(offs[static_cast<std::size_t>(len)]++)] = static_cast<int>(sym);
++        }
++        return true;
++    }
++
++    bool decode(BitReader &r, int &symbol, int max_bits = 15) const {
++        int code = 0, first = 0, index = 0;
++        for (int len = 1; len <= max_bits; ++len) {
++            std::uint32_t bit = 0;
++            if (!r.get(1, bit)) return false;
++            code |= static_cast<int>(bit);
++            const int count_len = count[static_cast<std::size_t>(len)];
++            if (code - first < count_len) {
++                symbol = symbols[static_cast<std::size_t>(index + (code - first))];
++                return true;
++            }
++            index += count_len;
++            first += count_len;
++            first <<= 1;
++            code <<= 1;
++        }
++        return false;
++    }
++};
++
++inline bool inflate(const std::uint8_t *data, std::size_t size, std::size_t limit, std::vector<std::uint8_t> &out) {
++    out.clear();
++    if (size < 6) return false;
++    const std::uint8_t cmf = data[0], flg = data[1];
++    if ((cmf & 0x0Fu) != 8u || (cmf >> 4) > 7u || ((static_cast<unsigned>(cmf) << 8) | flg) % 31 != 0) return false;
++    if ((flg & 0x20u) != 0u) return false;  // preset dictionaries are not supported
++    BitReader r{data + 2, size - 6, 0, 0, 0};
++    static const int kLenBase[29] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59,
++                                     67, 83, 99, 115, 131, 163, 195, 227, 258};
++    static const int kLenExtra[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
++    static const int kDistBase[30] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769,
++                                      1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
++    static const int kDistExtra[30] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
++    bool last = false;
++    while (!last) {
++        std::uint32_t final_bit = 0, type = 0;
++        if (!r.get(1, final_bit) || !r.get(2, type)) return false;
++        last = final_bit != 0u;
++        if (type == 0u) {
++            r.align();
++            std::uint8_t a = 0, b = 0, c = 0, d = 0;
++            if (!r.read_byte(a) || !r.read_byte(b) || !r.read_byte(c) || !r.read_byte(d)) return false;
++            const std::uint32_t len = static_cast<std::uint32_t>(a) | (static_cast<std::uint32_t>(b) << 8);
++            const std::uint32_t nlen = static_cast<std::uint32_t>(c) | (static_cast<std::uint32_t>(d) << 8);
++            if ((len ^ 0xFFFFu) != nlen) return false;
++            if (out.size() + len > limit) return false;
++            for (std::uint32_t i = 0; i < len; ++i) {
++                std::uint8_t byte = 0;
++                if (!r.read_byte(byte)) return false;
++                out.push_back(byte);
++            }
++            continue;
++        }
++        if (type != 1u && type != 2u) return false;
++        Huffman lit, dist;
++        if (type == 1u) {
++            std::vector<int> lit_len(288, 0), dist_len(32, 0);
++            for (int i = 0; i < 144; ++i) lit_len[i] = 8;
++            for (int i = 144; i < 256; ++i) lit_len[i] = 9;
++            for (int i = 256; i < 280; ++i) lit_len[i] = 7;
++            for (int i = 280; i < 288; ++i) lit_len[i] = 8;
++            for (int i = 0; i < 32; ++i) dist_len[i] = 5;
++            if (!lit.build(lit_len) || !dist.build(dist_len)) return false;
++        } else {
++            std::uint32_t hlit = 0, hdist = 0, hclen = 0;
++            if (!r.get(5, hlit) || !r.get(5, hdist) || !r.get(4, hclen)) return false;
++            const int nlit = static_cast<int>(hlit) + 257, ndist = static_cast<int>(hdist) + 1, nclen = static_cast<int>(hclen) + 4;
++            if (nlit > 286 || ndist > 30) return false;
++            static const int kOrder[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
++            std::vector<int> clen(19, 0);
++            for (int i = 0; i < nclen; ++i) {
++                std::uint32_t v = 0;
++                if (!r.get(3, v)) return false;
++                clen[static_cast<std::size_t>(kOrder[i])] = static_cast<int>(v);
++            }
++            Huffman code_len;
++            if (!code_len.build(clen, 7)) return false;
++            std::vector<int> lengths;
++            lengths.reserve(static_cast<std::size_t>(nlit + ndist));
++            while (static_cast<int>(lengths.size()) < nlit + ndist) {
++                int sym = 0;
++                if (!code_len.decode(r, sym, 7)) return false;
++                if (sym < 16) {
++                    lengths.push_back(sym);
++                } else if (sym == 16) {
++                    std::uint32_t rep = 0;
++                    if (lengths.empty() || !r.get(2, rep)) return false;
++                    const int prev = lengths.back();
++                    for (int i = 0; i < static_cast<int>(rep) + 3; ++i) lengths.push_back(prev);
++                } else if (sym == 17) {
++                    std::uint32_t rep = 0;
++                    if (!r.get(3, rep)) return false;
++                    for (int i = 0; i < static_cast<int>(rep) + 3; ++i) lengths.push_back(0);
++                } else {
++                    std::uint32_t rep = 0;
++                    if (!r.get(7, rep)) return false;
++                    for (int i = 0; i < static_cast<int>(rep) + 11; ++i) lengths.push_back(0);
++                }
++                if (static_cast<int>(lengths.size()) > nlit + ndist) return false;
++            }
++            std::vector<int> lit_len(lengths.begin(), lengths.begin() + nlit);
++            std::vector<int> dist_len(lengths.begin() + nlit, lengths.end());
++            if (!lit.build(lit_len) || !dist.build(dist_len)) return false;
++        }
++        for (;;) {
++            int sym = 0;
++            if (!lit.decode(r, sym)) return false;
++            if (sym < 256) {
++                if (out.size() + 1 > limit) return false;
++                out.push_back(static_cast<std::uint8_t>(sym));
++            } else if (sym == 256) {
++                break;
++            } else {
++                const int li = sym - 257;
++                if (li < 0 || li >= 29) return false;
++                std::uint32_t extra = 0;
++                if (!r.get(kLenExtra[li], extra)) return false;
++                const int length = kLenBase[li] + static_cast<int>(extra);
++                int dsym = 0;
++                if (!dist.decode(r, dsym)) return false;
++                if (dsym < 0 || dsym >= 30) return false;
++                if (!r.get(kDistExtra[dsym], extra)) return false;
++                const int distance = kDistBase[dsym] + static_cast<int>(extra);
++                if (distance <= 0 || static_cast<std::size_t>(distance) > out.size()) return false;
++                if (out.size() + static_cast<std::size_t>(length) > limit) return false;
++                for (int i = 0; i < length; ++i)
++                    out.push_back(out[out.size() - static_cast<std::size_t>(distance)]);
++            }
++        }
++    }
++    // Adler-32 stored big-endian in the last 4 bytes of the zlib stream.
++    const std::uint32_t stored = (static_cast<std::uint32_t>(data[size - 4]) << 24) |
++                                 (static_cast<std::uint32_t>(data[size - 3]) << 16) |
++                                 (static_cast<std::uint32_t>(data[size - 2]) << 8) | data[size - 1];
++    std::uint32_t a = 1, b = 0;
++    for (std::uint8_t byte : out) {
++        a = (a + byte) % 65521u;
++        b = (b + a) % 65521u;
++    }
++    return stored == ((b << 16) | a);
++}
++
++inline void append_chunk(std::vector<std::uint8_t> &out, const char type[4], const std::uint8_t *data, std::size_t size) {
++    auto put32 = [&](std::uint32_t v) {
++        out.push_back(static_cast<std::uint8_t>(v >> 24));
++        out.push_back(static_cast<std::uint8_t>(v >> 16));
++        out.push_back(static_cast<std::uint8_t>(v >> 8));
++        out.push_back(static_cast<std::uint8_t>(v));
++    };
++    put32(static_cast<std::uint32_t>(size));
++    std::vector<std::uint8_t> body(4 + size);
++    std::memcpy(body.data(), type, 4);
++    if (size) std::memcpy(body.data() + 4, data, size);
++    out.insert(out.end(), body.begin(), body.end());
++    put32(crc32(body.data(), body.size()));
++}
++
++}  // namespace detail
++
++// Decodes 8-bit non-interlaced RGB/RGBA/gray PNG (common HD texture exports; palette PNGs rejected).
++inline bool decode_png(const std::uint8_t *data, std::size_t size, Image &out, std::string *error = nullptr) {
++    auto fail = [&](const char *why) {
++        if (error) *error = why;
++        return false;
++    };
++    static const std::uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
++    if (size < 8 || std::memcmp(data, sig, 8) != 0) return fail("not a PNG");
++    std::size_t pos = 8;
++    std::uint32_t width = 0, height = 0;
++    int bit_depth = 0, color_type = -1, compression = 0, filter = 0, interlace = 0;
++    bool have_ihdr = false, have_iend = false;
++    std::vector<std::uint8_t> idat;
++    std::size_t idat_limit = 64u << 20;
++    while (pos + 12 <= size) {
++        auto be32 = [&](std::size_t at) {
++            return (static_cast<std::uint32_t>(data[at]) << 24) | (static_cast<std::uint32_t>(data[at + 1]) << 16) |
++                   (static_cast<std::uint32_t>(data[at + 2]) << 8) | data[at + 3];
++        };
++        const std::uint32_t len = be32(pos);
++        const char *type = reinterpret_cast<const char *>(data + pos + 4);
++        if (len > size - pos - 12) return fail("truncated chunk");
++        const std::uint8_t *payload = data + pos + 8;
++        const std::uint32_t stored_crc = be32(pos + 8 + len);
++        if (crc32(data + pos + 4, static_cast<std::size_t>(len) + 4) != stored_crc) return fail("bad chunk CRC");
++        if (std::memcmp(type, "IHDR", 4) == 0) {
++            if (len != 13) return fail("bad IHDR");
++            width = be32(pos + 8);
++            height = be32(pos + 12);
++            bit_depth = payload[8];
++            color_type = payload[9];
++            compression = payload[10];
++            filter = payload[11];
++            interlace = payload[12];
++            have_ihdr = true;
++        } else if (std::memcmp(type, "IDAT", 4) == 0) {
++            if (idat.size() + len > idat_limit) return fail("IDAT too large");
++            idat.insert(idat.end(), payload, payload + len);
++        } else if (std::memcmp(type, "IEND", 4) == 0) {
++            have_iend = true;
++            break;
++        }
++        pos += 12 + len;
++    }
++    if (!have_ihdr || !have_iend || idat.empty()) return fail("missing PNG chunks");
++    if (width == 0 || height == 0 || width > 8192 || height > 8192) return fail("bad PNG size");
++    if (bit_depth != 8 || compression != 0 || filter != 0 || interlace != 0) return fail("unsupported PNG mode (8-bit non-interlaced required)");
++    int bytes_per_pixel = 0;
++    switch (color_type) {
++    case 0: bytes_per_pixel = 1; break;  // gray
++    case 2: bytes_per_pixel = 3; break;  // RGB
++    case 4: bytes_per_pixel = 2; break;  // gray + alpha
++    case 6: bytes_per_pixel = 4; break;  // RGBA
++    default: return fail("unsupported PNG color type (palette or depth not supported)");
++    }
++    const std::size_t stride = static_cast<std::size_t>(width) * static_cast<std::size_t>(bytes_per_pixel);
++    const std::size_t raw_size = (stride + 1) * height;
++    if (raw_size > (128u << 20)) return fail("PNG too large");
++    std::vector<std::uint8_t> raw;
++    if (!detail::inflate(idat.data(), idat.size(), raw_size, raw)) return fail("bad PNG deflate stream");
++    if (raw.size() != raw_size) return fail("truncated PNG image data");
++    std::vector<std::uint8_t> lines(stride * height);
++    std::vector<std::uint8_t> prev(stride, 0), cur(stride, 0);
++    for (std::uint32_t y = 0; y < height; ++y) {
++        const std::uint8_t *src = raw.data() + static_cast<std::size_t>(y) * (stride + 1);
++        const int kind = src[0];
++        for (std::size_t i = 0; i < stride; ++i) {
++            const int a = i >= static_cast<std::size_t>(bytes_per_pixel) ? cur[i - static_cast<std::size_t>(bytes_per_pixel)] : 0;
++            const int b = prev[i];
++            const int c = i >= static_cast<std::size_t>(bytes_per_pixel) ? prev[i - static_cast<std::size_t>(bytes_per_pixel)] : 0;
++            const int x = src[1 + i];
++            int v = x;
++            switch (kind) {
++            case 0: break;
++            case 1: v = (x + a) & 0xFF; break;
++            case 2: v = (x + b) & 0xFF; break;
++            case 3: v = (x + ((a + b) >> 1)) & 0xFF; break;
++            case 4: {
++                const int p = a + b - c;
++                const int pa = p > a ? p - a : a - p;
++                const int pb = p > b ? p - b : b - p;
++                const int pc = p > c ? p - c : c - p;
++                const int pred = (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
++                v = (x + pred) & 0xFF;
++                break;
++            }
++            default: return fail("unknown PNG filter");
++            }
++            cur[i] = static_cast<std::uint8_t>(v);
++        }
++        std::memcpy(lines.data() + static_cast<std::size_t>(y) * stride, cur.data(), stride);
++        prev.swap(cur);
++    }
++    out.width = width;
++    out.height = height;
++    out.rgba.assign(static_cast<std::size_t>(width) * height, 0);
++    for (std::uint32_t y = 0; y < height; ++y) {
++        const std::uint8_t *line = lines.data() + static_cast<std::size_t>(y) * stride;
++        for (std::uint32_t x = 0; x < width; ++x) {
++            std::uint32_t r = 0, g = 0, b = 0, a = 255;
++            const std::uint8_t *px = line + static_cast<std::size_t>(x) * static_cast<std::size_t>(bytes_per_pixel);
++            if (color_type == 0) {
++                r = g = b = px[0];
++            } else if (color_type == 2) {
++                r = px[0]; g = px[1]; b = px[2];
++            } else if (color_type == 4) {
++                r = g = b = px[0]; a = px[1];
++            } else {
++                r = px[0]; g = px[1]; b = px[2]; a = px[3];
++            }
++            out.rgba[static_cast<std::size_t>(y) * width + x] = r | (g << 8) | (b << 16) | (a << 24);
++        }
++    }
++    return true;
++}
++
++// Writes an RGBA PNG with uncompressed stored deflate blocks (enough for the local texture dump).
++inline bool encode_png(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t height, std::vector<std::uint8_t> &out, std::string *error = nullptr) {
++    auto fail = [&](const char *why) {
++        if (error) *error = why;
++        return false;
++    };
++    if (!rgba || !width || !height) return fail("bad image");
++    const std::size_t row_bytes = static_cast<std::size_t>(width) * 4;
++    std::vector<std::uint8_t> raw;
++    raw.reserve((row_bytes + 1) * height);
++    for (std::uint32_t y = 0; y < height; ++y) {
++        raw.push_back(0);  // filter: none
++        for (std::uint32_t x = 0; x < width; ++x) {
++            const std::uint32_t c = rgba[static_cast<std::size_t>(y) * width + x];
++            raw.push_back(static_cast<std::uint8_t>(c));
++            raw.push_back(static_cast<std::uint8_t>(c >> 8));
++            raw.push_back(static_cast<std::uint8_t>(c >> 16));
++            raw.push_back(static_cast<std::uint8_t>(c >> 24));
++        }
++    }
++    // zlib stream with stored blocks.
++    std::vector<std::uint8_t> z;
++    z.reserve(raw.size() + static_cast<std::size_t>(raw.size() / 65535 + 1) * 5 + 8);
++    z.push_back(0x78);
++    z.push_back(0x01);
++    std::size_t at = 0;
++    do {
++        const std::size_t len = std::min<std::size_t>(65535, raw.size() - at);
++        const bool final = at + len >= raw.size();
++        z.push_back(final ? 0x01 : 0x00);
++        z.push_back(static_cast<std::uint8_t>(len));
++        z.push_back(static_cast<std::uint8_t>(len >> 8));
++        z.push_back(static_cast<std::uint8_t>(~len));
++        z.push_back(static_cast<std::uint8_t>((~len) >> 8));
++        z.insert(z.end(), raw.begin() + static_cast<std::ptrdiff_t>(at), raw.begin() + static_cast<std::ptrdiff_t>(at + len));
++        at += len;
++    } while (at < raw.size());
++    std::uint32_t a = 1, b = 0;
++    for (std::uint8_t byte : raw) {
++        a = (a + byte) % 65521u;
++        b = (b + a) % 65521u;
++    }
++    const std::uint32_t adler = (b << 16) | a;
++    z.push_back(static_cast<std::uint8_t>(adler >> 24));
++    z.push_back(static_cast<std::uint8_t>(adler >> 16));
++    z.push_back(static_cast<std::uint8_t>(adler >> 8));
++    z.push_back(static_cast<std::uint8_t>(adler));
++    out.clear();
++    static const std::uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
++    out.insert(out.end(), sig, sig + 8);
++    std::vector<std::uint8_t> ihdr(13);
++    ihdr[0] = static_cast<std::uint8_t>(width >> 24);
++    ihdr[1] = static_cast<std::uint8_t>(width >> 16);
++    ihdr[2] = static_cast<std::uint8_t>(width >> 8);
++    ihdr[3] = static_cast<std::uint8_t>(width);
++    ihdr[4] = static_cast<std::uint8_t>(height >> 24);
++    ihdr[5] = static_cast<std::uint8_t>(height >> 16);
++    ihdr[6] = static_cast<std::uint8_t>(height >> 8);
++    ihdr[7] = static_cast<std::uint8_t>(height);
++    ihdr[8] = 8;  // bit depth
++    ihdr[9] = 6;  // RGBA
++    ihdr[10] = 0;
++    ihdr[11] = 0;
++    ihdr[12] = 0;
++    detail::append_chunk(out, "IHDR", ihdr.data(), ihdr.size());
++    detail::append_chunk(out, "IDAT", z.data(), z.size());
++    detail::append_chunk(out, "IEND", nullptr, 0);
++    return true;
++}
++
++// Index of <hash16>*.png files in the user's texture folder (hash parsed from the name prefix).
++struct FolderIndex {
++    std::unordered_map<std::uint64_t, std::string> files;
++
++    static bool hex_hash(const std::string &stem, std::uint64_t &hash) {
++        if (stem.size() < 16) return false;
++        std::uint64_t value = 0;
++        for (int i = 0; i < 16; ++i) {
++            const char ch = stem[static_cast<std::size_t>(i)];
++            int digit = -1;
++            if (ch >= '0' && ch <= '9') digit = ch - '0';
++            else if (ch >= 'a' && ch <= 'f') digit = ch - 'a' + 10;
++            else if (ch >= 'A' && ch <= 'F') digit = ch - 'A' + 10;
++            else return false;
++            value = (value << 4) | static_cast<std::uint64_t>(digit);
++        }
++        hash = value;
++        return true;
++    }
++
++    std::size_t scan(const std::string &dir) {
++        files.clear();
++        if (dir.empty()) return 0;
++        std::error_code ec;
++        std::filesystem::directory_iterator it(std::filesystem::u8path(dir), ec), end;
++        if (ec) return 0;
++        for (; it != end && !ec; it.increment(ec)) {
++            std::error_code file_ec;
++            if (!it->is_regular_file(file_ec) || file_ec) continue;
++            std::string ext = it->path().extension().string();
++            for (char &ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
++            if (ext != ".png") continue;
++            std::uint64_t hash = 0;
++            if (!hex_hash(it->path().stem().string(), hash)) continue;
++            files.emplace(hash, it->path().string());
++        }
++        return files.size();
++    }
++
++    const std::string *find(std::uint64_t hash) const {
++        const auto it = files.find(hash);
++        return it == files.end() ? nullptr : &it->second;
++    }
++};
++
++// Bounded LRU cache of variable-size slots (word units) with first-fit reuse and coalescing.
++class LruCache {
++public:
++    struct Slot {
++        std::uint64_t id = 0;
++        std::uint32_t offset = 0;
++        std::uint32_t words = 0;
++    };
++
++    explicit LruCache(std::uint32_t capacity_words = 0) : capacity_(capacity_words) {
++        if (capacity_words) free_.emplace_back(0, capacity_words);
++    }
++
++    void reset(std::uint32_t capacity_words) {
++        capacity_ = capacity_words;
++        order_.clear();
++        index_.clear();
++        free_.clear();
++        if (capacity_words) free_.emplace_back(0, capacity_words);
++    }
++
++    std::uint32_t capacity() const { return capacity_; }
++    std::uint32_t used() const { return capacity_ - free_words(); }
++    std::size_t size() const { return index_.size(); }
++
++    bool lookup(std::uint64_t id, Slot &out) {
++        const auto it = index_.find(id);
++        if (it == index_.end()) return false;
++        order_.splice(order_.begin(), order_, it->second);
++        out = {order_.front().id, order_.front().offset, order_.front().words};
++        return true;
++    }
++
++    bool acquire(std::uint64_t id, std::uint32_t words, Slot &out, std::vector<Slot> &evicted) {
++        evicted.clear();
++        if (words == 0 || words > capacity_) return false;
++        const auto existing = index_.find(id);
++        if (existing != index_.end()) {
++            Slot s = {existing->second->id, existing->second->offset, existing->second->words};
++            if (s.words == words) {
++                lookup(id, out);
++                return true;
++            }
++            // Same id with a different size: retire the old slot.
++            const auto it = existing->second;
++            Slot old = {it->id, it->offset, it->words};
++            add_free(old.offset, old.words);
++            order_.erase(it);
++            index_.erase(existing);
++            evicted.push_back(old);
++        }
++        std::uint32_t offset = 0;
++        while (!take_free(words, offset)) {
++            if (order_.empty()) return false;
++            const Entry &victim = order_.back();
++            Slot old = {victim.id, victim.offset, victim.words};
++            add_free(old.offset, old.words);
++            index_.erase(victim.id);
++            order_.pop_back();
++            evicted.push_back(old);
++        }
++        order_.push_front({id, offset, words});
++        index_[id] = order_.begin();
++        out = {id, offset, words};
++        return true;
++    }
++
++    bool erase(std::uint64_t id, Slot *removed = nullptr) {
++        const auto it = index_.find(id);
++        if (it == index_.end()) return false;
++        if (removed) *removed = {it->second->id, it->second->offset, it->second->words};
++        add_free(it->second->offset, it->second->words);
++        order_.erase(it->second);
++        index_.erase(it);
++        return true;
++    }
++
++private:
++    struct Entry {
++        std::uint64_t id;
++        std::uint32_t offset;
++        std::uint32_t words;
++    };
++    std::uint32_t capacity_ = 0;
++    std::list<Entry> order_;  // newest at front, eviction takes the back
++    std::unordered_map<std::uint64_t, std::list<Entry>::iterator> index_;
++    std::vector<std::pair<std::uint32_t, std::uint32_t>> free_;  // (offset, length), sorted, coalesced
++
++    std::uint32_t free_words() const {
++        std::uint32_t sum = 0;
++        for (const auto &f : free_) sum += f.second;
++        return sum;
++    }
++
++    void add_free(std::uint32_t offset, std::uint32_t words) {
++        if (!words) return;
++        auto it = free_.begin();
++        while (it != free_.end() && it->first < offset) ++it;
++        free_.insert(it, {offset, words});
++        // Coalesce with neighbours.
++        for (std::size_t i = 0; i + 1 < free_.size();) {
++            if (free_[i].first + free_[i].second == free_[i + 1].first) {
++                free_[i].second += free_[i + 1].second;
++                free_.erase(free_.begin() + static_cast<std::ptrdiff_t>(i + 1));
++            } else {
++                ++i;
++            }
++        }
++    }
++
++    bool take_free(std::uint32_t words, std::uint32_t &offset) {
++        for (std::size_t i = 0; i < free_.size(); ++i) {
++            if (free_[i].second < words) continue;
++            offset = free_[i].first;
++            if (free_[i].second == words) {
++                free_.erase(free_.begin() + static_cast<std::ptrdiff_t>(i));
++            } else {
++                free_[i].first += words;
++                free_[i].second -= words;
++            }
++            return true;
++        }
++        return false;
++    }
++};
++
++}  // namespace ps2::gs::gpu::hd_tex
 diff --git a/runtime/src/gs/gpu/overlay.hpp b/runtime/src/gs/gpu/overlay.hpp
 index 32798e9..50de5ef 100644
 --- a/runtime/src/gs/gpu/overlay.hpp
@@ -6584,6 +7748,44 @@ index 088fc5b..e25f11b 100644
 +void print_mix_audit();
  
  }
+diff --git a/runtime/src/iop/spu2_envelope.hpp b/runtime/src/iop/spu2_envelope.hpp
+new file mode 100644
+index 0000000..809db75
+--- /dev/null
++++ b/runtime/src/iop/spu2_envelope.hpp
+@@ -0,0 +1,32 @@
++#pragma once
++// The SPU2 voice envelope step, shared by runtime/src/iop/spu2.cpp and tests/spu2_envelope.cpp.
++#include <algorithm>
++#include <cstdint>
++
++namespace ps2::iop::spu2 {
++
++struct Envelope {
++    int counter = 0;
++    std::int32_t level = 0;
++
++    void step(int rate, bool decrease, bool exponential) {
++        const int shift = rate >> 2;
++        int cycles = 1 << std::max(0, shift - 11);
++        if (exponential && !decrease && level > 0x6000) cycles *= 4;
++        if (++counter < cycles) return;
++        counter = 0;
++        int delta = (decrease ? -8 + (rate & 3) : 7 - (rate & 3)) << std::max(0, 11 - shift);
++        if (exponential && decrease) {
++            delta = delta * level / 0x8000;
++            // The exponential step truncates to zero below level 4096 (the -8 base of the
++            // release), which left the voice in release forever with the level stuck at
++            // 4095: every one-shot effect kept a slot and the 24 voices of the core ran
++            // out. Keep at least one step towards zero so the release ends, as the chip's
++            // envelope does.
++            if (delta == 0) delta = -1;
++        }
++        level = std::clamp(level + delta, 0, 0x7FFF);
++    }
++};
++
++}
 diff --git a/runtime/src/iop/spu2_mix.hpp b/runtime/src/iop/spu2_mix.hpp
 new file mode 100644
 index 0000000..c0940bd
@@ -6955,3 +8157,669 @@ index 6c4ba1b..c171395 100644
          if o[0] == keep or (per_base.get(o[1], 0) < PER_BASE and total < TOTAL and size + o[2] <= TOTAL_BYTES):
              per_base[o[1]] = per_base.get(o[1], 0) + 1
              total += 1
+diff --git a/tests/analysis_heuristic_end.py b/tests/analysis_heuristic_end.py
+new file mode 100644
+index 0000000..2391ee7
+--- /dev/null
++++ b/tests/analysis_heuristic_end.py
+@@ -0,0 +1,60 @@
++#!/usr/bin/env python3
++"""Verify --heuristic-end isolates rodata while translating explicit post-rodata seeds."""
++from pathlib import Path
++import argparse
++import struct
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[1]
++parser = argparse.ArgumentParser(description=__doc__)
++parser.add_argument("--recompiler", type=Path, default=root / "build/tools/eerecomp")
++args = parser.parse_args()
++
++with tempfile.TemporaryDirectory(prefix="ps2-heuristic-end-test-") as temp:
++    work = Path(temp)
++    # Single executable PT_LOAD at 0x100000..0x100100:
++    # - 0x100000..0x100010: entry function (jr ra; nop; nop; nop)
++    # - 0x100020..0x100080: simulated rodata containing a word that decodes as valid
++    #   code + a pointer to 0x100040 (would be discovered heuristically if unscoped)
++    # - 0x1000C0..0x1000C8: post-rodata explicit seed function (addiu v0, zero, 1; jr ra; nop)
++    data = bytearray(0x200)
++    data[:7] = b"\x7fELF\x01\x01\x01"
++    struct.pack_into("<HHIIIIIHHHHHH", data, 16, 2, 8, 1, 0x100000, 52, 0, 0, 52, 32, 1, 40, 0, 0)
++    struct.pack_into("<8I", data, 52, 1, 0x100, 0x100000, 0, 0x100, 0x100, 5, 4)
++
++    # 0x100000: jr ra; nop
++    struct.pack_into("<2I", data, 0x100, 0x03E00008, 0)
++    # 0x100020: pointer in rodata pointing at 0x100040
++    struct.pack_into("<I", data, 0x120, 0x00100040)
++    # 0x100040: fake code in rodata (addiu sp, sp, -16; jr ra; nop)
++    struct.pack_into("<3I", data, 0x140, 0x27BDFFF0, 0x03E00008, 0)
++    # 0x1000C0: real explicit post-rodata constructor (addiu v0, zero, 1; jr ra; nop)
++    struct.pack_into("<3I", data, 0x1C0, 0x24020001, 0x03E00008, 0)
++
++    elf = work / "input.elf"
++    entries = work / "entries.txt"
++    elf.write_bytes(data)
++    entries.write_text("001000C0\n", encoding="utf-8")
++
++    # Without --heuristic-end, rodata 0x100040 is picked up by whole_image scan (2 + 3 + 3 = 8 insns).
++    r_unscoped = subprocess.run(
++        [str(args.recompiler.resolve()), str(elf), "--entries", str(entries)],
++        check=True, capture_output=True, text=True,
++    )
++    assert "code 8 instructions" in r_unscoped.stdout, r_unscoped.stdout
++
++    # With --heuristic-end 0x100020, entry (2 insns) + explicit post-rodata seed (3 insns) = 5 insns,
++    # and rodata at 0x100040 is NOT translated.
++    out_dir = work / "gen"
++    r_scoped = subprocess.run(
++        [str(args.recompiler.resolve()), str(elf), "--entries", str(entries),
++         "--heuristic-end", "0x100020", "--out", str(out_dir)],
++        check=True, capture_output=True, text=True,
++    )
++    assert "code 5 instructions" in r_scoped.stdout, r_scoped.stdout
++    gen_cpp = "\n".join(p.read_text(encoding="utf-8") for p in sorted(out_dir.glob("*.cpp")))
++    assert "0x001000c0" in gen_cpp.lower() or "1000c0" in gen_cpp.lower(), "post-rodata seed missing"
++    assert "100040" not in gen_cpp.lower(), "rodata address leaked into generated C++"
++
++print("Heuristic-end rodata isolation regression passed")
+diff --git a/tests/disc_folder.cpp b/tests/disc_folder.cpp
+new file mode 100644
+index 0000000..b8a5110
+--- /dev/null
++++ b/tests/disc_folder.cpp
+@@ -0,0 +1,135 @@
++// Folder-mode disc reads served from an extracted disc, no game needed:
++// ninja -C build/native-<game> ps2disctest
++#include "ps2/disc.hpp"
++
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <vector>
++
++namespace fs = std::filesystem;
++
++namespace {
++
++int failures = 0;
++
++void check(bool ok, const char *what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++std::vector<unsigned char> pattern(std::size_t size, unsigned seed) {
++    std::vector<unsigned char> out(size);
++    for (std::size_t i = 0; i < size; ++i) out[i] = static_cast<unsigned char>((i * 37 + seed) & 0xFF);
++    return out;
++}
++
++void write_file(const fs::path &path, const std::vector<unsigned char> &data) {
++    std::ofstream f(path, std::ios::binary);
++    f.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
++}
++
++bool all_zero(const unsigned char *p, std::size_t n) {
++    for (std::size_t i = 0; i < n; ++i)
++        if (p[i]) return false;
++    return true;
++}
++
++}  // namespace
++
++int main() {
++    const fs::path root = fs::temp_directory_path() / "ps2-disc-folder-test";
++    std::error_code ec;
++    fs::remove_all(root, ec);
++    fs::create_directories(root / "sub", ec);
++    if (!fs::is_directory(root)) {
++        std::printf("FAIL: cannot create the test folder %s\n", root.string().c_str());
++        return 1;
++    }
++
++    // Files in sorted path order: 0empty.bin (empty, skipped), a.bin (3000 B: 2 sectors),
++    // b.bin (100 B: 1 sector), sub/d.bin (2500 B: 2 sectors). First sector is 16.
++    const auto a = pattern(3000, 11);
++    const auto b = pattern(100, 23);
++    const auto d = pattern(2500, 37);
++    write_file(root / "0empty.bin", {});
++    write_file(root / "a.bin", a);
++    write_file(root / "b.bin", b);
++    write_file(root / "sub" / "d.bin", d);
++
++    check(ps2::disc::open(root.string()), "folder opens");
++    check(ps2::disc::is_open(), "is_open after folder");
++    check(ps2::disc::sector_count() == 21, "sector_count = 16 + 2 + 1 + 2");
++    check(ps2::disc::layer1_start() == 0, "single-layer folder");
++
++    const auto fa = ps2::disc::find("A.BIN");
++    check(fa && fa->sector == 16 && fa->size == 3000 && !fa->directory, "find A.BIN -> sector 16, 3000 B");
++    const auto fb = ps2::disc::find("cdrom0:\\b.bin;1");
++    check(fb && fb->sector == 18 && fb->size == 100, "find cdrom0:\\b.bin;1 -> sector 18");
++    const auto fd = ps2::disc::find("sub/d.bin");
++    check(fd && fd->sector == 19 && fd->size == 2500, "find sub/d.bin -> sector 19");
++    check(!ps2::disc::find("missing.bin").has_value(), "missing file is not found");
++
++    unsigned char buf[4096];
++    check(ps2::disc::read(16, 1, buf), "read sector 16");
++    check(std::memcmp(buf, a.data(), 2048) == 0, "sector 16 matches a.bin[0..2048)");
++
++    check(ps2::disc::read(17, 1, buf), "read sector 17");
++    check(std::memcmp(buf, a.data() + 2048, 952) == 0, "sector 17 matches the tail of a.bin");
++    check(all_zero(buf + 952, 2048 - 952), "sector 17 zero-fills past the end of a.bin");
++
++    check(ps2::disc::read(18, 1, buf), "read sector 18");
++    check(std::memcmp(buf, b.data(), 100) == 0, "sector 18 matches b.bin");
++    check(all_zero(buf + 100, 2048 - 100), "sector 18 zero-fills past b.bin");
++
++    // A multi-sector read that crosses the end of a.bin into b.bin must read both files.
++    check(ps2::disc::read(17, 2, buf), "read sectors 17..18 across files");
++    check(std::memcmp(buf, a.data() + 2048, 952) == 0, "cross-file read: first part is a.bin's tail");
++    check(all_zero(buf + 952, 2048 - 952), "cross-file read: a.bin's sector padding is zeros");
++    check(std::memcmp(buf + 2048, b.data(), 100) == 0, "cross-file read: second part is b.bin");
++    check(all_zero(buf + 2148, 4096 - 2148), "cross-file read: b.bin's padding is zeros");
++
++    // Cross-file read from a.bin's last sector into the subdirectory file.
++    check(ps2::disc::read(19, 2, buf), "read sectors 19..20");
++    check(std::memcmp(buf, d.data(), 2048) == 0, "sector 19 matches sub/d.bin[0..2048)");
++    check(std::memcmp(buf + 2048, d.data() + 2048, 452) == 0, "sector 20 matches sub/d.bin's tail");
++    check(all_zero(buf + 2500, 4096 - 2500), "sector 20 zero-fills past sub/d.bin");
++
++    // A read starting past the end fails and leaves zeros (the base read fills the rest).
++    std::memset(buf, 0xAA, sizeof(buf));
++    check(!ps2::disc::read(21, 1, buf), "read past the last sector returns false");
++    check(all_zero(buf, 2048), "read past the last sector is zero-filled");
++
++    // Opening a path that is neither a folder nor a file closes the folder and fails cleanly.
++    check(!ps2::disc::open((root / "does-not-exist.iso").string()), "opening a missing image fails");
++    check(!ps2::disc::is_open(), "is_open is false after a failed open");
++    check(!ps2::disc::read(16, 1, buf), "read fails after the folder was closed");
++
++    // More files than the available descriptors: the LRU pool (8) reopens the files it evicted.
++    const fs::path pool = fs::temp_directory_path() / "ps2-disc-folder-pool-test";
++    fs::remove_all(pool, ec);
++    fs::create_directories(pool, ec);
++    std::vector<std::vector<unsigned char>> many;
++    for (int i = 0; i < 12; ++i) {
++        many.push_back(pattern(2048, static_cast<unsigned>(100 + i)));
++        write_file(pool / ("p" + std::to_string(100 + i) + ".bin"), many.back());
++    }
++    check(ps2::disc::open(pool.string()), "pool folder opens");
++    for (int i = 0; i < 12; ++i) {
++        std::memset(buf, 0, sizeof buf);
++        check(ps2::disc::read(16 + i, 1, buf), "pool read opens a new file");
++        check(std::memcmp(buf, many[i].data(), 2048) == 0, "pool read matches its file");
++    }
++    check(ps2::disc::read(16, 1, buf) && std::memcmp(buf, many[0].data(), 2048) == 0,
++          "pool rereads an evicted file through the LRU");
++    check(!ps2::disc::open((pool / "missing.iso").string()), "pool folder closes cleanly");
++    fs::remove_all(pool, ec);
++
++    fs::remove_all(root, ec);
++    std::printf("disc folder: %d failed\n", failures);
++    return failures ? 1 : 0;
++}
+diff --git a/tests/ee_live_trim.cpp b/tests/ee_live_trim.cpp
+new file mode 100644
+index 0000000..efd7a2b
+--- /dev/null
++++ b/tests/ee_live_trim.cpp
+@@ -0,0 +1,94 @@
++// Verify that ee_live overlay trimming never evicts registered AOT MWo3 overlays
++// (e.g. 24 OL.BIN modules sharing base 0x154000) while still trimming dynamic windows:
++// ninja -C build/runtime ps2eetrimtest
++#include "ee_live_trim.hpp"
++
++#include <chrono>
++#include <cstdio>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <vector>
++
++namespace {
++
++namespace fs = std::filesystem;
++
++int failures = 0;
++
++void check(bool ok, const char *what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++ps2::ee::live::SavedOverlay make_file(const fs::path &dir, const std::string &name, std::uint32_t base,
++                                      const char magic[4], std::size_t size, fs::file_time_type t) {
++    fs::path p = dir / (name + ".bin");
++    std::vector<char> buf(size, 0);
++    std::memcpy(buf.data(), magic, 4);
++    std::ofstream out(p, std::ios::binary);
++    out.write(buf.data(), static_cast<std::streamsize>(buf.size()));
++    out.close();
++    fs::last_write_time(p, t);
++    return ps2::ee::live::SavedOverlay{p, name, base, static_cast<std::uint64_t>(size), t};
++}
++
++}  // namespace
++
++int main() {
++    const fs::path dir = fs::temp_directory_path() / "ps2_ee_live_trim_test";
++    std::error_code ec;
++    fs::remove_all(dir, ec);
++    fs::create_directories(dir, ec);
++
++    const auto base_time = fs::file_time_type::clock::now() - std::chrono::hours(2);
++    std::vector<ps2::ee::live::SavedOverlay> all;
++
++    // 24 MWo3 overlays sharing base 0x154000 (older timestamps than dynamic captures,
++    // and combined > 24 MiB to exceed kOverlayBytes = 16 MiB as well as kOverlaysPerBase = 8).
++    std::vector<fs::path> mwo_files;
++    for (int i = 0; i < 24; ++i) {
++        char name[32];
++        std::snprintf(name, sizeof name, "00154000_%08X", 0x1000u + static_cast<unsigned>(i));
++        auto entry = make_file(dir, name, 0x00154000u, "MWo3", 1024u * 1024u,
++                               base_time + std::chrono::seconds(i));
++        mwo_files.push_back(entry.file);
++        all.push_back(std::move(entry));
++    }
++
++    // 10 dynamic (non-MWo3) windows at base 0x154000: limit per base is 8, so 2 oldest must be evicted.
++    std::vector<fs::path> dyn_files;
++    for (int i = 0; i < 10; ++i) {
++        char name[32];
++        std::snprintf(name, sizeof name, "00154000_%08X", 0x2000u + static_cast<unsigned>(i));
++        auto entry = make_file(dir, name, 0x00154000u, "DYN0", 4096u,
++                               base_time + std::chrono::minutes(10) + std::chrono::seconds(i));
++        dyn_files.push_back(entry.file);
++        all.push_back(std::move(entry));
++    }
++
++    const std::string keep = "00154000_00002000";  // oldest dynamic file, pinned via keep
++    const std::size_t removed =
++        ps2::ee::live::trim_overlay_entries(all, keep, 8, 32, 16u << 20);
++
++    check(removed == 2, "exactly 2 dynamic windows beyond per-base limit 8 removed");
++
++    bool all_mwo_present = true;
++    for (const fs::path &p : mwo_files) {
++        if (!fs::exists(p)) {
++            all_mwo_present = false;
++            break;
++        }
++    }
++    check(all_mwo_present, "all 24 MWo3 overlays at 0x154000 preserved");
++    check(fs::exists(dyn_files[0]), "kept dynamic window preserved even though oldest");
++    check(!fs::exists(dyn_files[1]) && !fs::exists(dyn_files[2]), "next two oldest dynamic windows evicted");
++    check(fs::exists(dyn_files[3]) && fs::exists(dyn_files[9]), "newest 7 dynamic windows preserved");
++
++    fs::remove_all(dir, ec);
++    if (failures) return 1;
++    std::printf("ee_live_trim tests passed\n");
++    return 0;
++}
+diff --git a/tests/hd_tex.cpp b/tests/hd_tex.cpp
+new file mode 100644
+index 0000000..db83ade
+--- /dev/null
++++ b/tests/hd_tex.cpp
+@@ -0,0 +1,127 @@
++// HD texture replacement helpers (hash, PNG codec, folder index, LRU), no game needed:
++// ninja -C build/native-<game> ps2hdtextest
++#include "gs/gpu/hd_tex.hpp"
++#include "hd_tex_fixture.hpp"
++
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <vector>
++
++namespace {
++
++int failures = 0;
++
++void check(bool ok, const char *what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++std::uint32_t pixel(std::uint32_t x, std::uint32_t y) {
++    const std::uint32_t r = (x * 50 + y * 20) & 255;
++    const std::uint32_t g = (y * 70 + x * 10) & 255;
++    const std::uint32_t b = (x * 30 + y * 40) & 255;
++    const std::uint32_t a = (x * 40 + y * 90) & 255;
++    return r | (g << 8) | (b << 16) | (a << 24);
++}
++
++}  // namespace
++
++int main() {
++    namespace ht = ps2::gs::gpu::hd_tex;
++
++    // --- canonical content hash ---
++    std::vector<std::uint32_t> a(4 * 3), b(4 * 3), c(4 * 3);
++    for (std::uint32_t y = 0; y < 3; ++y)
++        for (std::uint32_t x = 0; x < 4; ++x) {
++            a[y * 4 + x] = pixel(x, y);
++            b[y * 4 + x] = pixel(x, y);
++            c[y * 4 + x] = pixel(x, y);
++        }
++    const std::uint64_t ha = ht::content_hash(4, 3, a.data());
++    check(ht::content_hash(4, 3, b.data()) == ha, "hash is deterministic");
++    c[0] = a[0] ^ 0x00000001u;
++    check(ht::content_hash(4, 3, c.data()) != ha, "hash changes with a texel");
++    check(ht::content_hash(4, 3, a.data()) != ht::content_hash(3, 4, a.data()), "hash covers dimensions");
++
++    // --- PNG decode of a zlib-compressed 16x16 fixture (dynamic Huffman) ---
++    std::string error;
++    ht::Image img;
++    check(ht::decode_png(kPng16, sizeof(kPng16), img, &error), "decode compressed 16x16 PNG");
++    check(img.width == 16 && img.height == 16, "decoded PNG dimensions");
++    bool pixels_ok = img.rgba.size() == 16 * 16;
++    for (std::uint32_t y = 0; y < 16 && pixels_ok; ++y)
++        for (std::uint32_t x = 0; x < 16; ++x)
++            if (img.rgba[y * 16 + x] != pixel(x, y)) {
++                pixels_ok = false;
++                break;
++            }
++    check(pixels_ok, "decoded PNG texels match");
++
++    // corrupted CRC must be refused
++    std::vector<std::uint8_t> bad(kPng16, kPng16 + sizeof(kPng16));
++    bad[30] ^= 0xFF;
++    ht::Image rejected;
++    check(!ht::decode_png(bad.data(), bad.size(), rejected), "decode rejects bad chunk CRC");
++    check(!ht::decode_png(kPng16, 12, rejected), "decode rejects truncated PNG");
++
++    // --- encode/decode roundtrip with stored deflate blocks ---
++    std::vector<std::uint8_t> png;
++    check(ht::encode_png(a.data(), 4, 3, png, &error), "encode 4x3 PNG");
++    ht::Image round;
++    check(ht::decode_png(png.data(), png.size(), round, &error), "decode own PNG");
++    check(round.width == 4 && round.height == 3 && round.rgba == a, "own PNG roundtrip is exact");
++
++    // --- folder index ---
++    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "ps2-hd-tex-test";
++    std::error_code ec;
++    std::filesystem::remove_all(dir, ec);
++    std::filesystem::create_directories(dir, ec);
++    auto touch = [&](const char *name) {
++        std::ofstream f(dir / name, std::ios::binary);
++        f << "x";
++    };
++    touch("0123456789abcdef_512x448.png");
++    touch("deadbeef00000000_1024x896.png");
++    touch("notahash_512x448.png");
++    touch("0123456789abcde0_512x448.jpg");
++    ht::FolderIndex index;
++    check(index.scan(dir.string()) == 2, "folder index scans <hash16>*.png only");
++    check(index.find(0x0123456789abcdefull) != nullptr, "folder index finds first hash");
++    check(index.find(0xdeadbeef00000000ull) != nullptr, "folder index finds second hash");
++    check(index.find(0xffffffffffffffffull) == nullptr, "folder index misses unknown hash");
++    std::filesystem::remove_all(dir, ec);
++
++    // --- LRU policy ---
++    ht::LruCache lru(100);
++    ht::LruCache::Slot s1{}, s2{}, s3{};
++    std::vector<ht::LruCache::Slot> evicted;
++    check(lru.acquire(1, 40, s1, evicted), "LRU acquires first slot");
++    check(s1.offset == 0, "first slot starts at 0");
++    check(lru.acquire(2, 30, s2, evicted), "LRU acquires second slot");
++    check(s2.offset == 40, "second slot follows first");
++    check(lru.lookup(1, s1), "LRU lookup touches first slot");
++    check(lru.acquire(3, 40, s3, evicted), "LRU acquires third slot after touching first");
++    check(evicted.size() == 1 && evicted[0].id == 2, "oldest (unused) slot is evicted");
++    check(s3.offset == 40, "evicted space is reused first-fit");
++    check(lru.used() == 80 && lru.size() == 2, "used words and size after eviction");
++    check(!lru.acquire(4, 101, s3, evicted), "oversized slot is rejected");
++    check(lru.erase(1, &s1) && lru.used() == 40, "erase frees a slot");
++    check(lru.acquire(5, 60, s3, evicted), "fragmented space coalesces for a larger slot");
++    check(evicted.size() == 1 && evicted[0].id == 3, "only the busy slot had to be evicted");
++    ht::LruCache tiny(8);
++    check(!tiny.acquire(9, 9, s1, evicted), "capacity smaller than request is rejected");
++    ht::LruCache::Slot again{};
++    check(tiny.acquire(9, 8, again, evicted) && !lru.lookup(99, s2), "tiny cache holds one slot");
++
++    if (failures) {
++        std::printf("%d HD texture test(s) failed\n", failures);
++        return 1;
++    }
++    std::printf("HD texture tests: all passed\n");
++    return 0;
++}
+diff --git a/tests/hd_tex_fixture.hpp b/tests/hd_tex_fixture.hpp
+new file mode 100644
+index 0000000..b64064e
+--- /dev/null
++++ b/tests/hd_tex_fixture.hpp
+@@ -0,0 +1,69 @@
++// Synthetic 16x16 RGBA PNG compressed with zlib (dynamic Huffman) for the HD texture tests.
++#pragma once
++static const unsigned char kPng16[] = {
++    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
++    0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0xf3, 0xff,
++    0x61, 0x00, 0x00, 0x03, 0xce, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x0d, 0xc1, 0x01, 0x64, 0x2a,
++    0x0d, 0x00, 0x00, 0xe0, 0x93, 0x4c, 0x26, 0x99, 0x4c, 0x92, 0x33, 0xc9, 0x9c, 0x24, 0x73, 0x26,
++    0x99, 0x33, 0xc9, 0x9c, 0x24, 0x93, 0x24, 0x73, 0x92, 0x33, 0x49, 0xce, 0x24, 0xc9, 0x9c, 0x24,
++    0x93, 0x24, 0x73, 0x92, 0x33, 0x49, 0xf2, 0x24, 0x39, 0x93, 0xe4, 0x4c, 0x92, 0x3c, 0x27, 0x39,
++    0xbf, 0x24, 0x79, 0x92, 0xe4, 0x49, 0x92, 0x27, 0x99, 0xf3, 0x24, 0x73, 0x7e, 0xc9, 0xe4, 0xff,
++    0xbf, 0x0f, 0x00, 0xfe, 0x77, 0x7d, 0x7a, 0xa1, 0x0f, 0x9c, 0xdf, 0xba, 0x0a, 0x17, 0xde, 0xd8,
++    0x40, 0x1f, 0xab, 0x1c, 0xae, 0x0b, 0x03, 0xe3, 0x6d, 0x6b, 0x87, 0xdb, 0x26, 0x6a, 0xda, 0xb5,
++    0xb3, 0xf2, 0x5e, 0x05, 0x21, 0x06, 0x8c, 0x34, 0x14, 0x76, 0x74, 0xb0, 0x18, 0xb1, 0xa2, 0x52,
++    0x19, 0x19, 0x97, 0x65, 0xe0, 0x6d, 0x81, 0xc7, 0x80, 0x73, 0x9b, 0xde, 0x6b, 0x73, 0xd9, 0x52,
++    0x31, 0x6f, 0xa0, 0x5e, 0x0f, 0xa4, 0x26, 0x8b, 0x70, 0xe5, 0xa0, 0x88, 0x75, 0x75, 0xd6, 0xd4,
++    0xc2, 0x11, 0xcd, 0x1e, 0xa2, 0x4c, 0x41, 0x5d, 0x9a, 0x55, 0xcc, 0xbc, 0xac, 0xee, 0x11, 0x90,
++    0x56, 0x54, 0x19, 0xea, 0xd2, 0x48, 0x79, 0xc0, 0xfa, 0xc7, 0x93, 0x11, 0x25, 0x59, 0x08, 0x4d,
++    0x40, 0x9f, 0x75, 0xb5, 0xbc, 0x85, 0xf0, 0x22, 0x5b, 0xc9, 0x4a, 0xbb, 0xf5, 0xba, 0x71, 0xd7,
++    0x1a, 0x78, 0x74, 0xdd, 0x4d, 0xc2, 0x33, 0x90, 0x32, 0x99, 0x89, 0x6e, 0xd4, 0x59, 0x58, 0x45,
++    0x61, 0x83, 0x83, 0xe0, 0x2e, 0x81, 0x3a, 0x0f, 0xa5, 0x50, 0x52, 0xda, 0xc9, 0x37, 0x15, 0x33,
++    0x6e, 0xad, 0x16, 0xd7, 0x2a, 0x9d, 0x52, 0x0e, 0xdc, 0x4e, 0x62, 0x8a, 0xf0, 0xa2, 0x60, 0xae,
++    0x6c, 0x5a, 0xf8, 0x64, 0x37, 0xc9, 0x48, 0x0f, 0x3b, 0xd6, 0x2c, 0x55, 0xcc, 0x08, 0x85, 0xf1,
++    0x58, 0x52, 0x3b, 0xa0, 0x91, 0x8e, 0x70, 0x1e, 0x8d, 0x19, 0x12, 0x36, 0x33, 0x65, 0xbf, 0x95,
++    0xef, 0xe7, 0x1d, 0xab, 0x6d, 0xdf, 0x73, 0x54, 0xed, 0x71, 0xd0, 0x62, 0x20, 0x90, 0x20, 0xe0,
++    0x52, 0x57, 0x88, 0x94, 0xae, 0x4b, 0xb7, 0x8c, 0x8b, 0xce, 0xc6, 0x7c, 0x58, 0xa9, 0xad, 0x6a,
++    0x99, 0xc3, 0x61, 0x86, 0x13, 0x1e, 0x0f, 0xc6, 0xe2, 0xd1, 0xe4, 0x8a, 0xa0, 0x6b, 0xca, 0x28,
++    0x3b, 0x46, 0x13, 0xa3, 0x3d, 0x99, 0x11, 0xb4, 0x35, 0x5a, 0x66, 0x9f, 0x97, 0xa0, 0x88, 0x9c,
++    0x41, 0x8b, 0x16, 0xd6, 0xdf, 0x03, 0x02, 0xf8, 0x80, 0x2f, 0x10, 0x1b, 0x61, 0x10, 0x95, 0x2a,
++    0x0f, 0x09, 0x1d, 0x62, 0xcc, 0x58, 0xfd, 0x38, 0x8d, 0x53, 0x74, 0x29, 0xd1, 0xe4, 0x99, 0xd2,
++    0x5c, 0x64, 0x3b, 0x12, 0xa8, 0x33, 0x33, 0x60, 0xbc, 0xe8, 0xa6, 0x46, 0xca, 0x38, 0x37, 0x83,
++    0xab, 0xdb, 0x95, 0x73, 0xa8, 0x15, 0x42, 0x5f, 0x6e, 0x91, 0xd2, 0x00, 0x31, 0x66, 0x07, 0xd6,
++    0x59, 0x05, 0xba, 0xe8, 0x18, 0x43, 0x0a, 0xde, 0x91, 0xb7, 0x8e, 0x08, 0x2e, 0x3a, 0xcb, 0xac,
++    0x99, 0x15, 0x23, 0x9f, 0x09, 0xbc, 0x49, 0x26, 0xae, 0x7c, 0xc8, 0xf1, 0x98, 0x0e, 0xc9, 0xc0,
++    0x46, 0x59, 0x89, 0x4c, 0xc7, 0x20, 0xf6, 0x2d, 0x81, 0xc8, 0x4b, 0x13, 0x9c, 0xbf, 0x0f, 0x22,
++    0xcd, 0x67, 0x20, 0x2b, 0xa8, 0xc9, 0xae, 0x68, 0x2e, 0xef, 0x8e, 0x9e, 0xbe, 0x4e, 0x16, 0xdd,
++    0x7a, 0x94, 0xb4, 0x2a, 0x03, 0xb2, 0x96, 0x0e, 0x34, 0x0a, 0x0a, 0xb0, 0x90, 0x03, 0x11, 0x59,
++    0xdb, 0x89, 0x42, 0xcb, 0xa4, 0x13, 0x3d, 0x69, 0x62, 0xfe, 0xab, 0xb5, 0x3f, 0xf9, 0xa0, 0x0a,
++    0x95, 0x5f, 0xec, 0x24, 0xf7, 0x1e, 0x4f, 0xce, 0x7f, 0x01, 0x15, 0xd8, 0x3a, 0x9e, 0x20, 0xf8,
++    0x5e, 0x8a, 0x26, 0xb4, 0x66, 0x67, 0xc9, 0x4e, 0x60, 0x9d, 0x48, 0xc9, 0x3f, 0x2b, 0x8e, 0x42,
++    0x62, 0xef, 0x48, 0x2a, 0x3f, 0xe1, 0x24, 0x7c, 0xe6, 0xa7, 0x9c, 0x37, 0xf9, 0x7c, 0xe8, 0xb1,
++    0x5f, 0xa6, 0x5e, 0xf7, 0xb5, 0xda, 0x87, 0xa1, 0xd9, 0xff, 0xed, 0xe3, 0xd6, 0x40, 0xae, 0x2f,
++    0xd1, 0x03, 0x2d, 0x92, 0x30, 0x6c, 0x92, 0x19, 0xb7, 0x9a, 0x62, 0xe2, 0x8e, 0x3c, 0x5f, 0x4d,
++    0x94, 0x57, 0x43, 0xb6, 0x76, 0xfc, 0x5a, 0x35, 0x41, 0x8d, 0x92, 0x43, 0xee, 0xd0, 0x3e, 0xf6,
++    0x44, 0x8e, 0xc9, 0xb7, 0xda, 0x3c, 0xff, 0x73, 0xbe, 0x6e, 0xfe, 0x91, 0x6f, 0xc7, 0xa7, 0x96,
++    0xfd, 0xf6, 0x3a, 0x22, 0x91, 0x7b, 0xab, 0x72, 0x43, 0x0a, 0x18, 0x70, 0x74, 0xfa, 0xd0, 0x67,
++    0x1b, 0xc6, 0xf1, 0x68, 0x8a, 0xcf, 0x85, 0x6f, 0x7a, 0x2d, 0xbb, 0xe4, 0xb7, 0xd0, 0xbd, 0xb8,
++    0x47, 0x9f, 0x21, 0x89, 0xff, 0x07, 0x26, 0x4f, 0xfe, 0x43, 0xa9, 0xca, 0x7f, 0x39, 0x2d, 0x77,
++    0xbe, 0x35, 0xcc, 0x6f, 0xb5, 0xa6, 0x7d, 0xc0, 0x6d, 0x51, 0x65, 0xd3, 0x76, 0x53, 0xab, 0xed,
++    0x76, 0x2f, 0x80, 0x85, 0xa4, 0xb3, 0x54, 0xc8, 0x67, 0x27, 0x56, 0x95, 0x78, 0x15, 0xd5, 0x2a,
++    0x1f, 0x18, 0x03, 0xfc, 0x32, 0x33, 0x39, 0xdf, 0x65, 0x96, 0xd0, 0x2f, 0xc4, 0x4e, 0xfd, 0x1b,
++    0x72, 0xd7, 0x2e, 0xca, 0xbe, 0xbe, 0x6d, 0x1c, 0x5c, 0x87, 0x25, 0x11, 0x49, 0xc1, 0x14, 0xd7,
++    0x76, 0x83, 0x69, 0xcb, 0xa6, 0x98, 0xf3, 0x29, 0x86, 0xc5, 0xb8, 0x19, 0xd8, 0xd9, 0x57, 0x37,
++    0x3a, 0xf7, 0xf1, 0xd1, 0xe3, 0x03, 0x5f, 0x33, 0x41, 0xe4, 0xa3, 0x13, 0xc1, 0x7e, 0x0b, 0x71,
++    0x12, 0x00, 0xd3, 0x79, 0xbd, 0x33, 0xd7, 0x74, 0x25, 0x8b, 0xe3, 0x58, 0xb3, 0xba, 0xad, 0xac,
++    0x1b, 0xf2, 0x81, 0xaa, 0x6d, 0xd8, 0xd9, 0x7b, 0x76, 0x75, 0x7c, 0x18, 0xb4, 0x36, 0xa6, 0x69,
++    0x62, 0xb9, 0xac, 0xd2, 0x80, 0x34, 0x27, 0x7b, 0x33, 0x17, 0xa1, 0x9f, 0x44, 0x15, 0xfd, 0x53,
++    0x6a, 0xf8, 0x4f, 0x47, 0xed, 0xe4, 0xf5, 0xb1, 0x57, 0xf6, 0xc2, 0x43, 0x2e, 0xe5, 0x9f, 0xce,
++    0xeb, 0xf9, 0xe5, 0x7e, 0xd2, 0xff, 0x54, 0x1d, 0xf6, 0x5f, 0x26, 0x9d, 0xe1, 0xdb, 0xed, 0xf0,
++    0x9d, 0x44, 0xa2, 0xb9, 0xb3, 0x5c, 0xa9, 0xa7, 0x69, 0xf0, 0x5f, 0x97, 0x43, 0x01, 0x50, 0x4f,
++    0xe1, 0xbf, 0x8e, 0xa5, 0xf3, 0x3c, 0xf1, 0x19, 0xba, 0x65, 0xbf, 0xa8, 0xc0, 0xea, 0xbb, 0x96,
++    0x55, 0x9e, 0xf4, 0x5b, 0xe8, 0xd9, 0x7a, 0x41, 0x6a, 0x24, 0xd2, 0xda, 0xa5, 0xd6, 0x38, 0xbf,
++    0xb2, 0x78, 0xe4, 0x37, 0xbe, 0x84, 0xe5, 0x2e, 0xce, 0x44, 0xee, 0x8b, 0xa3, 0xea, 0x43, 0x5b,
++    0x9c, 0x3e, 0x4e, 0xc1, 0x93, 0xa7, 0x2f, 0x14, 0x30, 0x6a, 0x30, 0x1b, 0x7e, 0x49, 0x86, 0xe9,
++    0xab, 0x7c, 0x81, 0xbf, 0x69, 0x76, 0xc5, 0xbb, 0xf1, 0x06, 0xba, 0xdf, 0x2a, 0xb0, 0x07, 0xb9,
++    0x99, 0x7a, 0x34, 0xe0, 0xdc, 0x93, 0x3d, 0xb3, 0x7d, 0x0e, 0xb2, 0xda, 0x97, 0xf4, 0xcc, 0xfd,
++    0x5a, 0x3d, 0xa6, 0xdf, 0x7a, 0x50, 0xfb, 0xc7, 0xd2, 0xf9, 0xf9, 0xfe, 0x4d, 0x6a, 0x3e, 0x34,
++    0xe5, 0xff, 0x00, 0xf8, 0x54, 0xf9, 0x10, 0xe1, 0xff, 0x53, 0x16, 0x00, 0x00, 0x00, 0x00, 0x49,
++    0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
++};
+diff --git a/tests/spu2_envelope.cpp b/tests/spu2_envelope.cpp
+new file mode 100644
+index 0000000..cff9cd4
+--- /dev/null
++++ b/tests/spu2_envelope.cpp
+@@ -0,0 +1,145 @@
++// SPU2 voice envelope (issue #16) + live host mix gain checks, no game needed: ninja -C build/native-<game> ps2spu2test
++// Compiles the same Envelope::step() and mix_host_sample() the runtime uses.
++#include "iop/spu2_envelope.hpp"
++#include "iop/spu2_mix.hpp"
++
++#include <cstdio>
++
++using ps2::iop::spu2::Envelope;
++
++namespace {
++
++int failures = 0;
++
++void check(bool ok, const char *what) {
++    if (!ok) {
++        std::printf("FAIL: %s\n", what);
++        ++failures;
++    }
++}
++
++// The release step before the fix (exponential delta truncated to zero, no floor step).
++void old_step(Envelope &e, int rate, bool decrease, bool exponential) {
++    const int shift = rate >> 2;
++    int cycles = 1 << std::max(0, shift - 11);
++    if (exponential && !decrease && e.level > 0x6000) cycles *= 4;
++    if (++e.counter < cycles) return;
++    e.counter = 0;
++    int delta = (decrease ? -8 + (rate & 3) : 7 - (rate & 3)) << std::max(0, 11 - shift);
++    if (exponential && decrease) delta = delta * e.level / 0x8000;
++    e.level = std::clamp(e.level + delta, 0, 0x7FFF);
++}
++
++}  // namespace
++
++int main() {
++    // 1. Every exponential release rate (the low 5 bits of ADSR2) reaches zero.
++    for (int low = 0; low < 16; ++low) {
++        Envelope e;
++        e.level = 0x7FFF;
++        int steps = 0;
++        while (e.level > 0 && steps < 2'000'000) {
++            e.step(low << 2, true, true);
++            ++steps;
++        }
++        check(e.level == 0, "exponential release reaches zero");
++        check(steps < 2'000'000, "exponential release terminates");
++    }
++
++    // 2. Above the floor (delta != 0) the curve is identical to the original formula.
++    for (int low : {0, 4, 8, 12, 15}) {
++        Envelope fixed;
++        Envelope old;
++        fixed.level = old.level = 0x7FFF;
++        for (int i = 0; i < 40; ++i) {
++            fixed.step(low << 2, true, true);
++            old_step(old, low << 2, true, true);
++            // The old formula only diverges once the level is under the truncation floor.
++            if (old.level >= 0x2000) check(fixed.level == old.level, "curve above the floor is unchanged");
++        }
++    }
++
++    // 3. At the floor the fixed step is exactly -1 (one step towards zero per envelope cycle).
++    // The -8 base at shift >= 11 (rate 44: low 5 bits = 11) is what stalls at level 4095.
++    {
++        Envelope e;
++        e.level = 4095;
++        const int rate = 11 << 2;  // base delta -8, cycles = 1
++        int steps = 0;
++        while (e.level > 0 && steps < 5000) {
++            e.step(rate, true, true);
++            ++steps;
++        }
++        check(e.level == 0, "4095 reaches zero");
++        check(steps == 4095, "from 4095 the release takes one level unit a cycle (4095 steps)");
++    }
++
++    // 4. Without the fix the same case would stall (guards against the test passing trivially).
++    {
++        Envelope old;
++        old.level = 0x7FFF;
++        for (int i = 0; i < 200'000; ++i) old_step(old, 11 << 2, true, true);
++        check(old.level == 4095, "the removed formula stalls at 4095");
++    }
++
++    // 5. Linear (non-exponential) release and attack keep their original behaviour.
++    {
++        Envelope e;
++        e.level = 0x7FFF;
++        e.step(0, true, false);
++        check(e.level == 0x7FFF - (8 << 11), "linear release takes -16384 at rate 0");
++        Envelope a;
++        a.level = 0;
++        a.step(4 << 2, false, true);
++        check(a.level > 0 && a.level <= 0x7FFF, "exponential attack still rises");
++    }
++
++    // 6. The envelope always stays in [0, 0x7FFF].
++    {
++        Envelope e;
++        e.level = 0x7FFF;
++        bool in_range = true;
++        for (int i = 0; i < 300'000; ++i) {
++            e.step((i % 16) << 2, true, true);
++            if (e.level < 0 || e.level > 0x7FFF) in_range = false;
++        }
++        check(in_range, "level stays within [0, 0x7FFF]");
++        check(e.level == 0, "release with varying rates ends at zero");
++    }
++
++    // 7. Live host mix gains (0%, 50%, 100%, independent SFX/BGM/FMV/Reverb) without touching rings.
++    {
++        using ps2::iop::spu2::MixControls;
++        using ps2::iop::spu2::mix_host_sample;
++        const std::int32_t mvol = 0x7FFF;
++        const std::int16_t full = mix_host_sample(10000, 6000, 2000, mvol, 4000, 2000, 1000, mvol,
++                                                  MixControls::to_q15(1.0f), MixControls::to_q15(1.0f), MixControls::to_q15(1.0f),
++                                                  MixControls::to_q15(1.0f), true);
++        const std::int16_t expected_full = static_cast<std::int16_t>(((18000 * mvol) >> 15) + ((7000 * mvol) >> 15));
++        check(full == expected_full, "100% mix gain matches hardware-exact sum");
++
++        const std::int16_t zero = mix_host_sample(10000, 6000, 2000, mvol, 4000, 2000, 1000, mvol,
++                                                  MixControls::to_q15(0.0f), MixControls::to_q15(0.0f), MixControls::to_q15(0.0f),
++                                                  MixControls::to_q15(0.0f), true);
++        check(zero == 0, "0% mix gains produce exact silence");
++
++        const std::int16_t no_rev = mix_host_sample(10000, 6000, 2000, mvol, 4000, 2000, 1000, mvol,
++                                                    MixControls::to_q15(1.0f), MixControls::to_q15(1.0f), MixControls::to_q15(1.0f),
++                                                    MixControls::to_q15(1.0f), false);
++        const std::int16_t expected_no_rev = static_cast<std::int16_t>(((16000 * mvol) >> 15) + ((6000 * mvol) >> 15));
++        check(no_rev == expected_no_rev, "reverb_enabled=false mutes only echo");
++
++        const std::int16_t only_bgm = mix_host_sample(10000, 6000, 2000, mvol, 4000, 0, 0, mvol,
++                                                      MixControls::to_q15(0.0f), MixControls::to_q15(0.5f), MixControls::to_q15(0.0f),
++                                                      MixControls::to_q15(0.0f), false);
++        check(only_bgm >= 1998 && only_bgm <= 2001, "independent 50% BGM (Core 1) gain scales linearly while SFX/FMV muted");
++
++        const std::int16_t only_fmv = mix_host_sample(10000, 6000, 2000, mvol, 4000, 0, 0, mvol,
++                                                      MixControls::to_q15(0.0f), MixControls::to_q15(0.0f), MixControls::to_q15(0.5f),
++                                                      MixControls::to_q15(0.0f), false);
++        check(only_fmv >= 2998 && only_fmv <= 3001, "independent 50% FMV (ADMA) gain scales linearly");
++    }
++
++    std::printf("spu2 envelope: %d failed\n", failures);
++    return failures ? 1 : 0;
++}
