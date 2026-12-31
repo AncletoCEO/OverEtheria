@@ -17,6 +17,7 @@ Results and logs stay under work/perf/ (ignored by git).
 """
 import argparse
 import collections
+import fnmatch
 import json
 import os
 import platform
@@ -32,6 +33,7 @@ CLONE = ROOT / "tools" / "ps2-native-recomp"
 DEFAULT_PROGRAM = CLONE / "games" / "sword" / "disc" / "SLES_537.68"
 DEFAULT_DISC = CLONE / "games" / "sword" / "disc.iso"
 DEFAULT_MEMCARD = ROOT / "work" / "memcard-100.ps2"
+DEFAULT_CATALOG = ROOT / "scripts" / "perf-scenes-full.json"
 DEFAULT_EXE = CLONE / "build" / "native-sword" / ("ps2run.exe" if os.name == "nt" else "ps2run")
 
 SCENES = {
@@ -238,9 +240,27 @@ def parse_log_summaries(log_text):
     queue_lines = []
     ee_live_lines = []
     vu_live_lines = []
+    ee_live_ms_total = 0.0
+    vu_live_ms_total = 0.0
     hitch_lines = 0
+    hitches_20ms = 0
+    hitches_33ms = 0
+    worst_hitch_ms = 0.0
     missing_code = 0
     spin_lines = []
+    gs_submits = 0
+    gs_displays = 0
+    gs_uploads = 0
+    gs_snapshots = 0
+    gs_decodes = 0
+    gs_rasters = 0
+    submit_reasons = {}
+    audio_ran_dry_count = 0
+    audio_slowest_tempo = 1.0
+    audio_stretched_sec = 0.0
+    vu_interpret_calls = 0
+    perf_summary = {}
+
     for line in log_text.splitlines():
         if line.startswith("[vu-time]"):
             if "programs," in line:
@@ -254,26 +274,173 @@ def parse_log_summaries(log_text):
         elif line.startswith("[ee-live"):
             if "] loaded " not in line and "] translating code the build" not in line:
                 ee_live_lines.append(line)
+                m = re.search(r"in\s+([\d.]+)\s*s\b", line)
+                if m:
+                    ee_live_ms_total += float(m.group(1)) * 1000.0
         elif line.startswith("[vu-live"):
             if "] loaded " not in line and "] compiling vector programs" not in line:
                 vu_live_lines.append(line)
+                m = re.search(r"in\s+([\d.]+)\s*s\b", line)
+                if m:
+                    vu_live_ms_total += float(m.group(1)) * 1000.0
         elif line.startswith("[hitch]"):
             hitch_lines += 1
+            m = re.search(r"took\s+([\d.]+)\s*ms", line)
+            if m:
+                ms = float(m.group(1))
+                worst_hitch_ms = max(worst_hitch_ms, ms)
+                if ms > 20.0:
+                    hitches_20ms += 1
+                if ms > 33.4:
+                    hitches_33ms += 1
         elif line.startswith("[spin]"):
             spin_lines.append(line)
+        elif line.startswith("[gpu] ") and "submits, dispatches:" in line:
+            m = re.search(r"\[gpu\]\s+(\d+)\s+submits", line)
+            if m:
+                gs_submits = int(m.group(1))
+            for key, var in (("display", "d"), ("upload", "u"), ("snapshot", "s"), ("decode", "c"), ("raster", "r")):
+                km = re.search(rf"\b{key}\s+(\d+)", line)
+                if km:
+                    val = int(km.group(1))
+                    if var == "d":
+                        gs_displays = val
+                    elif var == "u":
+                        gs_uploads = val
+                    elif var == "s":
+                        gs_snapshots = val
+                    elif var == "c":
+                        gs_decodes = val
+                    elif var == "r":
+                        gs_rasters = val
+        elif line.startswith("[gpu] submit reasons:"):
+            for k, v in re.findall(r"(\w+)=(\d+)", line):
+                submit_reasons[k] = int(v)
+        elif line.startswith("[vu1] interpret calls:"):
+            m = re.search(r"interpret calls:\s*(\d+)", line)
+            if m:
+                vu_interpret_calls = int(m.group(1))
+        elif line.startswith("[perf-summary]"):
+            for k, v in re.findall(r"(\w+)=([\d.]+)", line):
+                perf_summary[k] = float(v) if "." in v else int(v)
+        elif "audio ran dry" in line or "sound ran dry" in line:
+            audio_ran_dry_count += 1
+        elif "slowest" in line and "x" in line:
+            m_t = re.search(r"x([\d.]+)", line)
+            if m_t:
+                audio_slowest_tempo = max(audio_slowest_tempo, float(m_t.group(1)))
+            m_s = re.search(r"([\d.]+)\s*s\s+of", line)
+            if m_s:
+                audio_stretched_sec += float(m_s.group(1))
         if "missing code" in line or "no translated code" in line:
             missing_code += 1
+
     return {
         "vu_time_summary": vu_summary,
         "vu_time_top": vu_top[:10],
         "iop_load": load_lines[-5:],
         "queue_stats": queue_lines[-6:],
         "ee_live_events": ee_live_lines,
+        "ee_live_count": len(ee_live_lines),
+        "ee_live_ms_total": round(ee_live_ms_total, 2),
         "vu_live_events": vu_live_lines,
+        "vu_live_count": len(vu_live_lines),
+        "vu_live_ms_total": round(vu_live_ms_total, 2),
         "log_hitch_lines": hitch_lines,
+        "log_hitches_20ms": hitches_20ms,
+        "log_hitches_33ms": hitches_33ms,
+        "worst_hitch_ms": round(worst_hitch_ms, 2),
         "missing_code_lines": missing_code,
         "spin_lines": spin_lines,
+        "gs_submits": gs_submits,
+        "gs_displays": gs_displays,
+        "gs_extra_submits": max(0, gs_submits - gs_displays) if gs_displays else 0,
+        "gs_uploads": gs_uploads,
+        "gs_snapshots": gs_snapshots,
+        "gs_decodes": gs_decodes,
+        "gs_rasters": gs_rasters,
+        "submit_reasons": submit_reasons,
+        "audio_ran_dry_count": audio_ran_dry_count,
+        "audio_slowest_tempo": round(audio_slowest_tempo, 2),
+        "audio_stretched_sec": round(audio_stretched_sec, 2),
+        "vu_interpret_calls": vu_interpret_calls,
+        "perf_summary": perf_summary,
     }
+
+
+def classify_status(p95_ms, max_ms, hitches_33ms, ee_live_count, vu_live_count, audio_slowest_tempo=1.0, missing_code=0):
+    """Traffic-light status per design.md: green / yellow / red."""
+    if (
+        missing_code > 0
+        or p95_ms > 33.4
+        or max_ms > 100.0
+        or ee_live_count > 0
+        or vu_live_count > 0
+        or audio_slowest_tempo >= 1.5
+    ):
+        return "red"
+    if p95_ms <= 20.0 and hitches_33ms == 0 and ee_live_count == 0 and vu_live_count == 0:
+        return "green"
+    return "yellow"
+
+
+def select_deep_top(summaries, top_n):
+    """Select all 'red' scenes plus the worst remaining scenes up to at least top_n by hitches33/p95/extra_submits."""
+    if top_n <= 0:
+        return []
+    ranked = sorted(
+        summaries,
+        key=lambda s: (
+            0 if s.get("status") == "red" else (1 if s.get("status") == "yellow" else 2),
+            -float(s.get("median_p95_ms", 0.0)),
+            -float(s.get("median_hitches", 0.0)),
+            -float(s.get("worst_hitch_ms", 0.0)),
+            -int(s.get("gs_extra_submits", 0)),
+        ),
+    )
+    chosen = []
+    seen = set()
+    for s in ranked:
+        sid = s["scene"]
+        if s.get("status") == "red" or len(chosen) < top_n:
+            if sid not in seen:
+                seen.add(sid)
+                chosen.append(sid)
+    return chosen
+
+
+def load_catalog(path):
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    out = {}
+    for entry in raw.get("scenes", []):
+        out[entry["id"]] = {
+            "state": entry["state"],
+            "start_frame": int(entry["start_frame"]),
+            "frames": int(entry["frames"]),
+            "presses": list(entry.get("presses", [])),
+            "axes": list(entry.get("axes", [])),
+            "desc": entry.get("name", entry["id"]),
+            "category": entry.get("category", "chapter"),
+        }
+    return out
+
+
+def format_markdown_table(summaries):
+    severity = {"red": 0, "yellow": 1, "green": 2}
+    ordered = sorted(summaries, key=lambda s: (severity.get(s.get("status", "yellow"), 1), -s.get("median_p95_ms", 0.0)))
+    lines = [
+        "| Status | Scene | Scale | Aspect | OK | FPS | p50 ms | p95 ms | p99 ms | max ms | Hitches33 | Extra Submits | ee-live | vu-live | Audio tempo |",
+        "|---|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for s in ordered:
+        lines.append(
+            f"| {s.get('status', '?')} | {s['scene']} | {s.get('scale', 1)}x | {s.get('aspect', '4:3')} | "
+            f"{s['runs_ok']}/{s['runs_total']} | {s['median_fps']:.2f} | {s['median_p50_ms']:.2f} | "
+            f"{s['median_p95_ms']:.2f} | {s['median_p99_ms']:.2f} | {s.get('max_ms', 0.0):.2f} | "
+            f"{s['median_hitches']:.1f} | {s.get('gs_extra_submits', 0)} | {s['ee_live_events']} | "
+            f"{s['vu_live_events']} | x{s.get('audio_slowest_tempo', 1.0):.2f} |"
+        )
+    return "\n".join(lines) + "\n"
 
 
 def run_once(scene_name, spec, args, out_dir, rep):
@@ -405,35 +572,74 @@ def run_once(scene_name, spec, args, out_dir, rep):
     return result
 
 
-def summarize_scene(scene_name, runs):
+def summarize_scene(scene_name, runs, scale=1, aspect="4:3"):
     ok = [r for r in runs if r["exit_code"] == 0 and r["summaries"]["missing_code_lines"] == 0]
     fps_vals = [r["frame_log"]["avg_fps"] for r in ok if r["frame_log"]] or [r["wall_fps"] for r in ok]
-    p50_vals = [r["frame_log"]["p50_ms"] for r in ok if r["frame_log"]]
-    p95_vals = [r["frame_log"]["p95_ms"] for r in ok if r["frame_log"]]
-    p99_vals = [r["frame_log"]["p99_ms"] for r in ok if r["frame_log"]]
+    # Prefer present-thread [perf-summary] when available; emulation-thread frames.log
+    # is quantized by SDL's 1024-sample (~21.3 ms) audio callback pacing.
+    p50_vals, p95_vals, p99_vals, max_vals, hitches = [], [], [], [], []
+    for r in ok:
+        ps = r["summaries"].get("perf_summary") or {}
+        fl = r.get("frame_log") or {}
+        if ps and "p95" in ps:
+            p50_vals.append(float(ps.get("p50", 0.0)))
+            p95_vals.append(float(ps.get("p95", 0.0)))
+            p99_vals.append(float(ps.get("p99", 0.0)))
+            max_vals.append(float(ps.get("max", 0.0)))
+            hitches.append(int(ps.get("hitches33", 0)))
+        elif fl:
+            p50_vals.append(float(fl["p50_ms"]))
+            p95_vals.append(float(fl["p95_ms"]))
+            p99_vals.append(float(fl["p99_ms"]))
+            max_vals.append(float(fl["max_ms"]))
+            hitches.append(int(r["summaries"].get("log_hitches_33ms", fl["hitch_count"])))
     cpu_vals = [r["frame_log"]["avg_cpu_ms"] for r in ok if r["frame_log"]]
-    hitches = [r["frame_log"]["hitch_count"] for r in ok if r["frame_log"]]
+    med_p95 = round(statistics.median(p95_vals), 2) if p95_vals else 0.0
+    max_ms = round(max(max_vals), 2) if max_vals else 0.0
+    med_hitches = round(statistics.median(hitches), 1) if hitches else 0.0
+    ee_events = sum(len(r["summaries"]["ee_live_events"]) for r in ok)
+    vu_events = sum(len(r["summaries"]["vu_live_events"]) for r in ok)
+    missing = sum(r["summaries"]["missing_code_lines"] for r in runs)
+    worst_hitch = max((r["summaries"].get("worst_hitch_ms", 0.0) for r in ok), default=0.0)
+    worst_tempo = max((r["summaries"].get("audio_slowest_tempo", 1.0) for r in ok), default=1.0)
+    extra_submits = max((r["summaries"].get("gs_extra_submits", 0) for r in ok), default=0)
+    status = classify_status(med_p95, max(max_ms, worst_hitch), med_hitches, ee_events, vu_events, worst_tempo, missing)
     return {
         "scene": scene_name,
+        "scale": scale,
+        "aspect": aspect,
+        "status": status,
         "runs_ok": len(ok),
         "runs_total": len(runs),
         "median_fps": round(statistics.median(fps_vals), 2) if fps_vals else 0.0,
         "fps_all": fps_vals,
         "median_p50_ms": round(statistics.median(p50_vals), 2) if p50_vals else 0.0,
-        "median_p95_ms": round(statistics.median(p95_vals), 2) if p95_vals else 0.0,
+        "median_p95_ms": med_p95,
         "median_p99_ms": round(statistics.median(p99_vals), 2) if p99_vals else 0.0,
+        "max_ms": max_ms,
+        "worst_hitch_ms": worst_hitch,
         "median_cpu_ms": round(statistics.median(cpu_vals), 2) if cpu_vals else 0.0,
-        "median_hitches": round(statistics.median(hitches), 1) if hitches else 0.0,
-        "ee_live_events": sum(len(r["summaries"]["ee_live_events"]) for r in ok),
-        "vu_live_events": sum(len(r["summaries"]["vu_live_events"]) for r in ok),
-        "missing_code": sum(r["summaries"]["missing_code_lines"] for r in runs),
+        "median_hitches": med_hitches,
+        "gs_extra_submits": extra_submits,
+        "audio_slowest_tempo": worst_tempo,
+        "ee_live_events": ee_events,
+        "vu_live_events": vu_events,
+        "missing_code": missing,
     }
 
 
 def main():
     ap = argparse.ArgumentParser(description="Multi-threaded performance benchmark for ps2run")
-    ap.add_argument("--scene", action="append", choices=sorted(SCENES), help="Scene to run (repeatable)")
-    ap.add_argument("--all", action="store_true", help="Run all built-in scenes")
+    ap.add_argument("--suite", default="core", choices=("core", "full"), help="Scene suite (default: core)")
+    ap.add_argument("--catalog", default=None, help="JSON scene catalog (overrides --suite)")
+    ap.add_argument("--filter", default=None, help="Comma-separated scene IDs or globs to run (e.g. ch1*,boss*)")
+    ap.add_argument("--resume", default=None, help="Existing summary JSON to resume from without repeating completed entries")
+    ap.add_argument("--scales", default=None, help="Comma-separated PS2_SCALE values to sweep (e.g. 1,3,6)")
+    ap.add_argument("--aspect", default=None, help="Comma-separated aspect modes (4:3,16:9,16:9-wide)")
+    ap.add_argument("--deep-top", type=int, default=0, help="Re-run top N worst scenes (+ all red) with GPU_BENCH/VU_TIME/IOP_LOAD")
+    ap.add_argument("--markdown-out", default=None, help="Write summary Markdown table to this path")
+    ap.add_argument("--scene", action="append", help="Scene to run (repeatable)")
+    ap.add_argument("--all", action="store_true", help="Run all scenes in selected suite")
     ap.add_argument("--repeat", type=int, default=1, help="Repetitions per scene (default 1)")
     ap.add_argument("--frames", type=int, default=None, help="Override frame delta per scene")
     ap.add_argument("--warmup-frames", type=int, default=30, help="Frames discarded from stats")
@@ -463,11 +669,41 @@ def main():
     ap.add_argument("--out", default="work/perf/run")
     args = ap.parse_args()
 
-    scenes = list(SCENES.keys()) if args.all else (args.scene or ["chapter1"])
+    catalog_path = args.catalog or (str(DEFAULT_CATALOG) if args.suite == "full" else None)
+    scene_map = load_catalog(catalog_path) if catalog_path else SCENES
+
+    if args.scene:
+        for s in args.scene:
+            if s not in scene_map:
+                raise SystemExit(f"unknown scene {s!r} (available: {', '.join(sorted(scene_map))})")
+        scenes = list(args.scene)
+    elif args.all or args.suite == "full" or args.catalog or args.filter:
+        scenes = list(scene_map.keys())
+    else:
+        scenes = ["chapter1"]
+
+    if args.filter:
+        patterns = [p.strip() for p in args.filter.split(",") if p.strip()]
+        scenes = [s for s in scenes if any(fnmatch.fnmatch(s, pat) for pat in patterns)]
+
+    scales = [int(x.strip()) for x in args.scales.split(",") if x.strip()] if args.scales else [args.scale]
+    if args.aspect:
+        aspects = [x.strip() for x in args.aspect.split(",") if x.strip()]
+    else:
+        aspects = ["16:9-wide" if (args.widescreen and args.hud_wide) else ("16:9" if args.widescreen else "4:3")]
+
     out_dir = Path(args.out)
     if not out_dir.is_absolute():
         out_dir = ROOT / out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    prior_summaries = {}
+    all_runs = []
+    if args.resume and Path(args.resume).is_file():
+        prev = json.loads(Path(args.resume).read_text(encoding="utf-8"))
+        for s in prev.get("summary", []):
+            prior_summaries[(s["scene"], s.get("scale", 1), s.get("aspect", "4:3"))] = s
+        all_runs.extend(prev.get("runs", []))
 
     exe_path = Path(args.exe).resolve()
     meta = {
@@ -476,55 +712,83 @@ def main():
         "exe": str(exe_path),
         "exe_bytes": exe_path.stat().st_size if exe_path.exists() else 0,
         "exe_mtime": exe_path.stat().st_mtime if exe_path.exists() else 0,
-        "scale": args.scale,
+        "suite": args.suite,
+        "scales": scales,
+        "aspects": aspects,
         "backend": args.backend,
         "no_limit": args.no_limit,
         "headless": args.headless,
         "upscale2d": args.upscale2d,
-        "widescreen": args.widescreen,
-        "hud_wide": args.hud_wide,
         "repeat": args.repeat,
         "extra_env": args.env or [],
     }
 
     summaries = []
-    all_runs = []
-    for sname in scenes:
-        spec = SCENES[sname]
-        runs = []
-        for rep in range(1, args.repeat + 1):
-            print(f"[perf] {sname} rep {rep}/{args.repeat} ({spec['desc']}) ...", flush=True)
-            res = run_once(sname, spec, args, out_dir, rep)
-            runs.append(res)
-            all_runs.append(res)
-            fl = res["frame_log"]
-            if fl:
-                print(
-                    f"  -> exit={res['exit_code']} wall_fps={res['wall_fps']} "
-                    f"frame_fps={fl['avg_fps']} p50={fl['p50_ms']}ms p95={fl['p95_ms']}ms "
-                    f"p99={fl['p99_ms']}ms cpu={fl['avg_cpu_ms']}ms hitches={fl['hitch_count']}",
-                    flush=True,
-                )
-            else:
-                print(
-                    f"  -> exit={res['exit_code']} wall_fps={res['wall_fps']} elapsed={res['elapsed_s']}s",
-                    flush=True,
-                )
-        summaries.append(summarize_scene(sname, runs))
+    summary_path = Path(args.resume) if args.resume else (out_dir / "summary.json")
+    for scale in scales:
+        for aspect in aspects:
+            args.scale = scale
+            args.widescreen = aspect.startswith("16:9")
+            args.hud_wide = aspect == "16:9-wide"
+            for sname in scenes:
+                key = (sname, scale, aspect)
+                if key in prior_summaries:
+                    print(f"[perf] resume skip {sname} ({scale}x {aspect})", flush=True)
+                    summaries.append(prior_summaries[key])
+                    continue
+                spec = scene_map[sname]
+                runs = []
+                for rep in range(1, args.repeat + 1):
+                    print(f"[perf] {sname} [{scale}x {aspect}] rep {rep}/{args.repeat} ({spec['desc']}) ...", flush=True)
+                    res = run_once(f"{sname}-s{scale}-{aspect.replace(':', '')}", spec, args, out_dir, rep)
+                    res["scene"] = sname
+                    res["scale"] = scale
+                    res["aspect"] = aspect
+                    runs.append(res)
+                    all_runs.append(res)
+                    fl = res["frame_log"]
+                    if fl:
+                        print(
+                            f"  -> exit={res['exit_code']} fps={fl['avg_fps']} p50={fl['p50_ms']}ms p95={fl['p95_ms']}ms "
+                            f"max={fl['max_ms']}ms hitches={fl['hitch_count']} extra_sub={res['summaries']['gs_extra_submits']}",
+                            flush=True,
+                        )
+                    else:
+                        print(
+                            f"  -> exit={res['exit_code']} wall_fps={res['wall_fps']} elapsed={res['elapsed_s']}s",
+                            flush=True,
+                        )
+                summaries.append(summarize_scene(sname, runs, scale=scale, aspect=aspect))
+                # Persist incrementally so long sweeps never lose progress on interruption.
+                summary_path.parent.mkdir(parents=True, exist_ok=True)
+                summary_path.write_text(json.dumps({"meta": meta, "summary": summaries, "runs": all_runs}, indent=2) + "\n", encoding="utf-8")
 
-    report = {"meta": meta, "summary": summaries, "runs": all_runs}
-    summary_path = out_dir / "summary.json"
+    deep_runs = []
+    if args.deep_top > 0 and summaries:
+        deep_ids = select_deep_top(summaries, args.deep_top)
+        print(f"\n[perf] running deep profile on {len(deep_ids)} scene(s): {', '.join(deep_ids)}", flush=True)
+        saved_flags = (args.vu_time, args.iop_load, args.queue_stats, list(args.env or []))
+        args.vu_time = True
+        args.iop_load = True
+        args.queue_stats = True
+        args.env = list(saved_flags[3]) + ["PS2_GPU_BENCH=30,5"]
+        for sid in deep_ids:
+            spec = scene_map[sid]
+            res = run_once(f"deep-{sid}", spec, args, out_dir, 1)
+            res["scene"] = sid
+            deep_runs.append(res)
+        args.vu_time, args.iop_load, args.queue_stats, args.env = saved_flags
+
+    report = {"meta": meta, "summary": summaries, "runs": all_runs, "deep_runs": deep_runs}
     summary_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-    print("\n| Scene | OK | Median FPS | p50 ms | p95 ms | p99 ms | CPU ms/f | Hitches | ee-live | vu-live |")
-    print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for s in summaries:
-        print(
-            f"| {s['scene']} | {s['runs_ok']}/{s['runs_total']} | {s['median_fps']:.2f} | "
-            f"{s['median_p50_ms']:.2f} | {s['median_p95_ms']:.2f} | {s['median_p99_ms']:.2f} | "
-            f"{s['median_cpu_ms']:.2f} | {s['median_hitches']:.1f} | {s['ee_live_events']} | {s['vu_live_events']} |"
-        )
-    print(f"\nWrote {summary_path}")
+    md = format_markdown_table(summaries)
+    print("\n" + md)
+    if args.markdown_out:
+        mp = Path(args.markdown_out)
+        mp.parent.mkdir(parents=True, exist_ok=True)
+        mp.write_text(md, encoding="utf-8")
+    print(f"Wrote {summary_path}")
     return 0 if all(s["runs_ok"] == s["runs_total"] and s["missing_code"] == 0 for s in summaries) else 1
 
 
