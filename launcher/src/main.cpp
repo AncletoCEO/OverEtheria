@@ -555,10 +555,15 @@ int main(int argc, char **argv) {
                 std::snprintf(game_buffer, sizeof game_buffer, "%s", config.game.c_str());
                 ImGui::SetNextItemWidth(-1);
                 if (ImGui::InputText("##game", game_buffer, sizeof game_buffer)) config.game = game_buffer;
-                ImGui::TextColored(oe::game_built(config) ? ImVec4(0.4f, 0.9f, 0.5f, 1.0f) : ImVec4(0.9f, 0.55f, 0.45f, 1.0f),
-                                   "%s", i18n::tr(oe::game_built(config) ? i18n::Key::GameReady : i18n::Key::GameNotReady));
+                const bool built = oe::game_built(config);
+                const bool rt_update = built && oe::runtime_update_needed(config);
+                ImGui::TextColored(built ? ImVec4(0.4f, 0.9f, 0.5f, 1.0f) : ImVec4(0.95f, 0.55f, 0.45f, 1.0f),
+                                   "%s", i18n::tr(built ? i18n::Key::GameReady : i18n::Key::GameNotReady));
+                if (rt_update) {
+                    wrapped_colored(ImVec4(0.95f, 0.78f, 0.3f, 1.0f), i18n::tr(i18n::Key::RuntimeUpdateAvailable));
+                }
                 ImGui::BeginDisabled(!iso_ok || preparing);
-                if (ImGui::Button(i18n::tr(i18n::Key::PrepareGame))) {
+                if (ImGui::Button(i18n::tr(rt_update ? i18n::Key::UpdateRuntime : i18n::Key::PrepareGame))) {
                     std::error_code ec;
                     fs::create_directories(oe::data_dir(), ec);
                     std::ofstream(prepare_log, std::ios::trunc).close();  // each preparation starts clean

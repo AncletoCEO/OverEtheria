@@ -69,6 +69,19 @@ int main() {
     out.fmv_mode = "realtime";
     out.hd_textures = true;
     out.ntsc = true;
+    out.vsync = "fifo";
+    out.osd = true;
+    out.master_volume = 75;
+    out.muted = true;
+    out.mute_unfocused = true;
+    out.bgm_volume = 60;
+    out.sfx_volume = 85;
+    out.fmv_volume = 90;
+    out.reverb = false;
+    out.reverb_volume = 40;
+    out.audio_stretch = false;
+    out.menu_beeps = false;
+    out.audio_device = "PipeWire Output";
     out.bindings[0].keys = {"Up", "Keypad 8"};
     out.bindings[12].keys = {"Space", "Return", "Keypad Enter"};
     out.bindings[16].keys = {"Left Shift", "Mouse X2"};
@@ -86,6 +99,11 @@ int main() {
     check(in.upscale2d, "upscale2d roundtrips");
     check(in.fmv_mode == "realtime", "fmv_mode roundtrips");
     check(in.hd_textures, "hd_textures roundtrips");
+    check(in.vsync == "fifo" && in.osd, "vsync and osd roundtrip");
+    check(in.master_volume == 75 && in.muted && in.mute_unfocused, "master_volume/muted/mute_unfocused roundtrip");
+    check(in.bgm_volume == 60 && in.sfx_volume == 85 && in.fmv_volume == 90, "bgm/sfx/fmv volumes roundtrip");
+    check(!in.reverb && in.reverb_volume == 40 && !in.audio_stretch && !in.menu_beeps, "reverb/stretch/beeps roundtrip");
+    check(in.audio_device == "PipeWire Output", "audio_device roundtrips with spaces");
     check(in.bindings[0].keys == out.bindings[0].keys, "binding with a space roundtrips");
     check(in.bindings[12].keys == out.bindings[12].keys, "multi-word binding roundtrips");
     check(in.bindings[16].keys == out.bindings[16].keys, "Left Shift roundtrips");
@@ -176,6 +194,56 @@ int main() {
     empty_assets.assets.clear();
     check(!oe::start_hd_tex_pack(empty_assets, (dir / "hd-textures.log").string()),
           "start_hd_tex_pack refuses to run with empty assets dir");
+
+    std::printf("runtime update detection\n");
+    {
+        const fs::path rt_dir = dir / "rt";
+        const fs::path build_dir = rt_dir / "build" / "native-sword";
+        const fs::path disc_dir = rt_dir / "games" / "sword" / "disc";
+        const fs::path patch_file = dir / "sword.patch";
+        fs::create_directories(build_dir, ec);
+        fs::create_directories(disc_dir, ec);
+        {
+            std::ofstream f(patch_file, std::ios::binary);
+            f << "diff --git a/a b/a\n";
+        }
+        const std::string expected_hash = oe::sha256_file(patch_file.string());
+        check(expected_hash.size() == 64, "sha256_file returns 64 hex chars");
+
+        oe::Config rt_cfg;
+        rt_cfg.game = rt_dir.string();
+        rt_cfg.serial = "SLES_537.68";
+        check(!oe::runtime_update_needed(rt_cfg, patch_file.string()),
+              "runtime_update_needed is false before game is built");
+
+        // Create fake built executable + ELF
+        {
+            std::ofstream f(oe::game_exe(rt_cfg), std::ios::binary);
+            f << "elf";
+        }
+        {
+            std::ofstream f(oe::game_elf(rt_cfg), std::ios::binary);
+            f << "elf";
+        }
+        check(oe::game_built(rt_cfg), "fake game_built reports true");
+        check(oe::runtime_update_needed(rt_cfg, patch_file.string()),
+              "missing .patch-hash flags runtime update needed");
+
+        const fs::path hash_file = build_dir / ".patch-hash";
+        {
+            std::ofstream f(hash_file, std::ios::binary);
+            f << expected_hash << "\n";
+        }
+        check(!oe::runtime_update_needed(rt_cfg, patch_file.string()),
+              "matching .patch-hash reports runtime up to date");
+
+        {
+            std::ofstream f(hash_file, std::ios::binary);
+            f << "0000000000000000000000000000000000000000000000000000000000000000\n";
+        }
+        check(oe::runtime_update_needed(rt_cfg, patch_file.string()),
+              "mismatched .patch-hash flags runtime update needed");
+    }
 
     fs::remove_all(dir, ec);
     if (failures) {

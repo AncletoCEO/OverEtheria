@@ -28,6 +28,8 @@ enum class Key {
     GameFolderLabel,
     GameReady,
     GameNotReady,
+    RuntimeUpdateAvailable,
+    UpdateRuntime,
     PrepareGame,
     PrepareStarting,
     PrepareStartFailed,

@@ -37,6 +37,19 @@ struct Config {
     std::string fmv_mode = "none";  // none, realtime (deblock + EASU/RCAS), hd (opt-in pack with fallback)
     bool hd_textures = false;       // opt-in 2D HD texture replacement (title-card artwork PNGs)
     bool ntsc = false;      // false: PAL (50 Hz), true: NTSC (60 Hz)
+    std::string vsync = "mailbox";  // fifo, mailbox, immediate
+    bool osd = false;
+    int master_volume = 100;
+    bool muted = false;
+    bool mute_unfocused = false;
+    int bgm_volume = 100;
+    int sfx_volume = 100;
+    int fmv_volume = 100;
+    bool reverb = true;
+    int reverb_volume = 100;
+    bool audio_stretch = true;
+    bool menu_beeps = true;
+    std::string audio_device;
     Bindings bindings = default_bindings();
 };
 
@@ -86,6 +99,8 @@ bool hd_tex_pack_running();
 int hd_tex_pack_wait();
 void stop_hd_tex_pack();
 bool game_built(const Config &c);
+std::string sha256_file(const std::string &path);
+bool runtime_update_needed(const Config &c, const std::string &patch_path_override = {});
 bool spawn_game(const Config &c, std::string &error);
 void wait_game();            // poll the game process
 bool game_running();

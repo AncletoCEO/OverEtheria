@@ -140,6 +140,24 @@ bool load_config_file(Config &c, const std::string &path) {
             c.hd_textures = v == "1" || v == "true" || v == "on" || v == "yes";
         }
         else if (key == "video") c.ntsc = lower(value) == "ntsc";
+        else if (key == "vsync") {
+            const std::string v = lower(value);
+            if (v == "fifo" || v == "1" || v == "on" || v == "true") c.vsync = "fifo";
+            else if (v == "immediate" || v == "0" || v == "off" || v == "false") c.vsync = "immediate";
+            else c.vsync = "mailbox";
+        }
+        else if (key == "osd") c.osd = value == "1" || lower(value) == "true" || lower(value) == "on";
+        else if (key == "master_volume") c.master_volume = std::clamp(std::atoi(value.c_str()), 0, 100);
+        else if (key == "muted") c.muted = value == "1" || lower(value) == "true" || lower(value) == "on";
+        else if (key == "mute_unfocused") c.mute_unfocused = value == "1" || lower(value) == "true" || lower(value) == "on";
+        else if (key == "bgm_volume") c.bgm_volume = std::clamp(std::atoi(value.c_str()), 0, 100);
+        else if (key == "sfx_volume") c.sfx_volume = std::clamp(std::atoi(value.c_str()), 0, 100);
+        else if (key == "fmv_volume") c.fmv_volume = std::clamp(std::atoi(value.c_str()), 0, 100);
+        else if (key == "reverb") c.reverb = value == "1" || lower(value) == "true" || lower(value) == "on";
+        else if (key == "reverb_volume") c.reverb_volume = std::clamp(std::atoi(value.c_str()), 0, 100);
+        else if (key == "audio_stretch") c.audio_stretch = value == "1" || lower(value) == "true" || lower(value) == "on";
+        else if (key == "menu_beeps") c.menu_beeps = value == "1" || lower(value) == "true" || lower(value) == "on";
+        else if (key == "audio_device") c.audio_device = value;
         else if (key.rfind("bind.", 0) == 0) {
             const std::string name = key.substr(5);
             for (auto &b : c.bindings)
@@ -175,6 +193,19 @@ bool save_config_file(const Config &c, const std::string &path) {
     out << "fmv_mode = " << c.fmv_mode << "\n";
     out << "hd_textures = " << (c.hd_textures ? 1 : 0) << "\n";
     out << "video = " << (c.ntsc ? "ntsc" : "pal") << "\n";
+    out << "vsync = " << c.vsync << "\n";
+    out << "osd = " << (c.osd ? 1 : 0) << "\n";
+    out << "master_volume = " << std::clamp(c.master_volume, 0, 100) << "\n";
+    out << "muted = " << (c.muted ? 1 : 0) << "\n";
+    out << "mute_unfocused = " << (c.mute_unfocused ? 1 : 0) << "\n";
+    out << "bgm_volume = " << std::clamp(c.bgm_volume, 0, 100) << "\n";
+    out << "sfx_volume = " << std::clamp(c.sfx_volume, 0, 100) << "\n";
+    out << "fmv_volume = " << std::clamp(c.fmv_volume, 0, 100) << "\n";
+    out << "reverb = " << (c.reverb ? 1 : 0) << "\n";
+    out << "reverb_volume = " << std::clamp(c.reverb_volume, 0, 100) << "\n";
+    out << "audio_stretch = " << (c.audio_stretch ? 1 : 0) << "\n";
+    out << "menu_beeps = " << (c.menu_beeps ? 1 : 0) << "\n";
+    out << "audio_device = " << c.audio_device << "\n";
     for (const auto &b : c.bindings) out << "bind." << b.name << " = " << join(b.keys) << "\n";
     return true;
 }
