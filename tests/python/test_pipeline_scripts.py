@@ -172,6 +172,65 @@ class OverlayScriptsTest(unittest.TestCase):
                 f"{miss_img.stem}:40",
             ]))
 
+    def test_register_overlay_discovers_uncovered_prologues_and_return_starts(self):
+        # mission20.bin with one CSV function ending in jr ra, followed by a frameless
+        # gap function and an uncovered prologue function in .text.
+        blob = bytearray(mwo3(0x154000, 0x200, 0x20, name="mission20.bin"))
+        # Zero out .text first so only our synthetic instructions exist
+        blob[0x40:0x240] = b"\x00" * 0x200
+        # CSV function at offset 0x40 (size 0x20): ends at 0x58 with jr ra; nop
+        struct.pack_into("<I", blob, 0x40, 0x27BDFFE0)
+        struct.pack_into("<I", blob, 0x58, 0x03E00008)  # jr ra
+        # Uncovered frameless function at offset 0x68 (return-start after 0x58 + 8 + 8B padding)
+        struct.pack_into("<I", blob, 0x68, 0x24020001)
+        struct.pack_into("<I", blob, 0x6C, 0x03E00008)
+        # Uncovered stack-frame function at offset 0x120
+        struct.pack_into("<I", blob, 0x120, 0x27BDFFD0)
+        struct.pack_into("<I", blob, 0x124, 0x03E00008)
+        with tempfile.TemporaryDirectory(prefix="ovl-gap-") as work:
+            ol_path = Path(work) / "OL.BIN"
+            out_dir = Path(work) / "overlays"
+            sym_dir = Path(work) / "symbols"
+            sym_dir.mkdir()
+            ol_path.write_bytes(bytes(blob))
+            (sym_dir / "mission20.csv").write_text(
+                "module,address,size,name,kind,source\nmission20,0x154040,32,fn0,function,ghidra\n",
+                encoding="utf-8",
+            )
+            done = run("register-overlay.py", ol_path, "--all", out_dir, "--symbols-dir", sym_dir)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            miss_img = next(out_dir.glob("00154000_*.bin"))
+            entries = sorted(done.stdout.strip().splitlines())
+            self.assertEqual(entries, sorted([
+                f"{miss_img.stem}:40",
+                f"{miss_img.stem}:68",
+                f"{miss_img.stem}:120",
+            ]))
+
+            # Compact symbol-agnostic mode (--discover-gaps without --symbols-dir, used for JP oz)
+            out_jp = Path(work) / "overlays_jp"
+            done_jp = run("register-overlay.py", ol_path, "--all", out_jp, "--discover-gaps")
+            self.assertEqual(done_jp.returncode, 0, done_jp.stderr)
+            entries_jp = sorted(done_jp.stdout.strip().splitlines())
+            self.assertEqual(entries_jp, sorted([
+                f"{miss_img.stem}:40",
+                f"{miss_img.stem}:68",
+                f"{miss_img.stem}:120",
+            ]))
+
+    def test_prepare_scripts_guard_pal_symbols_and_heuristic_end(self):
+        sh = (SCRIPTS / "prepare-game.sh").read_text(encoding="utf-8")
+        ps1 = (SCRIPTS / "prepare-game.ps1").read_text(encoding="utf-8")
+        for label, text in (("prepare-game.sh", sh), ("prepare-game.ps1", ps1)):
+            self.assertIn("SLES_537.68", text, label)
+            self.assertIn("seed-main-entries.py", text, label)
+            self.assertIn("PS2_TEXT_HEURISTIC_END", text, label)
+            self.assertIn("--discover-gaps", text, label)
+            self.assertIn("v2-all-mwo-24", text, label)
+            self.assertIn("v1-elf-vu1-aot", text, label)
+            self.assertIn("register-vu1.py", text, label)
+            self.assertIn(".patch-hash", text, label)
+
     def test_make_overlay_entries(self):
         blob = mwo3(0x100000, 0x20, 0x10)
         with tempfile.TemporaryDirectory(prefix="ovl-") as work:

@@ -3,6 +3,7 @@
 
     python scripts/register-overlay.py OL.BIN menu.bin games/oz/overlays
     python scripts/register-overlay.py OL.BIN --all games/sword/overlays [--symbols-dir decomp/symbols]
+    python scripts/register-overlay.py OL.BIN --all games/oz/overlays --discover-gaps
 
 Does what was done by hand for the PAL version:
 
@@ -13,7 +14,13 @@ Does what was done by hand for the PAL version:
    in the data area and the translator only analyzes the text range;
 3. prints to stdout the entries for `entries.txt`:
    - with `--symbols-dir`, seeds the verified function starts from `<symbols>/<stem>.csv`
-     plus offset `0x40` (much smaller switches and faster builds for mission overlays);
+     plus offset `0x40`, AND scans uncovered `.text` gaps for stack prologues
+     (`addiu/daddiu sp,-N`) and non-zero return-starts after `jr ra` + delay slot
+     (closing frameless functions such as `0x15B090` in `mission20.bin` without
+     inflating switches to full-words);
+   - with `--discover-gaps` (and no `--symbols-dir`, e.g. JP `SLPM_660.33` / `oz`),
+     uses compact symbol-agnostic prologue + return-start discovery on non-full-word
+     modules instead of PAL symbol offsets or full-word tables;
    - otherwise seeds one entry per word of the text range (preserving menu.bin behavior);
    - plus one entry (`:0`) for each `_static_init` image.
 
@@ -28,6 +35,7 @@ import struct
 import sys
 
 HEADER = 0x40
+JR_RA = 0x03E00008
 
 
 def modules(data):
@@ -54,7 +62,46 @@ def modules(data):
         at += 1
 
 
-def register_one(data, module, out_dir, symbols_dir=None, full_words=True):
+def discover_text_entries(blob, text_end, covered_intervals=None):
+    """Discover stack prologues and non-zero return-starts in uncovered `.text` gaps."""
+    covered = bytearray(text_end // 4)
+    if covered_intervals:
+        for start, end in covered_intervals:
+            lo = max(HEADER, start) & ~3
+            hi = min(text_end, end)
+            for off in range(lo, hi, 4):
+                covered[off >> 2] = 1
+
+    words = [struct.unpack_from('<I', blob, off)[0] for off in range(0, text_end, 4)]
+    found = set()
+
+    # 1. Stack frame prologues (addiu/daddiu sp, sp, -N) across `.text`.
+    for off in range(HEADER, text_end, 4):
+        w = words[off >> 2]
+        if (w & 0xFFFF8000) in (0x27BD8000, 0x67BD8000):
+            found.add(off)
+
+    # 2. Return-starts: first non-zero word after `jr ra` + delay slot (+ <=36 B zero padding)
+    #    across `.text` (even when a Ghidra CSV interval mis-merged the previous epilogue with
+    #    the next frameless function, e.g. `mission02.bin` 0x154260 -> 0x154270).
+    for off in range(HEADER, text_end - 8, 4):
+        if words[off >> 2] != JR_RA:
+            continue
+        at = off + 8
+        while at < text_end and (at - off) < 40 and words[at >> 2] == 0:
+            at += 4
+        if at < text_end and words[at >> 2] != 0:
+            nxt = (at + 4) >> 2
+            if words[at >> 2] == JR_RA and (at + 4 < text_end) and (
+                (words[nxt] & 0xFFFF8000) in (0x27BD8000, 0x67BD8000)
+            ):
+                continue
+            found.add(at)
+
+    return sorted(found)
+
+
+def register_one(data, module, out_dir, symbols_dir=None, full_words=True, discover_gaps=False):
     size = HEADER + module['text'] + module['data']
     blob = data[module['at']:module['at'] + size]
     if len(blob) != size:
@@ -95,16 +142,42 @@ def register_one(data, module, out_dir, symbols_dir=None, full_words=True):
 
     stem = os.path.splitext(module['name'])[0]
     csv_path = os.path.join(symbols_dir, stem + '.csv') if symbols_dir else None
+    text_end = HEADER + module['text']
     lines = []
     if not full_words and csv_path and os.path.isfile(csv_path):
+        offsets = []
+        seen_off = set()
+        intervals = []
         with open(csv_path, encoding='utf-8') as f:
             for row in csv.DictReader(f):
                 off = int(row['address'], 16) - module['base']
-                if HEADER <= off < HEADER + module['text'] and (off & 3) == 0:
-                    lines.append('%s:%x' % (image[:-4], off))
-        lines.append('%s:%x' % (image[:-4], HEADER))
+                if HEADER <= off < text_end and (off & 3) == 0:
+                    if off not in seen_off:
+                        seen_off.add(off)
+                        offsets.append(off)
+                    raw_size = (row.get('size') or '').strip()
+                    fsize = int(raw_size, 0) if raw_size else 4
+                    intervals.append((off, off + max(4, fsize)))
+        if HEADER not in seen_off:
+            seen_off.add(HEADER)
+            offsets.append(HEADER)
+        for off in discover_text_entries(blob, text_end, intervals):
+            if off not in seen_off:
+                seen_off.add(off)
+                offsets.append(off)
+        for off in offsets:
+            lines.append('%s:%x' % (image[:-4], off))
+    elif not full_words and discover_gaps:
+        offsets = [HEADER]
+        seen_off = {HEADER}
+        for off in discover_text_entries(blob, text_end):
+            if off not in seen_off:
+                seen_off.add(off)
+                offsets.append(off)
+        for off in offsets:
+            lines.append('%s:%x' % (image[:-4], off))
     else:
-        for offset in range(HEADER, HEADER + module['text'], 4):
+        for offset in range(HEADER, text_end, 4):
             lines.append('%s:%x' % (image[:-4], offset))
     for init_name in init_names:
         lines.append('%s:0' % init_name)
@@ -121,7 +194,9 @@ def main():
     ap.add_argument('--all', action='store_true',
                     help='register all non-stub MWo code modules (text > 256 bytes)')
     ap.add_argument('--symbols-dir', default=None,
-                    help='folder with <module>.csv verified function starts')
+                    help='folder with <module>.csv verified function starts (PAL/UNDUB SLES_537.68 only)')
+    ap.add_argument('--discover-gaps', action='store_true',
+                    help='use compact prologue + return-start discovery instead of full-words when --symbols-dir is absent')
     ap.add_argument('--full-words-for', default='menu.bin,prg_player_0.bin,mission01.bin,mission12.bin',
                     help='comma-separated modules that keep full-word seeding in --all mode')
     args = ap.parse_args()
@@ -144,8 +219,9 @@ def main():
             sys.exit('no code MWo modules found in %s' % args.ol_path)
         seen = set()
         for m in selected:
-            use_full = (m['name'].lower() in keep_full) or not args.symbols_dir
-            for line in register_one(data, m, out_dir, args.symbols_dir, full_words=use_full):
+            use_full = (m['name'].lower() in keep_full) or (not args.symbols_dir and not args.discover_gaps)
+            for line in register_one(data, m, out_dir, args.symbols_dir,
+                                     full_words=use_full, discover_gaps=args.discover_gaps):
                 if line not in seen:
                     seen.add(line)
                     print(line)
@@ -155,7 +231,8 @@ def main():
     module = next((m for m in found if m['name'].lower() == wanted.lower()), None)
     if not module:
         sys.exit('%s is not in %s' % (wanted, args.ol_path))
-    for line in register_one(data, module, out_dir, args.symbols_dir, full_words=True):
+    for line in register_one(data, module, out_dir, args.symbols_dir,
+                             full_words=not args.discover_gaps, discover_gaps=args.discover_gaps):
         print(line)
 
 

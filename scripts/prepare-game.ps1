@@ -93,12 +93,21 @@ $disc_posix = ($disc_dir -replace '\\', '/')
 # The build only supports the three discs registered in check-iso-md5.py: fail fast before compiling.
 Say 'validating the ISO MD5'
 EmitProgress 1 'validating the ISO'
+$iso_lines = @()
 & $python (Join-Path $repo 'scripts\check-iso-md5.py') $Iso 2>&1 | ForEach-Object {
     $text = [string]$_
+    $iso_lines += $text
     Write-Output $text
     Add-Content -Path $Log -Value $text -Encoding utf8
 }
 if ($LASTEXITCODE -ne 0) { Say 'unsupported ISO (MD5 not recognized); the launcher lists the supported discs'; exit 1 }
+$iso_info = ($iso_lines -join ' ')
+$is_pal_elf = ($iso_info -match 'PAL|UNDUB')
+if ($is_pal_elf) {
+    $env:PS2_TEXT_HEURISTIC_END = '0x8752D8'
+} else {
+    Remove-Item Env:PS2_TEXT_HEURISTIC_END -ErrorAction SilentlyContinue
+}
 
 EmitProgress 2 'setting up the environment'
 
@@ -143,19 +152,35 @@ if (-not (Test-Path $eerecomp)) {
 }
 
 # 3. game from the ISO
+$games = Join-Path $Game 'games'
+$entries = Join-Path $games "$GameId\entries.txt"
+$main_elf = Join-Path $games "$GameId\disc\SLES_537.68"
+$main_csv = Join-Path $repo 'decomp\symbols\main.csv'
+if ($is_pal_elf -and (Test-Path $main_elf) -and (Test-Path $main_csv)) {
+    & $python (Join-Path $repo 'scripts\seed-main-entries.py') $main_elf '--symbols' $main_csv '--entries' $entries
+}
 RunStep "building the game" "cd '$game_posix' && bash scripts/port.sh $GameId '$iso_posix' --native-only" 12 60
 if ($script:last_code -ne 0) { Say 'the build failed (check the log)'; exit 1 }
 
 $run = Get-ChildItem (Join-Path $Game ('build\native-' + $GameId)) -Filter 'ps2run*' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $run) { Say 'the build finished without the game executable'; exit 1 }
 
+# 3a. seed main executable entries (SLES_537.68 only) once port.sh has extracted the ELF.
+$main_seeded = $false
+if ((Test-Path $main_elf) -and (Test-Path $main_csv)) {
+    $seed_out = (& $python (Join-Path $repo 'scripts\seed-main-entries.py') $main_elf '--symbols' $main_csv '--entries' $entries) -join ' '
+    Say $seed_out
+    if ($seed_out -notmatch ', 0 added') { $main_seeded = $true }
+}
+
 # 3b. menu overlays: the game loads them at runtime and the pipeline only captures
 # 16 KiB windows, so they are registered from OL.BIN (full image + text range + init).
-$games = Join-Path $Game 'games'
 $overlays = Join-Path $games "$GameId\overlays"
-$entries = Join-Path $games "$GameId\entries.txt"
 $registered = Join-Path $overlays '.registered'
+$overlay_version = 'v2-all-mwo-24'
+$need_rebuild = $main_seeded
 $have_overlay = (Test-Path $registered) -and (Test-Path $overlays) -and
+    (((Get-Content -Raw $registered -ErrorAction SilentlyContinue) -replace '[\r\n]', '') -eq $overlay_version) -and
     ((Get-ChildItem $overlays -Filter '*.bin' -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0)
 if (-not $have_overlay) {
     EmitProgress 62 'preparing the game menu'
@@ -165,15 +190,46 @@ if (-not $have_overlay) {
     Say 'registering game overlays'
     $reg_args = @((Join-Path $repo 'scripts\register-overlay.py'), $ol, '--all', $overlays)
     $sym_dir = Join-Path $repo 'decomp\symbols'
-    if (Test-Path $sym_dir) { $reg_args += @('--symbols-dir', $sym_dir) }
+    if ((Test-Path $main_elf) -and (Test-Path $sym_dir)) {
+        $reg_args += @('--symbols-dir', $sym_dir)
+    } else {
+        $reg_args += @('--discover-gaps')
+    }
     $tokens = & $python @reg_args
     if ($LASTEXITCODE -ne 0) { Say 'could not register the game menu'; exit 1 }
     if ($tokens) {
         Add-Content -Path $entries -Value $tokens
-        RunStep "finishing the build" "cd '$game_posix' && bash scripts/port.sh $GameId '$iso_posix' --native-only" 63 70
-        if ($script:last_code -ne 0) { Say 'the build failed while registering the menu'; exit 1 }
+        $need_rebuild = $true
     }
-    New-Item -ItemType File -Force $registered | Out-Null
+    New-Item -ItemType Directory -Force $overlays | Out-Null
+    Set-Content -Path $registered -Value $overlay_version -NoNewline -Encoding ascii
+}
+
+# 3c. VU1 AOT microprograms from the boot ELF so clean installs skip [vu-live] hitches.
+$vu1_dir = Join-Path $games "$GameId\vu1"
+$vu1_registered = Join-Path $vu1_dir '.registered'
+$vu1_version = 'v1-elf-vu1-aot'
+$boot_elf = $main_elf
+if (-not (Test-Path $boot_elf)) { $boot_elf = Join-Path $games "$GameId\disc\SLPM_660.33" }
+$have_vu1 = (Test-Path $vu1_registered) -and
+    (((Get-Content -Raw $vu1_registered -ErrorAction SilentlyContinue) -replace '[\r\n]', '') -eq $vu1_version)
+if ((Test-Path $boot_elf) -and (-not $have_vu1)) {
+    EmitProgress 66 'extracting VU1 microprograms AOT'
+    Say 'extracting VU1 microprograms from boot ELF'
+    & $python (Join-Path $repo 'scripts\register-vu1.py') $boot_elf $vu1_dir 2>&1 | ForEach-Object {
+        $text = [string]$_
+        Write-Output $text
+        Add-Content -Path $Log -Value $text -Encoding utf8
+    }
+    if ($LASTEXITCODE -ne 0) { Say 'could not extract VU1 microprograms'; exit 1 }
+    New-Item -ItemType Directory -Force $vu1_dir | Out-Null
+    Set-Content -Path $vu1_registered -Value $vu1_version -NoNewline -Encoding ascii
+    $need_rebuild = $true
+}
+
+if ($need_rebuild) {
+    RunStep "finishing the build" "cd '$game_posix' && bash scripts/port.sh $GameId '$iso_posix' --native-only --no-explore" 67 70
+    if ($script:last_code -ne 0) { Say 'the build failed while finishing AOT registration'; exit 1 }
 }
 
 # 4. ISO content, so the ISO is no longer needed
@@ -185,6 +241,12 @@ if (Test-Path $marker) {
     EmitProgress 70 'copying the game content (4.5 GB, once)'
     RunStep 'copying the game content' "cd '$repo_posix' && '$python' scripts/extract-disc.py '$iso_posix' '$disc_posix' --progress-base 70 --progress-end 99" 70 99
     if ($script:last_code -ne 0) { Say 'could not copy the game content (disk space?)'; exit 1 }
+}
+
+if (Test-Path $patch) {
+    $patch_hash = (Get-FileHash -Algorithm SHA256 -Path $patch).Hash.ToLowerInvariant()
+    $hash_file = Join-Path $Game ("build\native-$GameId\.patch-hash")
+    Set-Content -Path $hash_file -Value $patch_hash -NoNewline -Encoding ascii
 }
 
 EmitProgress 100 'ready to play'

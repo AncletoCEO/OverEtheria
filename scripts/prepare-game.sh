@@ -50,7 +50,15 @@ python_bin="python3"
 # The build only supports the three discs registered in check-iso-md5.py: fail fast before compiling.
 progress 1 "validating the ISO"
 say "validating the ISO MD5"
-"$python_bin" "$repo/scripts/check-iso-md5.py" "$iso" || { say "unsupported ISO (MD5 not recognized); the launcher lists the supported discs"; exit 1; }
+iso_info=$("$python_bin" "$repo/scripts/check-iso-md5.py" "$iso") || { say "unsupported ISO (MD5 not recognized); the launcher lists the supported discs"; exit 1; }
+echo "$iso_info"
+is_pal_elf=0
+case "$iso_info" in
+    *"PAL"*|*"UNDUB"*) is_pal_elf=1 ;;
+esac
+if [ "$is_pal_elf" = 1 ]; then
+    export PS2_TEXT_HEURISTIC_END=0x8752D8
+fi
 
 # Native build prerequisites: fail early with an actionable message instead of a CMake error.
 missing=()
@@ -111,27 +119,68 @@ fi
 
 progress 12 "building the game"
 say "building the game $game_id from $iso"
+main_elf="$game/games/$game_id/disc/SLES_537.68"
+if [ "$is_pal_elf" = 1 ] && [ -f "$main_elf" ] && [ -f "$repo/decomp/symbols/main.csv" ]; then
+    "$python_bin" "$repo/scripts/seed-main-entries.py" "$main_elf" --symbols "$repo/decomp/symbols/main.csv" --entries "$game/games/$game_id/entries.txt"
+fi
 (cd "$game" && bash scripts/port.sh "$game_id" "$iso" --native-only)
 progress 60 "game built"
 
 pattern="$python_bin"
 
-# Menu overlays: the pipeline only captures 16 KiB windows; they are registered from OL.BIN.
+# Seed main executable entries (SLES_537.68 only) once port.sh has extracted the ELF.
+main_seeded=0
+if [ -f "$main_elf" ] && [ -f "$repo/decomp/symbols/main.csv" ]; then
+    seed_out=$("$pattern" "$repo/scripts/seed-main-entries.py" "$main_elf" --symbols "$repo/decomp/symbols/main.csv" --entries "$game/games/$game_id/entries.txt")
+    echo "$seed_out"
+    case "$seed_out" in
+        *", 0 added"*) ;;
+        *) main_seeded=1 ;;
+    esac
+fi
+
+# Menu and mission overlays: the pipeline only captures 16 KiB windows; they are registered from OL.BIN.
 overlays="$game/games/$game_id/overlays"
 registered="$overlays/.registered"
-if ! ls "$overlays"/*.bin > /dev/null 2>&1 || [ ! -f "$registered" ]; then
+overlay_version="v2-all-mwo-24"
+need_rebuild=0
+[ "$main_seeded" = 1 ] && need_rebuild=1
+
+if ! ls "$overlays"/*.bin > /dev/null 2>&1 || [ ! -f "$registered" ] || [ "$(tr -d '\r\n' < "$registered" 2>/dev/null)" != "$overlay_version" ]; then
     progress 62 "preparing the game menu"
     ol="$data/$game_id-OL.BIN"
     say "reading and registering game overlays"
     "$pattern" "$repo/scripts/extract-disc.py" "$iso" "$ol" --pick OL.BIN
-    sym_args=()
-    [ -d "$repo/decomp/symbols" ] && sym_args=(--symbols-dir "$repo/decomp/symbols")
+    sym_args=(--discover-gaps)
+    if [ -f "$main_elf" ] && [ -d "$repo/decomp/symbols" ]; then
+        sym_args=(--symbols-dir "$repo/decomp/symbols")
+    fi
     "$pattern" "$repo/scripts/register-overlay.py" "$ol" --all "$overlays" "${sym_args[@]}" >> "$game/games/$game_id/entries.txt"
-    progress 65 "finishing the build"
-    (cd "$game" && bash scripts/port.sh "$game_id" "$iso" --native-only)
     mkdir -p "$overlays"
-    : > "$registered"
-    progress 70 "menu registered"
+    printf '%s\n' "$overlay_version" > "$registered"
+    need_rebuild=1
+    progress 65 "overlays registered"
+fi
+
+# VU1 AOT microprograms: extract directly from the boot ELF so clean installs skip [vu-live] hitches.
+vu1_dir="$game/games/$game_id/vu1"
+vu1_registered="$vu1_dir/.registered"
+vu1_version="v1-elf-vu1-aot"
+boot_elf="$main_elf"
+[ -f "$boot_elf" ] || boot_elf="$game/games/$game_id/disc/SLPM_660.33"
+if [ -f "$boot_elf" ] && { [ ! -f "$vu1_registered" ] || [ "$(tr -d '\r\n' < "$vu1_registered" 2>/dev/null)" != "$vu1_version" ]; }; then
+    progress 66 "extracting VU1 microprograms AOT"
+    say "extracting VU1 microprograms from $(basename "$boot_elf")"
+    "$pattern" "$repo/scripts/register-vu1.py" "$boot_elf" "$vu1_dir"
+    mkdir -p "$vu1_dir"
+    printf '%s\n' "$vu1_version" > "$vu1_registered"
+    need_rebuild=1
+fi
+
+if [ "$need_rebuild" = 1 ]; then
+    progress 67 "finishing the build"
+    (cd "$game" && bash scripts/port.sh "$game_id" "$iso" --native-only --no-explore)
+    progress 70 "AOT build finished"
 fi
 
 # ISO content, so the ISO is no longer needed.
@@ -145,6 +194,9 @@ else
 fi
 
 [ -x "$game/build/native-$game_id/ps2run" ] || { echo "the build finished without the game executable" >&2; exit 1; }
+if [ -f "$patch" ]; then
+    "$pattern" -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$patch" > "$game/build/native-$game_id/.patch-hash"
+fi
 progress 100 "ready to play"
 say "done: $game/build/native-$game_id/ps2run"
 say "game content: $data/game/disc"
