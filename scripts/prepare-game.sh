@@ -99,6 +99,7 @@ git -C "$game" checkout --quiet --force "$recomp_commit"
 git -C "$game" clean -fdq -e /third_party -e /work -e /isos
 
 patch="$repo/patches/ps2-native-recomp-sword.patch"
+patch_hash=""
 if [ -f "$patch" ]; then
     say "applying the game adjustments"
     if ! git -C "$game" apply "$patch"; then
@@ -107,13 +108,19 @@ if [ -f "$patch" ]; then
         git -C "$game" clean -fdq -e /third_party -e /work -e /isos
         git -C "$game" apply "$patch" || { say "could not apply the game adjustments"; exit 1; }
     fi
+    patch_hash=$("$python_bin" -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$patch")
 fi
 progress 6 "engine ready"
 
-if [ ! -x "$game/build/tools/eerecomp" ]; then
+tools_hash_file="$game/build/tools/.patch-hash"
+tools_hash="$(tr -d '\r\n' < "$tools_hash_file" 2>/dev/null || true)"
+if [ ! -x "$game/build/tools/eerecomp" ] || [ ! -x "$game/build/tools/vurecomp" ] || { [ -n "$patch_hash" ] && [ "$tools_hash" != "$patch_hash" ]; }; then
     progress 6 "building the tools"
     say "building eerecomp/vurecomp (setup.sh --native-only)"
     (cd "$game" && bash scripts/setup.sh --native-only)
+    if [ -n "$patch_hash" ]; then
+        printf '%s\n' "$patch_hash" > "$tools_hash_file"
+    fi
     progress 12 "tools ready"
 fi
 

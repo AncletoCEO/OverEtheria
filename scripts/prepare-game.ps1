@@ -129,6 +129,7 @@ Say "pinning the runtime to $RecompCommit"
 if ($LASTEXITCODE -ne 0) { Say 'could not prepare the runtime (network?)'; exit 1 }
 
 $patch = Join-Path $repo 'patches\ps2-native-recomp-sword.patch'
+$patch_hash = ''
 if (Test-Path $patch) {
     # A previous run leaves the patch's new files untracked; checkout/reset do not remove them.
     & git -C $Game clean -fdq -e /third_party -e /work -e /isos
@@ -141,14 +142,24 @@ if (Test-Path $patch) {
         & git -C $Game apply $patch
         if ($LASTEXITCODE -ne 0) { Say 'could not apply the game adjustments'; exit 1 }
     }
+    $patch_hash = (Get-FileHash -Algorithm SHA256 -Path $patch).Hash.ToLowerInvariant()
 }
 EmitProgress 6 'engine ready'
 
-# 2. recompiler tools
+# 2. recompiler tools (rebuild whenever the runtime patch changes so eerecomp/vurecomp stay in sync)
 $eerecomp = Join-Path $Game 'build\tools\eerecomp.exe'
-if (-not (Test-Path $eerecomp)) {
+$vurecomp = Join-Path $Game 'build\tools\vurecomp.exe'
+$tools_hash_file = Join-Path $Game 'build\tools\.patch-hash'
+$tools_hash = ''
+if (Test-Path $tools_hash_file) {
+    $tools_hash = ((Get-Content -Raw $tools_hash_file -ErrorAction SilentlyContinue) -replace '[\r\n]', '')
+}
+if ((-not (Test-Path $eerecomp)) -or (-not (Test-Path $vurecomp)) -or ($patch_hash -and ($tools_hash -ne $patch_hash))) {
     RunStep 'building the tools' "cd '$game_posix' && bash scripts/setup.sh --native-only" 6 12
     if ($script:last_code -ne 0) { Say 'could not build the tools'; exit 1 }
+    if ($patch_hash) {
+        Set-Content -Path $tools_hash_file -Value $patch_hash -NoNewline -Encoding ascii
+    }
 }
 
 # 3. game from the ISO

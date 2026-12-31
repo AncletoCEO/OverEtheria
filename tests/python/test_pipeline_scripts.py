@@ -230,6 +230,7 @@ class OverlayScriptsTest(unittest.TestCase):
             self.assertIn("v1-elf-vu1-aot", text, label)
             self.assertIn("register-vu1.py", text, label)
             self.assertIn(".patch-hash", text, label)
+            self.assertIn("tools_hash_file", text, label)
 
     def test_make_overlay_entries(self):
         blob = mwo3(0x100000, 0x20, 0x10)
